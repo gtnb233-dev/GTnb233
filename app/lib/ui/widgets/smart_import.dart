@@ -8,6 +8,7 @@ import '../../platform/native_bridge_contract.dart';
 import '../../state/control_points.dart';
 import '../../state/drafts.dart';
 import '../../state/live_plot_controller.dart';
+import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import '../../theme/workspace_layout.dart';
 import 'compact_controls.dart';
@@ -550,7 +551,13 @@ Future<SmartImportMode?> _showImportPreviewDialog(
   required SmartImportResult result,
   required String sourceName,
 }) {
-  var mode = SmartImportMode.append;
+  final defaultOverwrite = context
+          .getInheritedWidgetOfExactType<SettingsScope>()
+          ?.notifier
+          ?.defaultImportOverwrite ??
+      false;
+  var mode =
+      defaultOverwrite ? SmartImportMode.overwrite : SmartImportMode.append;
   return SurveyModal.show<SmartImportMode>(
     context,
     title: '导入预览确认',

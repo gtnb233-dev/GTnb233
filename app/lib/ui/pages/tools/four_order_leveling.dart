@@ -14,6 +14,7 @@ import '../../../export/survey_forms.dart';
 import '../../../export/xlsx_writer.dart';
 import '../../../l10n/survey_strings.dart';
 import '../../../state/live_plot_controller.dart';
+import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../page_scaffold.dart';
 import '../../widgets/draft_mixin.dart';
@@ -630,10 +631,22 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         ? _alternateRods
         : saved['alternateRods'] == 'true';
     _sightLimit = saved['sightLimit'] == '100.0' ? 100 : 80;
-    _stationLimit = double.tryParse(saved['stationLimit'] ?? '') ==
-            kStrictStationDistanceDiffM
-        ? kStrictStationDistanceDiffM
-        : kDoubleStaffDistanceDiffToleranceM;
+    // Use persisted default limit only when the draft has not stored stationLimit yet.
+    final savedLimit = saved['stationLimit'];
+    if (savedLimit != null && savedLimit.isNotEmpty) {
+      _stationLimit =
+          double.tryParse(savedLimit) == kStrictStationDistanceDiffM
+              ? kStrictStationDistanceDiffM
+              : kDoubleStaffDistanceDiffToleranceM;
+    } else {
+      final defaultLimit = context
+          .getInheritedWidgetOfExactType<SettingsScope>()
+          ?.notifier
+          ?.defaultFourOrderDistanceLimitM;
+      _stationLimit = defaultLimit == kStrictStationDistanceDiffM
+          ? kStrictStationDistanceDiffM
+          : kDoubleStaffDistanceDiffToleranceM;
+    }
     _pointPrefix = saved['pointPrefix']?.trim().isNotEmpty == true
         ? saved['pointPrefix']!
         : 'P';

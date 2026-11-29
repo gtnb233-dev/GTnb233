@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:survey_core/survey_core.dart';
 
+import '../export/export_service.dart';
 import '../l10n/survey_strings.dart';
 import '../platform/native_bridge_contract.dart';
 import '../theme/ui_style.dart';
@@ -109,6 +110,10 @@ class AppSettings extends ChangeNotifier {
   static const _kPinnedTools = 'pinned_tools';
   static const _kKeepScreenOn = 'keep_screen_on';
   static const _kPinnedHeaderActions = 'pinned_header_actions';
+  static const _kDefaultFourOrderDistanceLimitM =
+      'default_four_order_distance_limit_m';
+  static const _kDefaultExportFormat = 'default_export_format';
+  static const _kDefaultImportOverwrite = 'default_import_overwrite';
 
   static const List<String> kDefaultPinnedTools = [
     'leveling4',
@@ -156,6 +161,9 @@ class AppSettings extends ChangeNotifier {
   bool _keepScreenOn = false;
   List<String> _pinnedHeaderActions =
       List<String>.of(kDefaultPinnedHeaderActions);
+  double _defaultFourOrderDistanceLimitM = 5.0;
+  ExportFormat _defaultExportFormat = ExportFormat.xlsx;
+  bool _defaultImportOverwrite = false;
 
   ThemeMode get themeMode => _themeMode;
   AppLanguage get language => _language;
@@ -220,6 +228,15 @@ class AppSettings extends ChangeNotifier {
   List<String> get pinnedHeaderActions =>
       List.unmodifiable(_pinnedHeaderActions);
 
+  /// 新建四等水准草稿时的默认单站视距差限差（5 m 或 3 m）。
+  double get defaultFourOrderDistanceLimitM => _defaultFourOrderDistanceLimitM;
+
+  /// 默认导出格式。
+  ExportFormat get defaultExportFormat => _defaultExportFormat;
+
+  /// 智能导入默认写入方式（false = 追加，true = 覆盖）。
+  bool get defaultImportOverwrite => _defaultImportOverwrite;
+
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final t = p.getString(_kTheme);
@@ -259,6 +276,14 @@ class AppSettings extends ChangeNotifier {
     _keepScreenOn = p.getBool(_kKeepScreenOn) ?? false;
     _pinnedHeaderActions =
         _sanitizePinnedHeaderActions(p.getStringList(_kPinnedHeaderActions));
+    _defaultFourOrderDistanceLimitM =
+        p.getDouble(_kDefaultFourOrderDistanceLimitM) == 3.0 ? 3.0 : 5.0;
+    final rawFormat = p.getString(_kDefaultExportFormat);
+    _defaultExportFormat = ExportFormat.values
+            .where((v) => v.name == rawFormat)
+            .firstOrNull ??
+        ExportFormat.xlsx;
+    _defaultImportOverwrite = p.getBool(_kDefaultImportOverwrite) ?? false;
     notifyListeners();
     if (_keepScreenOn) {
       unawaited(NativeWindowBridge.setKeepScreenOn(true));
@@ -477,6 +502,32 @@ class AppSettings extends ChangeNotifier {
       await p.setInt(_kCoordDigits, _coordDigits);
       await p.setInt(_kAngleDigits, _angleSecDigits);
     });
+  }
+
+  /// 设置默认四等水准单站视距差限差（仅允许 5.0 m 或 3.0 m）。
+  Future<void> setDefaultFourOrderDistanceLimitM(double value) async {
+    final normalized = value == 3.0 ? 3.0 : 5.0;
+    if (_defaultFourOrderDistanceLimitM == normalized) return;
+    _defaultFourOrderDistanceLimitM = normalized;
+    notifyListeners();
+    await _persist(
+        (p) => p.setDouble(_kDefaultFourOrderDistanceLimitM, normalized));
+  }
+
+  /// 设置默认导出格式。
+  Future<void> setDefaultExportFormat(ExportFormat format) async {
+    if (_defaultExportFormat == format) return;
+    _defaultExportFormat = format;
+    notifyListeners();
+    await _persist((p) => p.setString(_kDefaultExportFormat, format.name));
+  }
+
+  /// 设置智能导入默认写入方式（true 为覆盖，false 为追加）。
+  Future<void> setDefaultImportOverwrite(bool value) async {
+    if (_defaultImportOverwrite == value) return;
+    _defaultImportOverwrite = value;
+    notifyListeners();
+    await _persist((p) => p.setBool(_kDefaultImportOverwrite, value));
   }
 }
 

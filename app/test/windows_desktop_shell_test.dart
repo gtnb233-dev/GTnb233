@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +23,8 @@ import 'support/app_scope.dart';
 
 Finder k(String id) => find.byKey(ValueKey(id));
 
-Future<void> mount(WidgetTester tester, {bool reset = true, Size? size}) async {
+Future<void> mount(WidgetTester tester,
+    {bool reset = true, Size? size, DraftStore? drafts}) async {
   if (reset) SharedPreferences.setMockInitialValues({});
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size ?? const Size(1120, 780);
@@ -37,7 +39,7 @@ Future<void> mount(WidgetTester tester, {bool reset = true, Size? size}) async {
   ]);
   await tester.pumpWidget(SurveyApp(
     settings: settings,
-    drafts: DraftStore(),
+    drafts: drafts ?? DraftStore(),
     controlPoints: points,
     windowsDesktop: true,
   ));
@@ -57,6 +59,27 @@ void main() {
     await mount(t);
     final canvas = k('windows-work-canvas');
     expect(t.getSize(k('windows-sidebar')).width, 252);
+    final canvasRect = t.getRect(canvas);
+    final resizeRect = t.getRect(k('windows-sidebar-resize'));
+    expect(resizeRect.width, lessThanOrEqualTo(8));
+    expect((resizeRect.left - canvasRect.left).abs(), lessThanOrEqualTo(2));
+
+    // Hovering left edge activates neutral border highlight (no primary-blue divider).
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(resizeRect.center);
+    await t.pumpAndSettle();
+    final highlightOpacity = t.widget<AnimatedOpacity>(find.ancestor(
+        of: k('windows-canvas-left-highlight'),
+        matching: find.byType(AnimatedOpacity)));
+    expect(highlightOpacity.opacity, 1.0);
+    final shell = t.element(find.byType(WindowsDesktopShell));
+    final primary = Theme.of(shell).colorScheme.primary;
+    final sidebarBoxes = t.widgetList<ColoredBox>(find.descendant(
+        of: k('windows-sidebar'), matching: find.byType(ColoredBox)));
+    expect(sidebarBoxes.where((b) => b.color == primary), isEmpty);
+
     final measurement = t.getRect(k('windows-new-measurement'));
     final settings = t.getRect(k('windows-settings'));
     expect(measurement.center.dy, lessThan(settings.center.dy));
@@ -268,11 +291,91 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(k('windows-more'));
     await t.pumpAndSettle();
-    expect(find.text('Version snapshot diff'), findsOneWidget);
+    expect(find.text('Compare snapshots'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await t.tap(k('windows-home'));
     await t.pumpAndSettle();
     expect(t.widget<PopupMenuButton>(k('windows-menu-导出')).enabled, isFalse);
+  });
+
+  testWidgets(
+      'Settings modal via sidebar and Ctrl+, preserves active tool and input',
+      (t) async {
+    await mount(t);
+    await t.tap(k('windows-tool-inverse'));
+    await t.pumpAndSettle();
+    expect(find.byType(InversePage), findsOneWidget);
+
+    final field = find
+        .descendant(
+            of: find.byType(InversePage), matching: find.byType(TextField))
+        .first;
+    await t.enterText(field, '123.456');
+    await t.pumpAndSettle();
+
+    // Open via sidebar ⚙ 设置
+    await t.tap(k('windows-settings'));
+    await t.pumpAndSettle();
+    expect(find.byType(InversePage), findsOneWidget);
+    expect(k('windows-settings-nav-appearance'), findsOneWidget);
+
+    await t.tap(k('windows-settings-nav-appearance'));
+    await t.pumpAndSettle();
+
+    // Close via Esc
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(k('windows-settings-nav-appearance'), findsNothing);
+    expect(find.byType(InversePage), findsOneWidget);
+    expect(find.text('123.456'), findsOneWidget);
+
+    // Open via Ctrl+, (and repeated Ctrl+, should not stack duplicate dialogs)
+    await shortcut(t, LogicalKeyboardKey.comma);
+    expect(k('windows-settings-nav-general'), findsOneWidget);
+    await shortcut(t, LogicalKeyboardKey.comma);
+    expect(k('windows-settings-nav-general'), findsOneWidget);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(k('windows-settings-nav-general'), findsNothing);
+    expect(find.byType(InversePage), findsOneWidget);
+    expect(find.text('123.456'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Sidebar keeps many recent drafts in single ListView with only settings pinned below',
+      (t) async {
+    final initial = <String, Object>{};
+    for (var i = 0; i < 12; i++) {
+      initial['draft.inverse/d$i'] = '{"ax":"$i"}';
+      initial['draft_at.inverse/d$i'] =
+          DateTime(2026, 1, 1, 12, i).toIso8601String();
+      initial['draft_name.inverse/d$i'] = 'Draft Item $i';
+    }
+    SharedPreferences.setMockInitialValues(initial);
+    final drafts = DraftStore();
+    await drafts.load();
+    await mount(t, reset: false, drafts: drafts);
+
+    final sidebarList = find.descendant(
+        of: k('windows-sidebar'), matching: find.byType(ListView));
+    expect(sidebarList, findsOneWidget);
+    final listWidget = t.widget<ListView>(sidebarList);
+    expect(listWidget.padding, const EdgeInsets.fromLTRB(0, 0, 10, 12));
+
+    // Recent drafts are inside the single ListView, while ⚙ 设置 is pinned below Divider.
+    final settingsRect = t.getRect(k('windows-settings'));
+    final listRect = t.getRect(sidebarList);
+    expect(settingsRect.top, greaterThanOrEqualTo(listRect.bottom));
+    expect(
+        find.descendant(
+            of: sidebarList, matching: find.text('Draft Item 11')),
+        findsOneWidget);
+    expect(
+        find.descendant(of: sidebarList, matching: k('windows-settings')),
+        findsNothing);
+    expect(t.takeException(), isNull);
   });
 }

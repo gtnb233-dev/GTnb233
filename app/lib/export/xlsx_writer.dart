@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// 单元格预设样式（序号 0/1 与简表兼容，2..11 供观测手簿，12..17 供工程打印表）。
@@ -245,6 +246,7 @@ class XlsxSheetData {
       (m) => 'Start benchmark known elevation: ${m[1]} m;',
     );
     const orderedTokens = <(String, String)>[
+      ('按最大余数法整数配赋', 'integer-allocated by largest remainder'),
       ('高差改正数单位为 mm', 'Elevation diff corrections are in mm'),
       ('尾差调于末段', 'rounding residual applied to last segment'),
       ('Σ改正值', 'ΣCorrection'),
@@ -262,6 +264,8 @@ class XlsxSheetData {
       ('闭合导线计算表', 'Closed Traverse'),
       ('附合导线计算表', 'Connecting Traverse'),
       ('三（四）等水准测量观测手簿', '3rd/4th-Order Leveling Field Book'),
+      ('闭合水准测量成果计算表', 'Closed Leveling Computation'),
+      ('附合水准测量成果计算表', 'Connecting Leveling Computation'),
       ('四等水准测量成果计算表', '4th-Order Leveling Computation'),
       ('三等水准测量成果计算表', '3rd-Order Leveling Computation'),
       ('二等水准测量成果计算表', '2nd-Order Leveling Computation'),
@@ -480,41 +484,12 @@ class XlsxSheetData {
         }
       }
       adaptedColWidths = newWidths;
-
-      final newHeights = Map<int, double>.from(rowHeights);
-      for (final cell in localizedCells) {
-        if (cell.style == XlsxCellStyle.headerCenter ||
-            cell.style == XlsxCellStyle.headerSub ||
-            cell.style == XlsxCellStyle.cellLeftTop ||
-            cell.style == XlsxCellStyle.note) {
-          final m = mergeSpans[(cell.row, cell.col)];
-          final c1 = m?.c1 ?? cell.col;
-          final c2 = m?.c2 ?? cell.col;
-          final r1 = m?.r1 ?? cell.row;
-          final r2 = m?.r2 ?? cell.row;
-          var spanW = 0.0;
-          for (var c = c1; c <= c2; c++) {
-            spanW += newWidths[c] ?? 11.0;
-          }
-          var estLines = 0;
-          for (final line in cell.value.split('\n')) {
-            final lw = _lineDisplayWidth(line);
-            estLines += lw <= 0 ? 1 : ((lw / (spanW - 1.5).clamp(6.0, 200.0)).ceil());
-          }
-          final neededH = (estLines * 14.5 + 8.0);
-          var curSpanH = 0.0;
-          for (var r = r1; r <= r2; r++) {
-            curSpanH += newHeights[r] ?? 21.0;
-          }
-          if (neededH > curSpanH && curSpanH > 0) {
-            final extra = (neededH - curSpanH) / (r2 - r1 + 1);
-            for (var r = r1; r <= r2; r++) {
-              newHeights[r] = (newHeights[r] ?? 21.0) + extra;
-            }
-          }
-        }
-      }
-      adaptedRowHeights = newHeights;
+      adaptedRowHeights = XlsxRowHeightEstimator.resolve(
+        cells: localizedCells,
+        merges: merges,
+        colWidths: adaptedColWidths,
+        rowHeights: rowHeights,
+      );
     }
 
     return XlsxSheetData(
@@ -550,6 +525,150 @@ class XlsxSheetData {
       ],
       images: images,
     );
+  }
+}
+
+/// 统一的行高自适应估算器：按单元格合并列宽、字体大小与 CJK/窄字符折行估算所需行高，避免导出截断。
+class XlsxRowHeightEstimator {
+  XlsxRowHeightEstimator._();
+
+  static const double _defaultColWidth = 12.0;
+  static const double _defaultRowHeight = 20.0;
+
+  static double _fontSize(XlsxCellStyle style) => switch (style) {
+        XlsxCellStyle.title => 15.0,
+        XlsxCellStyle.sectionTitle ||
+        XlsxCellStyle.normal ||
+        XlsxCellStyle.boldHeader =>
+          11.0,
+        XlsxCellStyle.note || XlsxCellStyle.metaLine => 9.5,
+        XlsxCellStyle.headerSub => 9.0,
+        _ => 10.0,
+      };
+
+  static bool _isBold(XlsxCellStyle style) => switch (style) {
+        XlsxCellStyle.boldHeader ||
+        XlsxCellStyle.title ||
+        XlsxCellStyle.headerCenter ||
+        XlsxCellStyle.cellCenterRed ||
+        XlsxCellStyle.cellCenterGreen ||
+        XlsxCellStyle.cellCenterBlue ||
+        XlsxCellStyle.cellError ||
+        XlsxCellStyle.cellSummary ||
+        XlsxCellStyle.sectionTitle ||
+        XlsxCellStyle.headerSub ||
+        XlsxCellStyle.cellBoldCenter =>
+          true,
+        _ => false,
+      };
+
+  static bool _isHeaderLike(XlsxCellStyle style) => switch (style) {
+        XlsxCellStyle.title ||
+        XlsxCellStyle.boldHeader ||
+        XlsxCellStyle.headerCenter ||
+        XlsxCellStyle.headerSub ||
+        XlsxCellStyle.sectionTitle =>
+          true,
+        _ => false,
+      };
+
+  static bool _isWideRune(int rune) =>
+      rune > 0x2E80 ||
+      rune == 0x2014 || // —
+      rune == 0x00B1 || // ±
+      rune == 0x2264 || // ≤
+      rune == 0x2265 || // ≥
+      rune == 0x00B0 || // °
+      rune == 0x2032 || // ′
+      rune == 0x2033 || // ″
+      rune == 0x0394 || // Δ
+      rune == 0x03A3; // Σ
+
+  static double _paragraphWidth(String text, {required bool bold}) {
+    final narrowW = bold ? 1.12 : 1.08;
+    var w = 0.0;
+    for (final rune in text.runes) {
+      w += _isWideRune(rune) ? 2.05 : narrowW;
+    }
+    return w;
+  }
+
+  /// 基于工作表单元格、合并区域、列宽与初始行高，返回补足 Deficit 后（向上取整到 0.5pt）的行高映射。
+  static Map<int, double> resolveSheet(XlsxSheetData sheetData) => resolve(
+        cells: sheetData.cells,
+        merges: sheetData.merges,
+        colWidths: sheetData.colWidths,
+        rowHeights: sheetData.rowHeights,
+      );
+
+  static Map<int, double> resolve({
+    required List<XlsxCell> cells,
+    required List<XlsxMerge> merges,
+    required Map<int, double> colWidths,
+    required Map<int, double> rowHeights,
+  }) {
+    final resolved = Map<int, double>.from(rowHeights);
+    final mergeByAnchor = <(int, int), XlsxMerge>{};
+    for (final m in merges) {
+      mergeByAnchor[(m.r1, m.c1)] = m;
+    }
+
+    for (final cell in cells) {
+      if (cell.value.isEmpty) continue;
+      final m = mergeByAnchor[(cell.row, cell.col)];
+      final r1 = m?.r1 ?? cell.row;
+      final r2 = m?.r2 ?? cell.row;
+      final c1 = m?.c1 ?? cell.col;
+      final c2 = m?.c2 ?? cell.col;
+
+      var mergedColW = 0.0;
+      for (var c = c1; c <= c2; c++) {
+        mergedColW += colWidths[c] ?? _defaultColWidth;
+      }
+      final availW = math.max(4.0, mergedColW - 1.6);
+
+      final paragraphs = cell.value.split('\n');
+      final bold = _isBold(cell.style);
+      var totalLines = 0;
+      if (cell.style == XlsxCellStyle.cellSummary) {
+        // cellSummary 在样式表中设置了 wrapText="0"，仅按显式换行计行数。
+        totalLines = paragraphs.length;
+      } else {
+        for (final p in paragraphs) {
+          if (p.isEmpty) {
+            totalLines += 1;
+          } else {
+            final pw = _paragraphWidth(p, bold: bold);
+            totalLines += math.max(1, (pw / availW).ceil());
+          }
+        }
+      }
+
+      final fontSize = _fontSize(cell.style);
+      final double verticalPadding;
+      if (r2 > r1 && totalLines > 1) {
+        verticalPadding = 10.0;
+      } else if (_isHeaderLike(cell.style) || totalLines > 1) {
+        verticalPadding = 8.0;
+      } else {
+        verticalPadding = 6.0;
+      }
+
+      final neededHeight = totalLines * fontSize * 1.35 + verticalPadding;
+      var currentSum = 0.0;
+      for (var r = r1; r <= r2; r++) {
+        currentSum += resolved[r] ?? _defaultRowHeight;
+      }
+      if (neededHeight > currentSum) {
+        final extraPerRow = (neededHeight - currentSum) / (r2 - r1 + 1);
+        for (var r = r1; r <= r2; r++) {
+          final raw = (resolved[r] ?? _defaultRowHeight) + extraPerRow;
+          resolved[r] = (raw * 2.0).ceil() / 2.0;
+        }
+      }
+    }
+
+    return resolved;
   }
 }
 
@@ -617,8 +736,14 @@ class XlsxWriter {
       sheetNames.add(unique);
 
       final hasDrawing = sheet.images.isNotEmpty;
-      files['xl/worksheets/sheet$sheetIdx.xml'] =
-          _utf8(_sheetXmlStyled(sheet, hasDrawing: hasDrawing));
+      final resolvedHeights = XlsxRowHeightEstimator.resolveSheet(sheet);
+      files['xl/worksheets/sheet$sheetIdx.xml'] = _utf8(
+        _sheetXmlStyled(
+          sheet,
+          hasDrawing: hasDrawing,
+          resolvedRowHeights: resolvedHeights,
+        ),
+      );
 
       if (hasDrawing) {
         drawingCount++;
@@ -632,8 +757,13 @@ class XlsxWriter {
           imageIds.add(imageCount);
           files['xl/media/image$imageCount.png'] = img.pngBytes;
         }
-        files['xl/drawings/drawing$drawingIdx.xml'] =
-            _utf8(_drawingXml(sheet.images));
+        files['xl/drawings/drawing$drawingIdx.xml'] = _utf8(
+          _drawingXml(
+            sheet.images,
+            colWidths: sheet.colWidths,
+            rowHeights: resolvedHeights,
+          ),
+        );
         files['xl/drawings/_rels/drawing$drawingIdx.xml.rels'] =
             _utf8(_drawingImageRels(imageIds));
       }
@@ -700,7 +830,10 @@ class XlsxWriter {
   static String _sheetXmlStyled(
     XlsxSheetData sheetData, {
     bool hasDrawing = false,
+    Map<int, double>? resolvedRowHeights,
   }) {
+    final effectiveRowHeights =
+        resolvedRowHeights ?? XlsxRowHeightEstimator.resolveSheet(sheetData);
     final grid = <(int, int), XlsxCell>{};
     for (final cell in sheetData.cells) {
       grid[(cell.row, cell.col)] = cell;
@@ -756,7 +889,7 @@ class XlsxWriter {
     sb.write('<sheetData>');
     final rowKeys = byRow.keys.toList()..sort();
     for (final r in rowKeys) {
-      final ht = sheetData.rowHeights[r];
+      final ht = effectiveRowHeights[r];
       if (ht != null) {
         sb.write(
           '<row r="$r" ht="${ht.toStringAsFixed(1)}" customHeight="1">',
@@ -929,7 +1062,55 @@ class XlsxWriter {
     return sb.toString();
   }
 
-  static String _drawingXml(List<XlsxEmbeddedImage> images) {
+  static ({int width, int height})? _parsePngSize(Uint8List bytes) {
+    if (bytes.length < 24) return null;
+    const sig = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    for (var i = 0; i < 8; i++) {
+      if (bytes[i] != sig[i]) return null;
+    }
+    if (bytes[12] != 0x49 ||
+        bytes[13] != 0x48 ||
+        bytes[14] != 0x44 ||
+        bytes[15] != 0x52) {
+      return null;
+    }
+    final bd = ByteData.sublistView(bytes);
+    final w = bd.getUint32(16, Endian.big);
+    final h = bd.getUint32(20, Endian.big);
+    if (w == 0 || h == 0) return null;
+    return (width: w, height: h);
+  }
+
+  static int _colEmu(double colWidth) {
+    final w = colWidth.clamp(5.0, 56.0);
+    final px = w * 7.0 + 5.0;
+    return (px * 9525.0).round();
+  }
+
+  static int _rowEmu(double rowPt) => (rowPt * 12700.0).round();
+
+  static ({int index, int offset}) _locateAxis(
+    int posEmu,
+    int startIndex,
+    List<int> cellEmus,
+  ) {
+    final total = cellEmus.fold<int>(0, (a, b) => a + b);
+    var rem = posEmu.clamp(0, total);
+    for (var i = 0; i < cellEmus.length; i++) {
+      final size = cellEmus[i];
+      if (rem <= size || i == cellEmus.length - 1) {
+        return (index: startIndex + i, offset: rem.clamp(0, size));
+      }
+      rem -= size;
+    }
+    return (index: startIndex, offset: 0);
+  }
+
+  static String _drawingXml(
+    List<XlsxEmbeddedImage> images, {
+    required Map<int, double> colWidths,
+    required Map<int, double> rowHeights,
+  }) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
       ..write(
@@ -939,19 +1120,56 @@ class XlsxWriter {
       );
     for (var i = 0; i < images.length; i++) {
       final img = images[i];
-      final r1 = img.fromRow > 0 ? img.fromRow - 1 : 0;
-      final r2 = img.toRow > 0 ? img.toRow : 1;
-      final c1 = img.fromCol >= 0 ? img.fromCol : 0;
-      final c2 = img.toCol >= 0 ? img.toCol + 1 : 1;
+      final rStart0 = math.max(0, img.fromRow - 1);
+      final rEnd0 = math.max(rStart0, img.toRow - 1);
+      final cStart0 = math.max(0, img.fromCol);
+      final cEnd0 = math.max(cStart0, img.toCol);
+
+      final colEmus = <int>[
+        for (var c = cStart0; c <= cEnd0; c++) _colEmu(colWidths[c] ?? 12.0),
+      ];
+      final rowEmus = <int>[
+        for (var r = rStart0; r <= rEnd0; r++) _rowEmu(rowHeights[r + 1] ?? 20.0),
+      ];
+      final boxW = colEmus.fold<int>(0, (a, b) => a + b);
+      final boxH = rowEmus.fold<int>(0, (a, b) => a + b);
+      final marginX = math.min(50800, boxW ~/ 8);
+      final marginY = math.min(50800, boxH ~/ 8);
+      final availW = math.max(1, boxW - 2 * marginX);
+      final availH = math.max(1, boxH - 2 * marginY);
+
+      final pngSize = _parsePngSize(img.pngBytes);
+      final int drawW;
+      final int drawH;
+      if (pngSize != null) {
+        final scale = math.min(availW / pngSize.width, availH / pngSize.height);
+        drawW = math.max(1, (pngSize.width * scale).round());
+        drawH = math.max(1, (pngSize.height * scale).round());
+      } else {
+        drawW = availW;
+        drawH = availH;
+      }
+      final offsetX = marginX + (availW - drawW) ~/ 2;
+      final offsetY = marginY + (availH - drawH) ~/ 2;
+
+      final fromX = _locateAxis(offsetX, cStart0, colEmus);
+      final fromY = _locateAxis(offsetY, rStart0, rowEmus);
+      final toX = _locateAxis(offsetX + drawW, cStart0, colEmus);
+      final toY = _locateAxis(offsetY + drawH, rStart0, rowEmus);
+
       sb
         ..write('<xdr:twoCellAnchor editAs="oneCell">')
         ..write('<xdr:from>')
-        ..write('<xdr:col>$c1</xdr:col><xdr:colOff>38100</xdr:colOff>')
-        ..write('<xdr:row>$r1</xdr:row><xdr:rowOff>38100</xdr:rowOff>')
+        ..write(
+            '<xdr:col>${fromX.index}</xdr:col><xdr:colOff>${fromX.offset}</xdr:colOff>')
+        ..write(
+            '<xdr:row>${fromY.index}</xdr:row><xdr:rowOff>${fromY.offset}</xdr:rowOff>')
         ..write('</xdr:from>')
         ..write('<xdr:to>')
-        ..write('<xdr:col>$c2</xdr:col><xdr:colOff>0</xdr:colOff>')
-        ..write('<xdr:row>$r2</xdr:row><xdr:rowOff>0</xdr:rowOff>')
+        ..write(
+            '<xdr:col>${toX.index}</xdr:col><xdr:colOff>${toX.offset}</xdr:colOff>')
+        ..write(
+            '<xdr:row>${toY.index}</xdr:row><xdr:rowOff>${toY.offset}</xdr:rowOff>')
         ..write('</xdr:to>')
         ..write('<xdr:pic>')
         ..write('<xdr:nvPicPr>')
@@ -963,7 +1181,8 @@ class XlsxWriter {
         ..write('<a:stretch><a:fillRect/></a:stretch>')
         ..write('</xdr:blipFill>')
         ..write('<xdr:spPr>')
-        ..write('<a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>')
+        ..write(
+            '<a:xfrm><a:off x="0" y="0"/><a:ext cx="$drawW" cy="$drawH"/></a:xfrm>')
         ..write('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>')
         ..write('</xdr:spPr>')
         ..write('</xdr:pic>')

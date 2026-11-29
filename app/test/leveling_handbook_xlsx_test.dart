@@ -191,6 +191,91 @@ void main() {
       final parts = _unzipUtf8(bytes);
       expect(parts['xl/worksheets/sheet1.xml'], contains('<v>1000.000</v>'));
     });
+
+    test('手簿第10列合计严格等于各站四舍五入毫米高差之和，且双表行高无截断', () {
+      const obs1 = DoubleStaffObservation(
+        backUpper: 1536,
+        backLower: 947,
+        frontUpper: 1030,
+        frontLower: 442,
+        backBlack: 1242,
+        backRed: 6030,
+        frontBlack: 736,
+        frontRed: 5422,
+        kBack: 4787,
+        kFront: 4687,
+      );
+      const obs2 = DoubleStaffObservation(
+        backUpper: 1479,
+        backLower: 864,
+        frontUpper: 1982,
+        frontLower: 1373,
+        backBlack: 1171,
+        backRed: 5859,
+        frontBlack: 1678,
+        frontRed: 6466,
+        kBack: 4687,
+        kFront: 4787,
+      );
+      final ds = doubleStaffLeveling(const [obs1, obs2]);
+      final stations = <LevelingHandbookStation>[
+        LevelingHandbookStation(
+          stationIndex: 1,
+          fromPoint: 'BM0',
+          toPoint: 'A',
+          observation: obs1,
+          result: ds.stations[0],
+        ),
+        LevelingHandbookStation(
+          stationIndex: 2,
+          fromPoint: 'A',
+          toPoint: 'BM0',
+          observation: obs2,
+          result: ds.stations[1],
+        ),
+      ];
+      final route = levelingRoute(
+        grade: LevelingGrade.fourth,
+        startHeightM: 10.0,
+        startName: 'BM0',
+        stations: <LevelingRouteStation>[
+          LevelingRouteStation(
+            pointName: 'A',
+            meanDiffMm: ds.stations[0].meanDiffMm,
+            distanceM: ds.stations[0].backDistanceM + ds.stations[0].frontDistanceM,
+          ),
+          LevelingRouteStation(
+            pointName: 'BM0',
+            meanDiffMm: ds.stations[1].meanDiffMm,
+            distanceM: ds.stations[1].backDistanceM + ds.stations[1].frontDistanceM,
+          ),
+        ],
+      );
+      final sheets = LevelingHandbookXlsx.buildSheets(
+        stations: stations,
+        kBack: 4787,
+        kFront: 4687,
+        route: route,
+        closed: true,
+      );
+      final parts = _unzipUtf8(XlsxWriter.buildWorkbook(sheets));
+      final s1 = parts['xl/worksheets/sheet1.xml']!;
+      final s2 = parts['xl/worksheets/sheet2.xml']!;
+
+      // 手簿第 10 列 (K) 合计应等于各站取整毫米高差之和
+      final expectedSumMm = (ds.stations[0].meanDiffM * 1000).round() +
+          (ds.stations[1].meanDiffM * 1000).round();
+      final sumStr = LevelingHandbookXlsx.formatSignedDecimal(
+        expectedSumMm / 1000.0,
+        3,
+      );
+      expect(s1, contains('<c r="K18" s="9" t="inlineStr"><is><t xml:space="preserve">$sumStr</t></is></c>'));
+
+      // 成果计算表第 4 行子表头行高 >= 32pt
+      final row4Match = RegExp(r'<row r="4"[^>]*\bht="([0-9.]+)"').firstMatch(s2);
+      expect(row4Match, isNotNull);
+      expect(double.parse(row4Match!.group(1)!), greaterThanOrEqualTo(32.0));
+    });
   });
 
   group('自定义点名（号）UI 与实时计算', () {

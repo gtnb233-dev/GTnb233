@@ -41,6 +41,13 @@ class WindowsDesktopPreferences extends ChangeNotifier {
     await (await SharedPreferences.getInstance()).setDouble(widthKey, value);
   }
 
+  Future<void> resetWidth() async {
+    _edited = true;
+    width = 252;
+    notifyListeners();
+    await (await SharedPreferences.getInstance()).setDouble(widthKey, 252);
+  }
+
   Future<void> setScale(double value) async {
     _edited = true;
     scale = ((value * 10).round() / 10).clamp(.8, 1.4);

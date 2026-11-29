@@ -321,7 +321,7 @@ class LevelingHandbookXlsx {
     var sumBlack = 0.0;
     var sumRed = 0.0;
     var sum17 = 0.0;
-    var sumMeanMm = 0.0;
+    var sumMeanIntMm = 0;
     var lastCumDiff = 0.0;
 
     for (var i = 0; i < stations.length; i++) {
@@ -342,7 +342,8 @@ class LevelingHandbookXlsx {
       sumRed += res.redDiffMm;
       final item17 = res.backConstantDiffMm - res.frontConstantDiffMm;
       sum17 += item17;
-      sumMeanMm += res.meanDiffMm;
+      final stationMeanMm = (res.meanDiffM * 1000.0).round();
+      sumMeanIntMm += stationMeanMm;
       lastCumDiff = res.cumulativeDistanceDiffM;
 
       add(r0, 0, '${st.stationIndex}', style: XlsxCellStyle.cellCenter);
@@ -487,7 +488,7 @@ class LevelingHandbookXlsx {
     add(
       rSum,
       10,
-      formatSignedDecimal(sumMeanMm / 1000.0, 3),
+      formatSignedDecimal(sumMeanIntMm / 1000.0, 3),
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
@@ -670,13 +671,20 @@ class LevelingHandbookXlsx {
       cursor++;
     }
 
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: _colWidths,
+      rowHeights: rowHeights,
+    );
+
     final sheets = <XlsxSheetData>[
       XlsxSheetData(
         sheetName: '观测手簿',
         cells: cells,
         merges: merges,
         colWidths: _colWidths,
-        rowHeights: rowHeights,
+        rowHeights: resolvedRowHeights,
         landscape: true,
         fitToWidth: 1,
         fitToHeight: 1,

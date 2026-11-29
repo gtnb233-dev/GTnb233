@@ -53,6 +53,111 @@ class SurveyForms {
     return RegExp(r'^[+\-]?\d+(?:\.\d+)?$').hasMatch(t);
   }
 
+  /// 确定性最大余数法（Hamilton / Largest Remainder）整数配赋，保证 sum(alloc) == targetUnits。
+  /// 并列余数时优先分配给权重更大者，再按索引较小者。
+  static List<int> reconcileLargestRemainder(
+    int targetUnits,
+    List<double> weights,
+  ) {
+    final n = weights.length;
+    if (n == 0) return const <int>[];
+    if (targetUnits == 0) return List<int>.filled(n, 0);
+
+    var w = List<double>.generate(
+      n,
+      (i) => (weights[i].isFinite && weights[i] > 0) ? weights[i] : 0.0,
+    );
+    var totalW = w.fold<double>(0.0, (a, b) => a + b);
+    if (totalW <= 0) {
+      w = List<double>.filled(n, 1.0);
+      totalW = n.toDouble();
+    }
+
+    final sign = targetUnits < 0 ? -1 : 1;
+    final absTarget = targetUnits.abs();
+    final base = List<int>.filled(n, 0);
+    final rem = List<double>.filled(n, 0.0);
+    var used = 0;
+    for (var i = 0; i < n; i++) {
+      final exact = absTarget * (w[i] / totalW);
+      final fl = exact.floor();
+      base[i] = fl;
+      rem[i] = exact - fl;
+      used += fl;
+    }
+
+    final leftover = absTarget - used;
+    if (leftover > 0) {
+      final order = List<int>.generate(n, (i) => i)
+        ..sort((a, b) {
+          final rDiff = rem[b] - rem[a];
+          if (rDiff.abs() > 1e-12) return rDiff > 0 ? 1 : -1;
+          final wDiff = w[b] - w[a];
+          if (wDiff.abs() > 1e-12) return wDiff > 0 ? 1 : -1;
+          return a.compareTo(b);
+        });
+      for (var k = 0; k < leftover && k < n; k++) {
+        base[order[k]] += 1;
+      }
+    }
+
+    return <int>[for (var i = 0; i < n; i++) sign * base[i]];
+  }
+
+  static String _formatMmAsMeters(int mm) {
+    final neg = mm < 0;
+    final absMm = mm.abs();
+    final m = absMm ~/ 1000;
+    final rem = absMm % 1000;
+    return '${neg ? '-' : ''}$m.${rem.toString().padLeft(3, '0')}';
+  }
+
+  static String _formatSignedMmAsMeters(int mm) {
+    if (mm == 0) return '+0.000';
+    final sign = mm < 0 ? '-' : '+';
+    final absMm = mm.abs();
+    final m = absMm ~/ 1000;
+    final rem = absMm % 1000;
+    return '$sign$m.${rem.toString().padLeft(3, '0')}';
+  }
+
+  static String _formatSignedInt(int v) =>
+      v == 0 ? '0' : (v > 0 ? '+$v' : '$v');
+
+  static String _formatAngleTicks(int ticks, {required int secDigits}) {
+    final scale = math.pow(10, secDigits).round();
+    final neg = ticks < 0;
+    final absTicks = ticks.abs();
+    final degTicks = 3600 * scale;
+    final minTicks = 60 * scale;
+    final d = absTicks ~/ degTicks;
+    final remAfterDeg = absTicks % degTicks;
+    final m = remAfterDeg ~/ minTicks;
+    final secT = remAfterDeg % minTicks;
+    final secWhole = secT ~/ scale;
+    final secFrac = secT % scale;
+    final mStr = m.toString().padLeft(2, '0');
+    final sWholeStr = secWhole.toString().padLeft(2, '0');
+    final sStr = secDigits > 0
+        ? '$sWholeStr.${secFrac.toString().padLeft(secDigits, '0')}'
+        : sWholeStr;
+    return '${neg ? '-' : ''}$d°$mStr′$sStr″';
+  }
+
+  static String _formatSignedSecTicks(int ticks, {required int secDigits}) {
+    final scale = math.pow(10, secDigits).round();
+    if (ticks == 0) {
+      return secDigits == 0 ? '0' : '+${0.0.toStringAsFixed(secDigits)}';
+    }
+    final sign = ticks < 0 ? '-' : '+';
+    final absT = ticks.abs();
+    final whole = absT ~/ scale;
+    final frac = absT % scale;
+    return secDigits > 0
+        ? '$sign$whole.${frac.toString().padLeft(secDigits, '0')}'
+        : '$sign$whole';
+  }
+
   // ---------------- 1. 四等水准测量成果计算表（1:1 对照实验三错行表） ----------------
 
   /// 构建《四等（等级）水准测量成果计算表》（7 列错行骑缝合并 + 汇总 + 计算推导 + 水准路线略图）。
@@ -147,6 +252,36 @@ class SurveyForms {
     merge(3, 6, 4, 6);
 
     // 错行骑缝数据区：共 max(2, 2*segCount+2) 个半行
+    // 表内全部高差、改正数、改正后高差与高程统一按整数毫米（0.001 m）最大余数法闭合。
+    final obsMm = List<int>.generate(
+      segCount,
+      (k) => k < observedDiffsM.length
+          ? (observedDiffsM[k] * 1000.0).round()
+          : 0,
+    );
+    final sumObsMm = obsMm.fold<int>(0, (a, b) => a + b);
+    final startElevMm = elevationsM.isNotEmpty
+        ? (elevationsM.first * 1000.0).round()
+        : 100000;
+    final endElevMm = closed
+        ? startElevMm
+        : (elevationsM.length >= 2
+            ? (elevationsM.last * 1000.0).round()
+            : startElevMm + (theoreticalDiffM * 1000.0).round());
+    final theoDiffMm = closed ? 0 : (endElevMm - startElevMm);
+    final fhMm = sumObsMm - theoDiffMm;
+    final levWeights = byDistance
+        ? <double>[for (var k = 0; k < segCount; k++) segmentLengthsM[k].abs()]
+        : List<double>.filled(segCount, 1.0);
+    final corrMm = reconcileLargestRemainder(-fhMm, levWeights);
+    final adjMm = List<int>.generate(segCount, (k) => obsMm[k] + corrMm[k]);
+    final sumCorrMm = corrMm.fold<int>(0, (a, b) => a + b);
+    final sumAdjMm = adjMm.fold<int>(0, (a, b) => a + b);
+    final elevMm = List<int>.filled(ptCount, startElevMm);
+    for (var k = 0; k < segCount && k + 1 < ptCount; k++) {
+      elevMm[k + 1] = elevMm[k] + adjMm[k];
+    }
+
     const r0 = 5;
     final halfRows = math.max(2, segCount * 2 + 2);
     for (var rr = r0; rr < r0 + halfRows; rr++) {
@@ -161,7 +296,7 @@ class SurveyForms {
           isEndpoint ? XlsxCellStyle.cellBoldCenter : XlsxCellStyle.cellCenter;
       add(pr, 0, pointNames[i], style: st, forceString: true);
       merge(pr, 0, pr + 1, 0);
-      final elevStr = i < elevationsM.length ? fmt(elevationsM[i], 3) : '';
+      final elevStr = i < elevMm.length ? _formatMmAsMeters(elevMm[i]) : '';
       add(pr, 6, elevStr, style: st, forceString: true);
       merge(pr, 6, pr + 1, 6);
     }
@@ -188,7 +323,7 @@ class SurveyForms {
       add(
         sr,
         3,
-        k < observedDiffsM.length ? signedDecimal(observedDiffsM[k], 3) : '',
+        _formatSignedMmAsMeters(obsMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -197,7 +332,7 @@ class SurveyForms {
       add(
         sr,
         4,
-        k < correctionsMm.length ? signedIntOrDec(correctionsMm[k]) : '',
+        _formatSignedInt(corrMm[k]),
         style: XlsxCellStyle.cellCenterBlue,
         forceString: true,
       );
@@ -206,7 +341,7 @@ class SurveyForms {
       add(
         sr,
         5,
-        k < adjustedDiffsM.length ? signedDecimal(adjustedDiffsM[k], 3) : '',
+        _formatSignedMmAsMeters(adjMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -217,8 +352,6 @@ class SurveyForms {
     final rSum = r0 + halfRows;
     rowHeights[rSum] = 24;
     final totalLen = segmentLengthsM.fold<double>(0.0, (a, b) => a + b);
-    final totalCorrMm = correctionsMm.fold<double>(0.0, (a, b) => a + b);
-    final totalAdjM = adjustedDiffsM.fold<double>(0.0, (a, b) => a + b);
 
     add(rSum, 0, '合计', style: XlsxCellStyle.cellSummary, forceString: true);
     merge(rSum, 0, rSum, 1);
@@ -232,21 +365,21 @@ class SurveyForms {
     add(
       rSum,
       3,
-      'Σ=${signedDecimal(sumObservedM, 3)}',
+      'Σ=${_formatSignedMmAsMeters(sumObsMm)}',
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
     add(
       rSum,
       4,
-      'Σ=${signedIntOrDec(totalCorrMm)}',
+      'Σ=${_formatSignedInt(sumCorrMm)}',
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
     add(
       rSum,
       5,
-      'Σ=${signedDecimal(totalAdjM, 3)}',
+      'Σ=${_formatSignedMmAsMeters(sumAdjMm)}',
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
@@ -272,12 +405,12 @@ class SurveyForms {
         ? '±$coefStr√${(totalLen / 1000).toStringAsFixed(3)}'
         : '±$coefStr√n';
     final calcText = '计算（$gradeLabel · $routeText · $distText）：\n\n'
-        '高差实测值：Σh实测 = ${signedDecimal(sumObservedM, 3)} m'
-        '（${signedIntOrDec(sumObservedM * 1000)} mm）\n'
-        '高差理论值：Σh理论 = ${signedDecimal(theoreticalDiffM, 3)} m\n'
-        '高差闭合差：fh = Σh实测 − Σh理论 = ${signedIntOrDec(misclosureMm)} mm\n'
+        '高差实测值：Σh实测 = ${_formatSignedMmAsMeters(sumObsMm)} m'
+        '（${_formatSignedInt(sumObsMm)} mm）\n'
+        '高差理论值：Σh理论 = ${_formatSignedMmAsMeters(theoDiffMm)} m\n'
+        '高差闭合差：fh = Σh实测 − Σh理论 = ${_formatSignedInt(fhMm)} mm\n'
         '闭合差允许值：fh允许 = $formulaExpr = ±${limitMm.toStringAsFixed(1)} mm\n'
-        '检核结论：|fh| = ${misclosureMm.abs().toStringAsFixed(1)} mm '
+        '检核结论：|fh| = ${fhMm.abs().toStringAsFixed(1)} mm '
         '${ok ? '≤' : '>'} ${limitMm.toStringAsFixed(1)} mm（${ok ? '合格，按闭合差反号配赋' : '超限，请复测'}）';
 
     add(rCalcStart, 0, calcText, style: XlsxCellStyle.cellLeftTop, forceString: true);
@@ -299,12 +432,11 @@ class SurveyForms {
     rowHeights[rNoteStart] = 20;
     rowHeights[rNoteEnd] = 20;
 
-    final startElev =
-        elevationsM.isNotEmpty ? elevationsM.first.toStringAsFixed(3) : '100.000';
+    final startElev = _formatMmAsMeters(startElevMm);
     final rules = precautions ??
         <String>[
           '1. 起点已知高程为 $startElev m；',
-          '2. 高差改正数单位为 mm，Σ改正值 = −fh（尾差调于末段）；',
+          '2. 高差改正数单位为 mm，Σ改正值 = −fh（按最大余数法整数配赋）；',
           '3. 本表转点列已按手簿点名序列展开，正式上交可按课堂要求填写起终点与待定水准点。',
         ];
     add(rNoteStart, 0, '注意事项', style: XlsxCellStyle.cellCenter, forceString: true);
@@ -330,20 +462,28 @@ class SurveyForms {
     );
     merge(rSign, 0, rSign, 6);
 
+    const levColWidths = <int, double>{
+      0: 11.5,
+      1: 9.0,
+      2: 12.0,
+      3: 13.0,
+      4: 12.0,
+      5: 15.0,
+      6: 13.5,
+    };
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: levColWidths,
+      rowHeights: rowHeights,
+    );
+
     return XlsxSheetData(
       sheetName: sheetName,
       cells: cells,
       merges: merges,
-      colWidths: const <int, double>{
-        0: 11.5,
-        1: 9.0,
-        2: 12.0,
-        3: 13.0,
-        4: 12.0,
-        5: 15.0,
-        6: 13.5,
-      },
-      rowHeights: rowHeights,
+      colWidths: levColWidths,
+      rowHeights: resolvedRowHeights,
       landscape: false,
       tableOuterStartRow: 3,
       tableOuterEndRow: rNoteEnd,
@@ -359,7 +499,7 @@ class SurveyForms {
             sketch: LevelingRouteSketch(
               pointNames: pointNames,
               isClosed: closed,
-              elevationsM: elevationsM,
+              elevationsM: <double>[for (final m in elevMm) m / 1000.0],
               segmentLengthsM: segmentLengthsM,
             ),
           ),
@@ -473,27 +613,101 @@ class SurveyForms {
       rowHeights[rr] = 14;
     }
 
-    var sumVbeta = 0.0;
+    // 闭合导线末点必须显示起点名称，防呆覆盖调用方可能传入的 J5 等错名。
+    final resolvedNames = List<String>.generate(ptCount, (i) {
+      if (closed && ptCount >= 2 && i == ptCount - 1) {
+        return pointNames.isNotEmpty ? pointNames.first : '起点';
+      }
+      return i < pointNames.length ? pointNames[i] : 'J$i';
+    });
+
+    // 角度按表内显示最小分度（0.1″ 或 1″）整数刻度进行最大余数法闭合。
+    final angleScale = math.pow(10, secDigits).round();
+    final angleCount = math.min(ptCount, observedAnglesDeg.length);
+    final obsTicks = List<int>.generate(
+      angleCount,
+      (i) => (observedAnglesDeg[i] * 3600.0 * angleScale).round(),
+    );
+    final sumObsTicks = obsTicks.fold<int>(0, (a, b) => a + b);
+    final theoTicks = (result.expectedAngleSum * 3600.0 * angleScale).round();
+    final fBetaTicks = sumObsTicks - theoTicks;
+    final vBetaTicks = reconcileLargestRemainder(
+      -fBetaTicks,
+      List<double>.filled(angleCount, 1.0),
+    );
+    final corTicks = List<int>.generate(
+      angleCount,
+      (i) => obsTicks[i] + vBetaTicks[i],
+    );
+    final sumVBetaTicks = vBetaTicks.fold<int>(0, (a, b) => a + b);
+    final sumCorTicks = corTicks.fold<int>(0, (a, b) => a + b);
+
+    // 坐标增量与坐标统一按整数毫米（0.001 m）最大余数法闭合。
+    final startXMm = points.isNotEmpty ? (points.first.x * 1000.0).round() : 0;
+    final startYMm = points.isNotEmpty ? (points.first.y * 1000.0).round() : 0;
+    final dxMm = List<int>.generate(
+      edgeCount,
+      (k) => k < result.dx.length ? (result.dx[k] * 1000.0).round() : 0,
+    );
+    final dyMm = List<int>.generate(
+      edgeCount,
+      (k) => k < result.dy.length ? (result.dy[k] * 1000.0).round() : 0,
+    );
+    final theoDxMm = closed
+        ? 0
+        : (points.length >= 2
+            ? ((points.last.x * 1000.0).round() - startXMm)
+            : 0);
+    final theoDyMm = closed
+        ? 0
+        : (points.length >= 2
+            ? ((points.last.y * 1000.0).round() - startYMm)
+            : 0);
+    final sumDxMm = dxMm.fold<int>(0, (a, b) => a + b);
+    final sumDyMm = dyMm.fold<int>(0, (a, b) => a + b);
+    final fxMm = sumDxMm - theoDxMm;
+    final fyMm = sumDyMm - theoDyMm;
+    final weightsX = distribution == MisclosureDistribution.byLength
+        ? <double>[for (var k = 0; k < edgeCount; k++) result.distances[k].abs()]
+        : <double>[
+            for (var k = 0; k < edgeCount; k++)
+              (k < result.dx.length ? result.dx[k].abs() : 0.0),
+          ];
+    final weightsY = distribution == MisclosureDistribution.byLength
+        ? weightsX
+        : <double>[
+            for (var k = 0; k < edgeCount; k++)
+              (k < result.dy.length ? result.dy[k].abs() : 0.0),
+          ];
+    final vxMm = reconcileLargestRemainder(-fxMm, weightsX);
+    final vyMm = reconcileLargestRemainder(-fyMm, weightsY);
+    final adxMm = List<int>.generate(edgeCount, (k) => dxMm[k] + vxMm[k]);
+    final adyMm = List<int>.generate(edgeCount, (k) => dyMm[k] + vyMm[k]);
+    final sumVxMm = vxMm.fold<int>(0, (a, b) => a + b);
+    final sumVyMm = vyMm.fold<int>(0, (a, b) => a + b);
+    final sumAdxMm = adxMm.fold<int>(0, (a, b) => a + b);
+    final sumAdyMm = adyMm.fold<int>(0, (a, b) => a + b);
+
+    final xMm = List<int>.filled(ptCount, startXMm);
+    final yMm = List<int>.filled(ptCount, startYMm);
+    for (var k = 0; k < edgeCount && k + 1 < ptCount; k++) {
+      xMm[k + 1] = xMm[k] + adxMm[k];
+      yMm[k + 1] = yMm[k] + adyMm[k];
+    }
+
     for (var i = 0; i < ptCount; i++) {
       final pr = r0 + i * 2;
       final isEnd = i == 0 || i == ptCount - 1;
       final ptStyle =
           isEnd ? XlsxCellStyle.cellBoldCenter : XlsxCellStyle.cellCenter;
-      final pName = i < pointNames.length ? pointNames[i] : 'J$i';
-      add(pr, 0, pName, style: ptStyle, forceString: true);
+      add(pr, 0, resolvedNames[i], style: ptStyle, forceString: true);
       merge(pr, 0, pr + 1, 0);
 
-      final obs = i < observedAnglesDeg.length ? observedAnglesDeg[i] : null;
-      final cor = i < result.correctedAnglesDeg.length
-          ? result.correctedAnglesDeg[i]
-          : null;
-      final vBeta = (obs != null && cor != null) ? (cor - obs) * 3600.0 : null;
-      if (vBeta != null) sumVbeta += vBeta;
-
+      final hasAngle = i < angleCount;
       add(
         pr,
         1,
-        obs == null ? '' : fmtAngle(obs, secDigits: secDigits),
+        hasAngle ? _formatAngleTicks(obsTicks[i], secDigits: secDigits) : '',
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -502,7 +716,9 @@ class SurveyForms {
       add(
         pr,
         2,
-        vBeta == null ? '' : signedDecimal(vBeta, 1),
+        hasAngle
+            ? _formatSignedSecTicks(vBetaTicks[i], secDigits: secDigits)
+            : '',
         style: XlsxCellStyle.cellCenterBlue,
         forceString: true,
       );
@@ -511,7 +727,7 @@ class SurveyForms {
       add(
         pr,
         3,
-        cor == null ? '' : fmtAngle(cor, secDigits: secDigits),
+        hasAngle ? _formatAngleTicks(corTicks[i], secDigits: secDigits) : '',
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -520,7 +736,7 @@ class SurveyForms {
       add(
         pr,
         12,
-        fmt(points[i].x, coordDigits),
+        _formatMmAsMeters(xMm[i]),
         style: ptStyle,
         forceString: true,
       );
@@ -528,7 +744,7 @@ class SurveyForms {
       add(
         pr,
         13,
-        fmt(points[i].y, coordDigits),
+        _formatMmAsMeters(yMm[i]),
         style: ptStyle,
         forceString: true,
       );
@@ -540,30 +756,11 @@ class SurveyForms {
       add(r0 + halfRows - 1, c, '', style: XlsxCellStyle.cellCenter);
     }
     var sumDist = 0.0;
-    var sumDx = 0.0;
-    var sumDy = 0.0;
-    var sumVx = 0.0;
-    var sumVy = 0.0;
-    var sumAdjX = 0.0;
-    var sumAdjY = 0.0;
 
     for (var k = 0; k < edgeCount && (1 + k * 2 + 1) < halfRows; k++) {
       final sr = r0 + 1 + k * 2;
       final d = result.distances[k];
-      final dx = result.dx[k];
-      final dy = result.dy[k];
-      final adx = result.closedDx[k];
-      final ady = result.closedDy[k];
-      final vx = adx - dx;
-      final vy = ady - dy;
-
       sumDist += d;
-      sumDx += dx;
-      sumDy += dy;
-      sumVx += vx;
-      sumVy += vy;
-      sumAdjX += adx;
-      sumAdjY += ady;
 
       add(
         sr,
@@ -578,7 +775,7 @@ class SurveyForms {
       add(
         sr,
         6,
-        signedDecimal(dx, 3),
+        _formatSignedMmAsMeters(dxMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -586,7 +783,7 @@ class SurveyForms {
       add(
         sr,
         7,
-        signedDecimal(dy, 3),
+        _formatSignedMmAsMeters(dyMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -594,7 +791,7 @@ class SurveyForms {
       add(
         sr,
         8,
-        signedDecimal(vx, 3),
+        _formatSignedMmAsMeters(vxMm[k]),
         style: XlsxCellStyle.cellCenterBlue,
         forceString: true,
       );
@@ -602,7 +799,7 @@ class SurveyForms {
       add(
         sr,
         9,
-        signedDecimal(vy, 3),
+        _formatSignedMmAsMeters(vyMm[k]),
         style: XlsxCellStyle.cellCenterBlue,
         forceString: true,
       );
@@ -610,7 +807,7 @@ class SurveyForms {
       add(
         sr,
         10,
-        signedDecimal(adx, 3),
+        _formatSignedMmAsMeters(adxMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -618,7 +815,7 @@ class SurveyForms {
       add(
         sr,
         11,
-        signedDecimal(ady, 3),
+        _formatSignedMmAsMeters(adyMm[k]),
         style: XlsxCellStyle.cellCenter,
         forceString: true,
       );
@@ -632,32 +829,32 @@ class SurveyForms {
     add(
       rSum,
       1,
-      fmtAngle(result.angleSum, secDigits: secDigits),
+      _formatAngleTicks(sumObsTicks, secDigits: secDigits),
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
     add(
       rSum,
       2,
-      signedDecimal(sumVbeta, 1),
+      _formatSignedSecTicks(sumVBetaTicks, secDigits: secDigits),
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
     add(
       rSum,
       3,
-      fmtAngle(result.expectedAngleSum, secDigits: secDigits),
+      _formatAngleTicks(sumCorTicks, secDigits: secDigits),
       style: XlsxCellStyle.cellSummary,
       forceString: true,
     );
     add(rSum, 4, '—', style: XlsxCellStyle.cellSummary, forceString: true);
     add(rSum, 5, fmt(sumDist, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 6, signedDecimal(sumDx, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 7, signedDecimal(sumDy, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 8, signedDecimal(sumVx, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 9, signedDecimal(sumVy, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 10, signedDecimal(sumAdjX, 3), style: XlsxCellStyle.cellSummary, forceString: true);
-    add(rSum, 11, signedDecimal(sumAdjY, 3), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 6, _formatSignedMmAsMeters(sumDxMm), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 7, _formatSignedMmAsMeters(sumDyMm), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 8, _formatSignedMmAsMeters(sumVxMm), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 9, _formatSignedMmAsMeters(sumVyMm), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 10, _formatSignedMmAsMeters(sumAdxMm), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 11, _formatSignedMmAsMeters(sumAdyMm), style: XlsxCellStyle.cellSummary, forceString: true);
     add(rSum, 12, '', style: XlsxCellStyle.cellSummary);
     add(rSum, 13, '', style: XlsxCellStyle.cellSummary);
 
@@ -668,17 +865,21 @@ class SurveyForms {
       rowHeights[rr] = 22;
     }
 
-    final relStr = result.relativeDenominator.isFinite
-        ? '1/${result.relativeDenominator.round()}'
+    final fxM = fxMm / 1000.0;
+    final fyM = fyMm / 1000.0;
+    final fM = math.sqrt(fxM * fxM + fyM * fyM);
+    final relDenom = fM > 1e-12 ? (sumDist / fM) : double.infinity;
+    final relStr = relDenom.isFinite
+        ? '1/${relDenom.round()}'
         : '理想闭合';
     final calcText = '辅助计算与精度检核：\n'
-        '1. 角度闭合差：Σβ测 = ${fmtAngle(result.angleSum, secDigits: 1)}，'
-        'Σβ理 = ${fmtAngle(result.expectedAngleSum, secDigits: 1)}，'
-        'fβ = ${signedDecimal(result.angleMisclosureSec, 1)}″，'
+        '1. 角度闭合差：Σβ测 = ${_formatAngleTicks(sumObsTicks, secDigits: secDigits)}，'
+        'Σβ理 = ${_formatAngleTicks(theoTicks, secDigits: secDigits)}，'
+        'fβ = ${_formatSignedSecTicks(fBetaTicks, secDigits: secDigits)}″，'
         '限差 ±${fmt(result.angleLimitSec, 1)}″（${result.angleOk ? '合格' : '超限'}）\n'
-        '2. 坐标增量闭合差：fx = ${signedDecimal(result.fx, 4)} m (${signedDecimal(result.fx * 1000, 1)} mm)，'
-        'fy = ${signedDecimal(result.fy, 4)} m (${signedDecimal(result.fy * 1000, 1)} mm)\n'
-        '3. 导线全长闭合差：f = √(fx²+fy²) = ${fmt(result.linearMisclosure * 1000, 1)} mm，'
+        '2. 坐标增量闭合差：fx = ${_formatSignedMmAsMeters(fxMm)} m (${_formatSignedInt(fxMm)} mm)，'
+        'fy = ${_formatSignedMmAsMeters(fyMm)} m (${_formatSignedInt(fyMm)} mm)\n'
+        '3. 导线全长闭合差：f = √(fx²+fy²) = ${fmt(fM * 1000.0, 1)} mm，'
         '全长相对闭合差 K = f / ΣD = $relStr（限差 1/${result.relativeLimitDenominator.round()}，'
         '${result.linearOk ? '合格' : '超限'}）';
     final hasSketchPng =
@@ -706,9 +907,9 @@ class SurveyForms {
     final sketchPts = <({double x, double y, String label, bool emphasis})>[
       for (var i = 0; i < points.length; i++)
         (
-          x: points[i].x,
-          y: points[i].y,
-          label: i < pointNames.length ? pointNames[i] : 'J$i',
+          x: xMm[i] / 1000.0,
+          y: yMm[i] / 1000.0,
+          label: resolvedNames[i],
           emphasis: i == 0 || i == points.length - 1,
         ),
     ];
@@ -724,27 +925,35 @@ class SurveyForms {
         ),
     ];
 
+    const travColWidths = <int, double>{
+      0: 8.5,
+      1: 18.0,
+      2: 9.5,
+      3: 18.0,
+      4: 18.5,
+      5: 10.0,
+      6: 10.5,
+      7: 10.5,
+      8: 9.5,
+      9: 9.5,
+      10: 11.0,
+      11: 11.0,
+      12: 12.5,
+      13: 12.5,
+    };
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: travColWidths,
+      rowHeights: rowHeights,
+    );
+
     return XlsxSheetData(
       sheetName: '$kindStr计算表',
       cells: cells,
       merges: merges,
-      colWidths: const <int, double>{
-        0: 8.5,
-        1: 18.0,
-        2: 9.5,
-        3: 18.0,
-        4: 18.5,
-        5: 10.0,
-        6: 10.5,
-        7: 10.5,
-        8: 9.5,
-        9: 9.5,
-        10: 11.0,
-        11: 11.0,
-        12: 12.5,
-        13: 12.5,
-      },
-      rowHeights: rowHeights,
+      colWidths: travColWidths,
+      rowHeights: resolvedRowHeights,
       landscape: true,
       tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
@@ -964,18 +1173,26 @@ class SurveyForms {
       ],
     ];
 
+    const interColWidths = <int, double>{
+      0: 8.5,
+      1: 22.0,
+      2: 16.0,
+      3: 22.0,
+      4: 16.0,
+    };
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: interColWidths,
+      rowHeights: rowHeights,
+    );
+
     return XlsxSheetData(
       sheetName: '交会坐标计算表',
       cells: cells,
       merges: merges,
-      colWidths: const <int, double>{
-        0: 8.5,
-        1: 22.0,
-        2: 16.0,
-        3: 22.0,
-        4: 16.0,
-      },
-      rowHeights: rowHeights,
+      colWidths: interColWidths,
+      rowHeights: resolvedRowHeights,
       landscape: false,
       tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
@@ -1130,17 +1347,25 @@ class SurveyForms {
     );
     merge(rSign, 0, rSign, 3);
 
+    const curveColWidths = <int, double>{
+      0: 18.0,
+      1: 20.0,
+      2: 18.0,
+      3: 28.0,
+    };
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: curveColWidths,
+      rowHeights: rowHeights,
+    );
+
     return XlsxSheetData(
       sheetName: '曲线计算表',
       cells: cells,
       merges: merges,
-      colWidths: const <int, double>{
-        0: 18.0,
-        1: 20.0,
-        2: 18.0,
-        3: 28.0,
-      },
-      rowHeights: rowHeights,
+      colWidths: curveColWidths,
+      rowHeights: resolvedRowHeights,
       landscape: false,
       tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
@@ -1357,12 +1582,19 @@ class SurveyForms {
       widths[c] = w.clamp(10.0, 28.0);
     }
 
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
+      cells: cells,
+      merges: merges,
+      colWidths: widths,
+      rowHeights: rowHeights,
+    );
+
     return XlsxSheetData(
       sheetName: rawTitle.isEmpty ? '成果计算表' : rawTitle,
       cells: cells,
       merges: merges,
       colWidths: widths,
-      rowHeights: rowHeights,
+      rowHeights: resolvedRowHeights,
       landscape: landscape ?? (maxCols >= 6),
       tableOuterStartRow: 3,
       tableOuterEndRow: outerEndRow,

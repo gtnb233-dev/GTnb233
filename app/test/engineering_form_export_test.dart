@@ -10,6 +10,7 @@ import 'package:survey_pro/export/leveling_handbook_xlsx.dart';
 import 'package:survey_pro/export/survey_form_image.dart';
 import 'package:survey_pro/export/survey_forms.dart';
 import 'package:survey_pro/export/xlsx_writer.dart';
+import 'package:survey_pro/l10n/survey_strings.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/app_theme.dart';
 import 'package:survey_pro/ui/pages/tools/coord_tools.dart';
@@ -622,6 +623,289 @@ void main() {
       );
       _expectValidPng(png!);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('XLSX 行高自适应、最大余数法闭合与英文 Zero-CJK', () {
+    Map<int, double> parseRowHeights(String xml) {
+      final out = <int, double>{};
+      for (final m in RegExp(r'<row r="(\d+)"[^>]*\bht="([0-9.]+)"')
+          .allMatches(xml)) {
+        out[int.parse(m.group(1)!)] = double.parse(m.group(2)!);
+      }
+      return out;
+    }
+
+    Map<String, String> parseCells(String xml) {
+      final out = <String, String>{};
+      for (final m in RegExp(
+        r'<c r="([A-Z]+\d+)"[^>]*>(?:<v>([^<]*)</v>|<is><t[^>]*>([^<]*)</t></is>)</c>',
+      ).allMatches(xml)) {
+        final ref = m.group(1)!;
+        final val = (m.group(2) ?? m.group(3) ?? '')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&quot;', '"')
+            .replaceAll('&apos;', "'");
+        out[ref] = val;
+      }
+      return out;
+    }
+
+    int parseAngleTicks(String s, {int secDigits = 1}) {
+      final m = RegExp(r'^(-?)(\d+)°(\d{2})′(\d{2})(?:\.(\d+))?″$').firstMatch(s.trim());
+      expect(m, isNotNull, reason: 'Invalid angle format: $s');
+      final neg = m!.group(1) == '-';
+      final d = int.parse(m.group(2)!);
+      final min = int.parse(m.group(3)!);
+      final secW = int.parse(m.group(4)!);
+      final secF = m.group(5) ?? '0';
+      final scale = secDigits == 0 ? 1 : int.parse('1'.padRight(secDigits + 1, '0'));
+      final frac = int.parse(secF.padRight(secDigits, '0').substring(0, secDigits));
+      final ticks = (d * 3600 + min * 60 + secW) * scale + frac;
+      return neg ? -ticks : ticks;
+    }
+
+    int parseMm(String s) {
+      final cleaned = s.trim().replaceAll('Σ=', '');
+      final m = RegExp(r'^([+\-]?)(\d+)\.(\d{3})$').firstMatch(cleaned);
+      expect(m, isNotNull, reason: 'Invalid 3-decimal meter format: $s');
+      final sign = m!.group(1) == '-' ? -1 : 1;
+      final whole = int.parse(m.group(2)!);
+      final frac = int.parse(m.group(3)!);
+      return sign * (whole * 1000 + frac);
+    }
+
+    test('水准成果表行高防截断 + 闭合/附合水准最大余数法整数毫米严格闭合 + Zero-CJK', () {
+      // 4 测段闭合水准（非零闭合差）
+      final closedSheet = SurveyForms.buildLevelingResultSheet(
+        title: '闭合水准测量成果计算表',
+        pointNames: const <String>['BM1', 'TP1', 'TP2', 'TP3', 'BM1'],
+        segmentLengthsM: const <double>[420, 380, 510, 490],
+        observedDiffsM: const <double>[1.234, -0.567, 0.891, -1.551],
+        correctionsMm: const <double>[0, 0, 0, 0],
+        adjustedDiffsM: const <double>[0, 0, 0, 0],
+        elevationsM: const <double>[100.000, 0, 0, 0, 100.000],
+        sumObservedM: 0.007,
+        theoreticalDiffM: 0.0,
+        misclosureMm: 7.0,
+        limitMm: 26.8,
+        ok: true,
+        closed: true,
+      );
+      final xml = _unzipUtf8(XlsxWriter.buildWorkbook([closedSheet]))[
+          'xl/worksheets/sheet1.xml']!;
+      final heights = parseRowHeights(xml);
+      final cells = parseCells(xml);
+
+      // 已知三处截断修复验证：Row 4 >= 32pt，计算区(16..22) >= 165pt，注意事项(23..24) >= 60pt
+      expect(heights[4], greaterThanOrEqualTo(32.0));
+      var calcSumH = 0.0;
+      for (var r = 16; r <= 22; r++) {
+        calcSumH += heights[r]!;
+      }
+      expect(calcSumH, greaterThanOrEqualTo(165.0));
+      final noteSumH = heights[23]! + heights[24]!;
+      expect(noteSumH, greaterThanOrEqualTo(60.0));
+
+      // 逐段 obs + v/1000 == adj, H[k+1] == H[k] + adj[k], 闭合终点 == 起点
+      var sumObs = 0;
+      var sumCorr = 0;
+      var sumAdj = 0;
+      for (var k = 0; k < 4; k++) {
+        final sr = 6 + k * 2;
+        final obs = parseMm(cells['D$sr']!);
+        final corr = int.parse(cells['E$sr']!);
+        final adj = parseMm(cells['F$sr']!);
+        expect(obs + corr, equals(adj));
+        sumObs += obs;
+        sumCorr += corr;
+        sumAdj += adj;
+      }
+      expect(sumObs, equals(7));
+      expect(sumCorr, equals(-7));
+      expect(sumAdj, equals(0));
+      expect(cells['D15'], equals('Σ=+0.007'));
+      expect(cells['E15'], equals('Σ=-7'));
+      expect(cells['F15'], equals('Σ=+0.000'));
+      expect(cells['G5'], equals('100.000'));
+      expect(cells['G13'], equals('100.000'));
+
+      // 英文 Zero-CJK 巡检
+      final enSheet = closedSheet
+          .localizeLabels(const SurveyStrings('en').translate);
+      final enXml = _unzipUtf8(XlsxWriter.buildWorkbook([enSheet]))[
+          'xl/worksheets/sheet1.xml']!;
+      final leaked = RegExp(r'[^\x00-\x7F]*[\u4e00-\u9fff][^\n<]*')
+          .allMatches(enXml)
+          .map((m) => m.group(0))
+          .toSet();
+      expect(RegExp(r'[\u4e00-\u9fff]').hasMatch(enXml), isFalse,
+          reason: 'English leveling sheet leaked CJK: $leaked');
+
+      // 附合水准（非零闭合差）
+      final connSheet = SurveyForms.buildLevelingResultSheet(
+        title: '附合水准测量成果计算表',
+        pointNames: const <String>['BM1', 'TP1', 'TP2', 'BM2'],
+        segmentLengthsM: const <double>[300, 400, 500],
+        observedDiffsM: const <double>[1.102, -0.405, 0.808],
+        correctionsMm: const <double>[0, 0, 0],
+        adjustedDiffsM: const <double>[0, 0, 0],
+        elevationsM: const <double>[50.000, 0, 0, 51.500],
+        sumObservedM: 1.505,
+        theoreticalDiffM: 1.500,
+        misclosureMm: 5.0,
+        limitMm: 21.9,
+        ok: true,
+        closed: false,
+      );
+      final connCells = parseCells(
+        _unzipUtf8(XlsxWriter.buildWorkbook([connSheet]))[
+            'xl/worksheets/sheet1.xml']!,
+      );
+      expect(connCells['D13'], equals('Σ=+1.505'));
+      expect(connCells['E13'], equals('Σ=-5'));
+      expect(connCells['F13'], equals('Σ=+1.500'));
+      expect(connCells['G5'], equals('50.000'));
+      expect(connCells['G11'], equals('51.500'));
+    });
+
+    test('闭合导线（含非零闭合差、自定义起点 K1 与默认起点）及附合导线表内严格闭合', () {
+      const obsAngles = <double>[
+        90.0005, // 90°00′01.8″
+        90.0006, // 90°00′02.2″
+        90.0004, // 90°00′01.4″
+        90.0005, // 90°00′01.8″
+      ];
+      const dists = <double>[100.012, 120.015, 100.008, 120.011];
+      final trav = traverseAdjust(
+        start: const Point2(1000.123, 2000.456),
+        startAzimuthDeg: 45.0,
+        anglesDeg: obsAngles,
+        distances: dists,
+        closed: true,
+        leftAngles: true,
+      )!;
+      final pts = traverseAdjustedPoints(
+        start: const Point2(1000.123, 2000.456),
+        result: trav,
+      );
+
+      // 故意传入错误末点名 J4，验证 SurveyForms.buildTraverseFormSheet 防呆覆盖为 K1
+      final sheetK1 = SurveyForms.buildTraverseFormSheet(
+        result: trav,
+        points: pts,
+        observedAnglesDeg: obsAngles,
+        pointNames: const <String>['K1', 'J1', 'J2', 'J3', 'J4'],
+        closed: true,
+        leftAngles: true,
+        distribution: MisclosureDistribution.byLength,
+      );
+      final xmlK1 = _unzipUtf8(XlsxWriter.buildWorkbook([sheetK1]))[
+          'xl/worksheets/sheet1.xml']!;
+      final cellsK1 = parseCells(xmlK1);
+
+      expect(cellsK1['A6'], equals('K1'));
+      expect(cellsK1['A14'], equals('K1'));
+      expect(cellsK1['M6'], equals(cellsK1['M14']));
+      expect(cellsK1['N6'], equals(cellsK1['N14']));
+
+      // 逐行角度 obs + vβ == β_改
+      var sumObsT = 0;
+      var sumVbT = 0;
+      var sumCorT = 0;
+      for (var i = 0; i < 4; i++) {
+        final r = 6 + i * 2;
+        final obsT = parseAngleTicks(cellsK1['B$r']!);
+        final vbT = (double.parse(cellsK1['C$r']!) * 10).round();
+        final corT = parseAngleTicks(cellsK1['D$r']!);
+        expect(obsT + vbT, equals(corT));
+        sumObsT += obsT;
+        sumVbT += vbT;
+        sumCorT += corT;
+      }
+      expect(parseAngleTicks(cellsK1['B16']!), equals(sumObsT));
+      expect((double.parse(cellsK1['C16']!) * 10).round(), equals(sumVbT));
+      expect(parseAngleTicks(cellsK1['D16']!), equals(sumCorT));
+      expect(sumObsT + sumVbT, equals(sumCorT));
+
+      // 逐行坐标增量 ΔX + vΔX == ΔX', ΔY + vΔY == ΔY', 且闭合总和 == 0.000
+      var sumVx = 0;
+      var sumVy = 0;
+      var sumAdx = 0;
+      var sumAdy = 0;
+      for (var k = 0; k < 4; k++) {
+        final r = 7 + k * 2;
+        final dx = parseMm(cellsK1['G$r']!);
+        final dy = parseMm(cellsK1['H$r']!);
+        final vx = parseMm(cellsK1['I$r']!);
+        final vy = parseMm(cellsK1['J$r']!);
+        final adx = parseMm(cellsK1['K$r']!);
+        final ady = parseMm(cellsK1['L$r']!);
+        expect(dx + vx, equals(adx));
+        expect(dy + vy, equals(ady));
+        sumVx += vx;
+        sumVy += vy;
+        sumAdx += adx;
+        sumAdy += ady;
+      }
+      expect(sumAdx, equals(0));
+      expect(sumAdy, equals(0));
+      expect(parseMm(cellsK1['I16']!), equals(sumVx));
+      expect(parseMm(cellsK1['J16']!), equals(sumVy));
+      expect(cellsK1['K16'], equals('+0.000'));
+      expect(cellsK1['L16'], equals('+0.000'));
+
+      // 默认起点名测试
+      final sheetDefault = SurveyForms.buildTraverseFormSheet(
+        result: trav,
+        points: pts,
+        observedAnglesDeg: obsAngles,
+        pointNames: const <String>['起点', 'J1', 'J2', 'J3', 'J4'],
+        closed: true,
+        leftAngles: true,
+        distribution: MisclosureDistribution.byLength,
+      );
+      final cellsDef = parseCells(
+        _unzipUtf8(XlsxWriter.buildWorkbook([sheetDefault]))[
+            'xl/worksheets/sheet1.xml']!,
+      );
+      expect(cellsDef['A6'], equals('起点'));
+      expect(cellsDef['A14'], equals('起点'));
+
+      // 附合导线（非零闭合差，附合导线边数比角数多 1）
+      final connTrav = traverseAdjust(
+        start: const Point2(100.000, 200.000),
+        end: const Point2(400.000, 200.000),
+        startAzimuthDeg: 0.0,
+        endAzimuthDeg: 0.0,
+        anglesDeg: const <double>[180.001, 180.001],
+        distances: const <double>[100.010, 100.015, 100.008],
+        closed: false,
+        leftAngles: true,
+      )!;
+      final connPts = traverseAdjustedPoints(
+        start: const Point2(100.000, 200.000),
+        result: connTrav,
+      );
+      final connSheet = SurveyForms.buildTraverseFormSheet(
+        result: connTrav,
+        points: connPts,
+        observedAnglesDeg: const <double>[180.001, 180.001],
+        pointNames: const <String>['BM1', 'J1', 'J2', 'BM2'],
+        closed: false,
+        leftAngles: true,
+        distribution: MisclosureDistribution.byCoordinateComponent,
+      );
+      final connCells = parseCells(
+        _unzipUtf8(XlsxWriter.buildWorkbook([connSheet]))[
+            'xl/worksheets/sheet1.xml']!,
+      );
+      expect(connCells['A6'], equals('BM1'));
+      expect(connCells['A12'], equals('BM2'));
+      expect(connCells['K14'], equals('+300.000'));
+      expect(connCells['L14'], equals('+0.000'));
     });
   });
 }

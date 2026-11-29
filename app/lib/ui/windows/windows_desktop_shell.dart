@@ -11,7 +11,6 @@ import '../../nav/tools.dart';
 import '../../state/control_points.dart';
 import '../../state/drafts.dart';
 import '../../state/settings.dart';
-import '../pages/settings_page.dart';
 import '../pages/tools_page.dart';
 import '../tool_router.dart';
 import '../widgets/overlays.dart';
@@ -22,6 +21,7 @@ import 'windows_desktop_environment.dart';
 import 'windows_caption.dart';
 import 'windows_desktop_scope.dart';
 import 'windows_release_check.dart';
+import 'windows_settings_dialog.dart';
 
 typedef _Destination = ({String name, Object? argument, WidgetBuilder builder});
 
@@ -42,11 +42,13 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
   final _commands = ValueNotifier(const WindowsPageCommands());
   final _keyboardFocus = FocusNode();
   final _workScroll = ScrollController();
+  final _sidebarScroll = ScrollController();
   int _index = 0;
   int _visit = 0;
   bool _dragging = false;
   bool _overDivider = false;
   bool _checkingUpdate = false;
+  bool _settingsOpen = false;
   DateTime? _savedAt;
   DraftStore? _observedDrafts;
 
@@ -114,14 +116,37 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
   void dispose() {
     _keyboardFocus.dispose();
     _workScroll.dispose();
+    _sidebarScroll.dispose();
     _observedDrafts?.removeListener(_draftSaved);
     _commands.dispose();
     super.dispose();
   }
 
   void _goHome() => _go('home', null, _home);
-  void _goSettings() => _go('settings', null, (_) => const SettingsPage());
   void _goTools() => _go('library', null, (_) => const ToolsPage());
+
+  Future<void> _openSettings(
+      BuildContext workspace, WindowsDesktopPreferences prefs) async {
+    if (_settingsOpen) return;
+    setState(() => _settingsOpen = true);
+    try {
+      final draftId = _draftId;
+      await showWindowsSettingsDialog(
+        workspace,
+        preferences: prefs,
+        onCheckUpdates: () => unawaited(_checkForUpdates()),
+        activeDraftId: draftId,
+        onSaveSnapshot: draftId == null
+            ? null
+            : () => PageActions.runSaveSnapshot(workspace, pageId: draftId),
+        onDiffSnapshot: draftId == null
+            ? null
+            : () => PageActions.runSnapshotDiff(workspace, pageId: draftId),
+      );
+    } finally {
+      if (mounted) setState(() => _settingsOpen = false);
+    }
+  }
 
   Widget _workPage() {
     final page = WindowsPageCommandScope(
@@ -500,7 +525,8 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
     );
   }
 
-  Widget _sidebar(BuildContext context, Color line) {
+  Widget _sidebar(
+      BuildContext context, Color line, WindowsDesktopPreferences prefs) {
     final store = DraftScope.of(context);
     Widget entry(String label, IconData icon, VoidCallback clicked,
             {bool selected = false, bool localize = true, Key? key}) =>
@@ -542,52 +568,59 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                for (final group in ToolGroup.values)
-                  ExpansionTile(
-                    key: PageStorageKey(group),
-                    initiallyExpanded: group == ToolGroup.coordinates ||
-                        group == ToolGroup.network,
-                    iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                    collapsedIconColor:
-                        Theme.of(context).colorScheme.onSurfaceVariant,
-                    dense: true,
-                    minTileHeight: 34,
-                    visualDensity: VisualDensity.compact,
-                    shape: const Border(),
-                    collapsedShape: const Border(),
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-                    title: LocalText(group.label,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    children: [
-                      for (final tool
-                          in kTools.where((tool) => tool.group == group))
-                        entry(tool.title, tool.icon,
-                            () => openTool(context, tool),
-                            selected: _active.name == 'tool/${tool.id}',
-                            key: ValueKey('windows-tool-${tool.id}')),
-                    ],
-                  ),
-                const Divider(height: 14),
-                Padding(
-                    padding: const EdgeInsets.fromLTRB(9, 4, 0, 2),
-                    child: LocalText('最近草稿',
-                        style: Theme.of(context).textTheme.labelSmall)),
-                for (final id in store.recentIds)
-                  entry(
-                      draftTitle(context, store, id),
-                      Icons.description_outlined,
-                      () => openWorkspaceDraft(context, id),
-                      selected: _active.argument == id,
-                      localize: false),
-              ],
+            child: _SoftAutoHideScrollbar(
+              controller: _sidebarScroll,
+              child: ListView(
+                controller: _sidebarScroll,
+                // Right padding separates group arrows from the overlay rail;
+                // bottom padding keeps the last recent draft unclipped.
+                padding: const EdgeInsets.fromLTRB(0, 0, 10, 12),
+                children: [
+                  for (final group in ToolGroup.values)
+                    ExpansionTile(
+                      key: PageStorageKey(group),
+                      initiallyExpanded: group == ToolGroup.coordinates ||
+                          group == ToolGroup.network,
+                      iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                      collapsedIconColor:
+                          Theme.of(context).colorScheme.onSurfaceVariant,
+                      dense: true,
+                      minTileHeight: 34,
+                      visualDensity: VisualDensity.compact,
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: LocalText(group.label,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      children: [
+                        for (final tool
+                            in kTools.where((tool) => tool.group == group))
+                          entry(tool.title, tool.icon,
+                              () => openTool(context, tool),
+                              selected: _active.name == 'tool/${tool.id}',
+                              key: ValueKey('windows-tool-${tool.id}')),
+                      ],
+                    ),
+                  const Divider(height: 14),
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 4, 0, 2),
+                      child: LocalText('最近草稿',
+                          style: Theme.of(context).textTheme.labelSmall)),
+                  for (final id in store.recentIds)
+                    entry(
+                        draftTitle(context, store, id),
+                        Icons.description_outlined,
+                        () => openWorkspaceDraft(context, id),
+                        selected: _active.argument == id,
+                        localize: false),
+                ],
+              ),
             ),
           ),
           Divider(height: 8, color: line),
-          entry('设置', Icons.settings_outlined, _goSettings,
-              selected: _active.name == 'settings',
+          entry('设置', Icons.settings_outlined,
+              () => _openSettings(context, prefs),
+              selected: _settingsOpen,
               key: const ValueKey('windows-settings')),
         ],
       ),
@@ -619,6 +652,8 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                       control: true): () => prefs.setScale(prefs.scale - .1),
                   const SingleActivator(LogicalKeyboardKey.digit0,
                       control: true): () => prefs.setScale(1),
+                  const SingleActivator(LogicalKeyboardKey.comma,
+                      control: true): () => _openSettings(workspace, prefs),
                 },
                 child: Focus(
                   focusNode: _keyboardFocus,
@@ -650,26 +685,93 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                                             ? Duration.zero
                                             : const Duration(milliseconds: 180),
                                         curve: Curves.easeOutCubic,
-                                        width: shown ? width + 6 : 0,
+                                        width: shown ? width : 0,
                                         clipBehavior: Clip.hardEdge,
                                         decoration: const BoxDecoration(),
                                         child: shown || prefs.collapsed
                                             ? OverflowBox(
                                                 alignment: Alignment.centerLeft,
-                                                minWidth: width + 6,
-                                                maxWidth: width + 6,
-                                                child: Row(children: [
-                                                  Expanded(
-                                                    child: ExcludeFocus(
-                                                      excluding: !shown,
-                                                      child: ExcludeSemantics(
-                                                        excluding: !shown,
-                                                        child: _sidebar(
-                                                            workspace, line),
+                                                minWidth: width,
+                                                maxWidth: width,
+                                                child: ExcludeFocus(
+                                                  excluding: !shown,
+                                                  child: ExcludeSemantics(
+                                                    excluding: !shown,
+                                                    child: _sidebar(workspace,
+                                                        line, prefs),
+                                                  ),
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              3, 0, 6, 6),
+                                          child: Container(
+                                            key: const ValueKey(
+                                                'windows-work-canvas'),
+                                            clipBehavior: Clip.antiAlias,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              color: canvas,
+                                              border: Border.all(color: line),
+                                            ),
+                                          child: Stack(
+                                            children: [
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.all(1),
+                                                child: Theme(
+                                                  data: theme.copyWith(
+                                                      scaffoldBackgroundColor:
+                                                          canvas),
+                                                  child: _workPage(),
+                                                ),
+                                              ),
+                                              Positioned.fill(
+                                                child: IgnorePointer(
+                                                  child: AnimatedOpacity(
+                                                    opacity: shown &&
+                                                            (_overDivider ||
+                                                                _dragging)
+                                                        ? 1.0
+                                                        : 0.0,
+                                                    duration: MediaQuery
+                                                            .disableAnimationsOf(
+                                                                context)
+                                                        ? Duration.zero
+                                                        : const Duration(
+                                                            milliseconds: 140),
+                                                    child: CustomPaint(
+                                                      key: const ValueKey(
+                                                          'windows-canvas-left-highlight'),
+                                                      painter:
+                                                          _LeftEdgeHighlightPainter(
+                                                        color: dark
+                                                            ? Colors.white
+                                                                .withValues(
+                                                                    alpha: _dragging
+                                                                        ? 0.42
+                                                                        : 0.28)
+                                                            : Colors.black
+                                                                .withValues(
+                                                                    alpha: _dragging
+                                                                        ? 0.30
+                                                                        : 0.18),
                                                       ),
                                                     ),
                                                   ),
-                                                  MouseRegion(
+                                                ),
+                                              ),
+                                              if (shown)
+                                                Positioned(
+                                                  left: 0,
+                                                  top: 0,
+                                                  bottom: 0,
+                                                  width: 6,
+                                                  child: MouseRegion(
                                                     cursor: SystemMouseCursors
                                                         .resizeColumn,
                                                     onEnter: (_) => setState(
@@ -682,7 +784,7 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                                                       key: const ValueKey(
                                                           'windows-sidebar-resize'),
                                                       behavior: HitTestBehavior
-                                                          .opaque,
+                                                          .translucent,
                                                       onHorizontalDragStart:
                                                           (_) => setState(() =>
                                                               _dragging = true),
@@ -705,55 +807,15 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                                                         unawaited(
                                                             prefs.saveWidth());
                                                       },
-                                                      child: SizedBox(
-                                                        width: 6,
-                                                        height: double.infinity,
-                                                        child: Center(
-                                                            child: ColoredBox(
-                                                          color: _overDivider ||
-                                                                  _dragging
-                                                              ? theme
-                                                                  .colorScheme
-                                                                  .primary
-                                                              : Colors
-                                                                  .transparent,
-                                                          child: const SizedBox(
-                                                              width: 1.5,
-                                                              height: double
-                                                                  .infinity),
-                                                        )),
-                                                      ),
                                                     ),
                                                   ),
-                                                ]),
-                                              )
-                                            : null,
-                                      ),
-                                      Expanded(
-                                        child: Container(
-                                          key: const ValueKey(
-                                              'windows-work-canvas'),
-                                          margin: const EdgeInsets.fromLTRB(
-                                              3, 0, 6, 6),
-                                          clipBehavior: Clip.antiAlias,
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                            color: canvas,
-                                            border: Border.all(color: line),
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(1),
-                                            child: Theme(
-                                              data: theme.copyWith(
-                                                  scaffoldBackgroundColor:
-                                                      canvas),
-                                              child: _workPage(),
-                                            ),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                       ),
-                                    ]);
+                                    ),
+                                  ]);
                               }),
                             ),
                           ],
@@ -795,6 +857,247 @@ class _SurveyKPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SurveyKPainter oldDelegate) => color != oldDelegate.color;
+}
+
+class _LeftEdgeHighlightPainter extends CustomPainter {
+  const _LeftEdgeHighlightPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.height <= 24 || size.width <= 12) return;
+    const strokeWidth = 2.0;
+    const half = strokeWidth / 2;
+    const radius = 11.0;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    final path = Path()
+      ..moveTo(radius, half)
+      ..arcToPoint(
+        const Offset(half, radius),
+        radius: const Radius.circular(radius),
+        clockwise: false,
+      )
+      ..lineTo(half, size.height - radius)
+      ..arcToPoint(
+        Offset(radius, size.height - half),
+        radius: const Radius.circular(radius),
+        clockwise: false,
+      );
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_LeftEdgeHighlightPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+class _SoftAutoHideScrollbar extends StatefulWidget {
+  const _SoftAutoHideScrollbar({
+    required this.controller,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  State<_SoftAutoHideScrollbar> createState() => _SoftAutoHideScrollbarState();
+}
+
+class _SoftAutoHideScrollbarState extends State<_SoftAutoHideScrollbar> {
+  Timer? _idleTimer;
+  bool _visible = false;
+  bool _hoveringRail = false;
+  bool _draggingThumb = false;
+  double _pixels = 0;
+  double _maxExtent = 0;
+  double _viewport = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_syncFromController);
+  }
+
+  @override
+  void didUpdateWidget(_SoftAutoHideScrollbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncFromController);
+      widget.controller.addListener(_syncFromController);
+    }
+  }
+
+  @override
+  void dispose() {
+    _idleTimer?.cancel();
+    widget.controller.removeListener(_syncFromController);
+    super.dispose();
+  }
+
+  void _syncFromController() {
+    if (!widget.controller.hasClients || !mounted) return;
+    final pos = widget.controller.position;
+    if (pos.pixels != _pixels ||
+        pos.maxScrollExtent != _maxExtent ||
+        pos.viewportDimension != _viewport) {
+      setState(() {
+        _pixels = pos.pixels;
+        _maxExtent = pos.maxScrollExtent;
+        _viewport = pos.viewportDimension;
+      });
+    }
+  }
+
+  void _reveal({bool scheduleHide = true}) {
+    _idleTimer?.cancel();
+    if (!_visible && mounted) {
+      setState(() => _visible = true);
+    }
+    if (scheduleHide && !_hoveringRail && !_draggingThumb) {
+      _idleTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted && !_hoveringRail && !_draggingThumb) {
+          setState(() => _visible = false);
+        }
+      });
+    }
+  }
+
+  bool _onNotification(ScrollNotification notification) {
+    final m = notification.metrics;
+    if (m.axis != Axis.vertical) return false;
+    final changed = m.pixels != _pixels ||
+        m.maxScrollExtent != _maxExtent ||
+        m.viewportDimension != _viewport;
+    if (changed && mounted) {
+      setState(() {
+        _pixels = m.pixels;
+        _maxExtent = m.maxScrollExtent;
+        _viewport = m.viewportDimension;
+      });
+    }
+    if (notification is ScrollUpdateNotification ||
+        notification is OverscrollNotification) {
+      _reveal();
+    }
+    return false;
+  }
+
+  void _dragThumbBy(double dy) {
+    if (!widget.controller.hasClients || _maxExtent <= 0 || _viewport <= 0) {
+      return;
+    }
+    final trackHeight = (_viewport - 4).clamp(1.0, double.infinity);
+    final thumbHeight =
+        (_viewport / (_viewport + _maxExtent) * trackHeight).clamp(24.0, trackHeight);
+    final scrollableTrack = trackHeight - thumbHeight;
+    if (scrollableTrack <= 0) return;
+    final deltaPixels = dy / scrollableTrack * _maxExtent;
+    final target = (_pixels + deltaPixels).clamp(0.0, _maxExtent);
+    widget.controller.jumpTo(target);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final canScroll = _maxExtent > 0.5 && _viewport > 0;
+    final showThumb = canScroll && (_visible || _hoveringRail || _draggingThumb);
+    final thick = _hoveringRail || _draggingThumb;
+    final pillColor = dark
+        ? Colors.white.withValues(alpha: thick ? 0.34 : 0.22)
+        : Colors.black.withValues(alpha: thick ? 0.28 : 0.16);
+
+    final trackHeight = (_viewport - 4).clamp(0.0, double.infinity);
+    final thumbHeight = canScroll
+        ? (_viewport / (_viewport + _maxExtent) * trackHeight)
+            .clamp(24.0, trackHeight)
+        : 0.0;
+    final maxTop = (trackHeight - thumbHeight).clamp(0.0, double.infinity);
+    final thumbTop =
+        canScroll ? 2.0 + (_pixels / _maxExtent).clamp(0.0, 1.0) * maxTop : 0.0;
+
+    return MouseRegion(
+      onEnter: (_) => _reveal(),
+      onHover: (_) {
+        if (!_visible) _reveal();
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onNotification,
+        child: Stack(
+          children: [
+            ScrollConfiguration(
+              behavior:
+                  ScrollConfiguration.of(context).copyWith(scrollbars: false),
+              child: widget.child,
+            ),
+            if (canScroll)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: 10,
+                child: MouseRegion(
+                  onEnter: (_) {
+                    setState(() => _hoveringRail = true);
+                    _reveal(scheduleHide: false);
+                  },
+                  onExit: (_) {
+                    setState(() => _hoveringRail = false);
+                    _reveal();
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragStart: (_) {
+                      setState(() => _draggingThumb = true);
+                      _reveal(scheduleHide: false);
+                    },
+                    onVerticalDragUpdate: (d) => _dragThumbBy(d.delta.dy),
+                    onVerticalDragEnd: (_) {
+                      setState(() => _draggingThumb = false);
+                      _reveal();
+                    },
+                    onVerticalDragCancel: () {
+                      setState(() => _draggingThumb = false);
+                      _reveal();
+                    },
+                    child: AnimatedOpacity(
+                      opacity: showThumb ? 1.0 : 0.0,
+                      duration: reducedMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: thumbTop,
+                            right: 1,
+                            child: AnimatedContainer(
+                              duration: reducedMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 120),
+                              width: thick ? 6.0 : 3.5,
+                              height: thumbHeight,
+                              decoration: BoxDecoration(
+                                color: pillColor,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _WindowsSearch extends StatefulWidget {

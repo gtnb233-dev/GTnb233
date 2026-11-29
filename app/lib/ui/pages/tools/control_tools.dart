@@ -175,7 +175,8 @@ class _TraversePageState extends State<TraversePage>
                   points: pts,
                   observedAnglesDeg: angles,
                   pointNames: <String>[
-                    for (var i = 0; i < pts.length; i++) _traversePointName(i),
+                    for (var i = 0; i < pts.length; i++)
+                      _traversePointName(i, pts.length),
                   ],
                   closed: _closed,
                   leftAngles: _leftAngles,
@@ -239,9 +240,13 @@ class _TraversePageState extends State<TraversePage>
   TraverseResult? _r;
   String? _error;
 
-  String _traversePointName(int index) {
+  String _traversePointName(int index, [int? total]) {
     if (index == 0) {
       return _startPointName.trim().isEmpty ? '起点' : _startPointName.trim();
+    }
+    final n = total ?? (_r != null ? _r!.distances.length + 1 : null);
+    if (_closed && n != null && n >= 2 && index == n - 1) {
+      return _traversePointName(0);
     }
     final j = index - 1;
     if (j < _customPointNames.length &&

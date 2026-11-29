@@ -85,6 +85,53 @@ void main() {
       final drawingXml = utf8.decode(parts['xl/drawings/drawing1.xml']!);
       expect(drawingXml, contains('TraverseSketch'));
 
+      // Verify twoCellAnchor strictly within [fromRow-1..toRow-1, fromCol..toCol] = [16..22, 9..13]
+      final img = sheet.images.single;
+      final fromMatch = RegExp(
+        r'<xdr:from><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row><xdr:rowOff>(\d+)</xdr:rowOff></xdr:from>',
+      ).firstMatch(drawingXml);
+      final toMatch = RegExp(
+        r'<xdr:to><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row><xdr:rowOff>(\d+)</xdr:rowOff></xdr:to>',
+      ).firstMatch(drawingXml);
+      expect(fromMatch, isNotNull);
+      expect(toMatch, isNotNull);
+      final fc = int.parse(fromMatch!.group(1)!);
+      final fr = int.parse(fromMatch.group(3)!);
+      final tc = int.parse(toMatch!.group(1)!);
+      final tr = int.parse(toMatch.group(3)!);
+      expect(fc, greaterThanOrEqualTo(img.fromCol));
+      expect(tc, lessThanOrEqualTo(img.toCol));
+      expect(fr, greaterThanOrEqualTo(img.fromRow - 1));
+      expect(tr, lessThanOrEqualTo(img.toRow - 1));
+      expect(tc, greaterThanOrEqualTo(fc));
+      expect(tr, greaterThanOrEqualTo(fr));
+
+      // Verify aspect-ratio preservation for non-square PNG (e.g. 400x200)
+      final widePng = Uint8List.fromList(_samplePngBytes);
+      ByteData.sublistView(widePng)
+        ..setUint32(16, 400, Endian.big)
+        ..setUint32(20, 200, Endian.big);
+      final wideSheet = SurveyForms.buildTraverseFormSheet(
+        result: trav,
+        points: travPts,
+        observedAnglesDeg: const <double>[90, 90, 90, 90],
+        pointNames: const <String>['BM1', 'J1', 'J2', 'J3', 'BM1'],
+        closed: true,
+        leftAngles: true,
+        distribution: MisclosureDistribution.byLength,
+        sketchPngBytes: widePng,
+      );
+      final wideDrawing = utf8.decode(
+        _unzipBytes(XlsxWriter.buildWorkbook(<XlsxSheetData>[wideSheet]))[
+            'xl/drawings/drawing1.xml']!,
+      );
+      final extMatch =
+          RegExp(r'<a:ext cx="(\d+)" cy="(\d+)"/>').firstMatch(wideDrawing);
+      expect(extMatch, isNotNull);
+      final cx = int.parse(extMatch!.group(1)!);
+      final cy = int.parse(extMatch.group(2)!);
+      expect(cx / cy, closeTo(2.0, 0.02));
+
       final stylesXml = utf8.decode(parts['xl/styles.xml']!);
       // XlsxCellStyle.cellSummary is style index 9 (fillId="4", wrapText="0").
       expect(
