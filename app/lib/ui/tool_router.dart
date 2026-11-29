@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'workspace_page_route.dart';
+import 'windows/windows_desktop_scope.dart';
 
 import '../nav/tools.dart';
 import '../state/live_plot_controller.dart';
@@ -39,6 +40,12 @@ Future<void> openTool(
           : null);
   final resume = requested == tool.id ? null : requested;
   final name = 'tool/${tool.id}';
+  final desktop = WindowsNavigationScope.read(context);
+  if (desktop != null) {
+    unawaited(settings.setLastTool(tool.id, draftId: resume));
+    desktop.open(name, resume, (_) => toolPage(tool, draftId: resume));
+    return;
+  }
   final observer = navigator.widget.observers
       .whereType<WorkspaceNavigatorObserver>()
       .firstOrNull;
@@ -111,6 +118,11 @@ Future<void> openWorkspacePage(
   Object? argument,
   bool replaceExistingTool = false,
 }) async {
+  final desktop = WindowsNavigationScope.read(context);
+  if (desktop != null) {
+    desktop.open(name, argument, builder);
+    return;
+  }
   final navigator = Navigator.of(context);
   final observer = navigator.widget.observers
       .whereType<WorkspaceNavigatorObserver>()

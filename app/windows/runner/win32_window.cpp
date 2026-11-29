@@ -82,13 +82,15 @@ class WindowClassRegistrar {
   static WindowClassRegistrar* instance_;
 
   bool class_registered_ = false;
+  HICON caption_icon_ = nullptr;
 };
 
 WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
 const wchar_t* WindowClassRegistrar::GetWindowClass() {
   if (!class_registered_) {
-    WNDCLASS window_class{};
+    WNDCLASSEX window_class{};
+    window_class.cbSize = sizeof(window_class);
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
     window_class.style = CS_HREDRAW | CS_VREDRAW;
@@ -97,18 +99,29 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
+    // Only the native caption uses this transparent icon. The executable and
+    // taskbar continue to use the full-size application icon.
+    BYTE and_mask[32];
+    for (BYTE& byte : and_mask) byte = 0xFF;
+    const BYTE xor_mask[32] = {};
+    caption_icon_ =
+        CreateIcon(window_class.hInstance, 16, 16, 1, 1, and_mask, xor_mask);
+    window_class.hIconSm = caption_icon_;
     window_class.hbrBackground = 0;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
-    RegisterClass(&window_class);
+    RegisterClassEx(&window_class);
     class_registered_ = true;
   }
   return kWindowClassName;
 }
 
 void WindowClassRegistrar::UnregisterWindowClass() {
-  UnregisterClass(kWindowClassName, nullptr);
-  class_registered_ = false;
+  if (UnregisterClass(kWindowClassName, GetModuleHandle(nullptr))) {
+    if (caption_icon_) DestroyIcon(caption_icon_);
+    caption_icon_ = nullptr;
+    class_registered_ = false;
+  }
 }
 
 Win32Window::Win32Window() {

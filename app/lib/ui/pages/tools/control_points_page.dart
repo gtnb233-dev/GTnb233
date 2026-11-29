@@ -15,6 +15,7 @@ import '../../page_scaffold.dart';
 import '../../widgets/outline_symbol.dart';
 import '../../widgets/widgets.dart';
 import '../../widgets/workspace_commands.dart';
+import '../../windows/windows_desktop_scope.dart';
 
 String _l(BuildContext context, String zh, String en) {
   if (SurveyStrings.of(context).languageCode == 'zh') return zh;
@@ -811,6 +812,9 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
     final filtered = _filtered(store);
     final groups = store.groups;
     final scheme = Theme.of(context).colorScheme;
+    WindowsPageCommandScope.register(context, WindowsPageCommands(
+      exporters: {ExportFormat.csv: () => _exportCsvFile(store)},
+    ));
 
     return PageScaffold(
       title: _l(context, '控制点库', 'Control Points'),

@@ -20,6 +20,7 @@ import 'widgets/tutorial_panel.dart';
 import 'widgets/workspace_commands.dart';
 import 'widgets/workspace_popover.dart';
 import 'widgets/workspace_sidebar_control.dart';
+import 'windows/windows_desktop_scope.dart';
 
 /// 一级页面骨架：可滚动大标题 + 内容区。
 ///
@@ -346,6 +347,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
   List<Widget> _buildPinnedHeaderButtons(
     BuildContext context,
   ) {
+    final desktop = WindowsNavigationScope.read(context) != null;
     final settings = SettingsScope.maybeOf(context);
     final pinnedIds = settings?.pinnedHeaderActions ??
         AppSettings.kDefaultPinnedHeaderActions;
@@ -356,9 +358,11 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     for (final id in pinnedIds.take(3)) {
       switch (id) {
         case 'import':
+          if (desktop) continue;
           hasImport = true;
           buttons.add(_buildHeaderImportButton(context));
         case 'export':
+          if (desktop) continue;
           final buildTable = pageActions?.buildTable;
           if (buildTable == null) continue;
           buttons.add(
@@ -454,7 +458,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           );
       }
     }
-    if (!hasImport) {
+    if (!hasImport && !desktop) {
       buttons.insert(0, _buildHeaderImportButton(context));
     }
     return buttons;
@@ -622,13 +626,14 @@ class _DetailScaffoldState extends State<DetailScaffold> {
 
   Future<void> _showCompactActions(BuildContext anchor) async {
     final android = WorkspaceHost.isAndroid(context);
+    final desktop = WindowsNavigationScope.read(context) != null;
     final settings = SettingsScope.maybeOf(context);
     final pageActions = _pageActions;
     final drafts = DraftScope.maybeRead(context);
     final sampleCb = pageActions?.onLoadSample ?? _tutorial?.onLoadSample;
     final available = <String>[
-      'import',
-      if (pageActions?.buildTable != null) 'export',
+      if (!desktop) 'import',
+      if (!desktop && pageActions?.buildTable != null) 'export',
       if (pageActions?.onPointNames != null) 'point_names',
       if (sampleCb != null) 'sample',
       if (pageActions?.onClear != null) 'clear',
@@ -1048,6 +1053,30 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     final theme = Theme.of(context);
     final android = WorkspaceHost.isAndroid(context);
     final canPop = Navigator.canPop(context);
+    if (WindowsNavigationScope.read(context) != null) {
+      final actions = _pageActions;
+      final table = actions?.buildTable;
+      final dxf = actions?.windowsDxfPoints;
+      WindowsPageCommandScope.register(context, WindowsPageCommands(
+        draftId: actions?.pageId,
+        supportsDxf: dxf != null
+            ? () => dxf().any((point) => point != null)
+            : table == null ? null : () => ExportService.hasDxfGeometry(
+          table().localizeLabels(SurveyStrings.of(context).translate),
+        ),
+        exporters: {
+          if (table != null)
+            for (final format in ExportFormat.values)
+              format: () {
+                if (format == ExportFormat.dxf && dxf != null) {
+                  PageActions.runWindowsDxf(context, widget.title, dxf());
+                } else {
+                  PageActions.runExport(context, buildTable: table, format: format);
+                }
+              },
+        },
+      ));
+    }
     final pinnedButtons = _buildPinnedHeaderButtons(context);
     final tight = constraints.maxWidth <= 360;
     final controlsWidth = (tight ? 76 : 94) +

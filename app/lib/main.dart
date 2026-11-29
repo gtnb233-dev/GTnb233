@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart'
@@ -19,6 +20,8 @@ import 'theme/monet.dart';
 import 'theme/tokens.dart';
 import 'theme/ui_style.dart';
 import 'ui/shell.dart';
+import 'ui/windows/windows_desktop_environment.dart';
+import 'ui/windows/windows_desktop_shell.dart';
 import 'ui/widgets/startup_reveal.dart';
 import 'ui/widgets/workspace_commands.dart';
 
@@ -57,6 +60,7 @@ Future<void> main() async {
     drafts: drafts,
     controlPoints: controlPoints,
     livePlot: livePlot,
+    windowsDesktop: Platform.isWindows,
     coldStart: Future.wait<void>([drafts.load(), controlPoints.load()]),
   ));
 }
@@ -69,6 +73,7 @@ class SurveyApp extends StatefulWidget {
     this.controlPoints,
     this.livePlot,
     this.coldStart,
+    this.windowsDesktop = false,
   });
 
   final AppSettings settings;
@@ -76,6 +81,7 @@ class SurveyApp extends StatefulWidget {
   final ControlPointStore? controlPoints;
   final LivePlotController? livePlot;
   final Future<void>? coldStart;
+  final bool windowsDesktop;
 
   @override
   State<SurveyApp> createState() => _SurveyAppState();
@@ -228,7 +234,9 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
                   AppLanguage.resolve(locales),
               supportedLocales: AppLanguage.supportedLocales,
               localizationsDelegates: SurveyStrings.delegates,
-              home: const AppShell(),
+              home: widget.windowsDesktop
+                  ? const WindowsDesktopShell()
+                  : const AppShell(),
               builder: (context, child) {
                 // 统一限制系统字体缩放范围（0.85x–1.35x），兼顾高/低 DPI 与字号缩放，同时避免极端字号挤坏版式。
                 final mq = MediaQuery.of(context);
@@ -241,7 +249,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
                   ),
                   child: DefaultTextHeightBehavior(
                     textHeightBehavior: kSurveyTextHeightBehavior,
-                    child: WorkspaceCommandsEnabled(
+                    child: _desktopEnvironment(WorkspaceCommandsEnabled(
                       child: widget.coldStart == null
                           ? child ?? const SizedBox.shrink()
                           : StartupReveal(
@@ -249,7 +257,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
                               skip: settings.skipStartupAnimation,
                               child: child ?? const SizedBox.shrink(),
                             ),
-                    ),
+                    )),
                   ),
                 );
               },
@@ -259,4 +267,8 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _desktopEnvironment(Widget child) => widget.windowsDesktop
+      ? WindowsDesktopEnvironment(child: child)
+      : child;
 }

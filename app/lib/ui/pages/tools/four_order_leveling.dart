@@ -914,17 +914,21 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     );
   }
 
-  Future<void> _showRouteAssessment(LevelingRouteResult route) async {
-    final failed = _stationResults.where((station) => !station.ok).length;
-    final passed = route.ok && failed == 0;
+  List<(double, double, double)?> _routeDxfPoints(LevelingRouteResult route) {
     final localPoints = readWorkspacePoints(drafts);
-    final dxfPoints = [
+    return [
       for (var i = 0; i < route.pointNames.length; i++)
         if (localPoints[route.pointNames[i]] case final point?)
           (point.x, point.y, route.heightsM[i])
         else
           null,
     ];
+  }
+
+  Future<void> _showRouteAssessment(LevelingRouteResult route) async {
+    final failed = _stationResults.where((station) => !station.ok).length;
+    final passed = route.ok && failed == 0;
+    final dxfPoints = _routeDxfPoints(route);
     final format = await SurveyModal.show<String>(
       context,
       title: '水准路线评定',
@@ -2187,6 +2191,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       toolbar: PageActions(
         pageId: draftPageId,
         buildTable: _exportTable,
+        windowsDxfPoints: () => _route == null ? [] : _routeDxfPoints(_route!),
         confirmClear: true,
         canUndo: _undo.isNotEmpty,
         canRedo: _redo.isNotEmpty,

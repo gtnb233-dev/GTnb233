@@ -462,6 +462,20 @@ class ExportService {
 
   /// 将 [SheetTable] 中的坐标列提取为分层 ASCII DXF 文本（`POINTS` / `ELEVATIONS` / `TRAVERSE`）。
   static String toDxf(SheetTable table) {
+    final points = _dxfPoints(table);
+    final polylines = <DxfExportPolyline>[
+      if (points.length >= 2)
+        DxfExportPolyline(
+          vertices: [for (final p in points) (p.x, p.y)],
+          layer: 'TRAVERSE',
+        ),
+    ];
+    return RustBridge.exportDxf(points: points, polylines: polylines);
+  }
+
+  static bool hasDxfGeometry(SheetTable table) => _dxfPoints(table).isNotEmpty;
+
+  static List<DxfExportPoint> _dxfPoints(SheetTable table) {
     final points = <DxfExportPoint>[];
     if (table.rows.length >= 2) {
       final header = table.rows.first.map((c) => c.trim().toUpperCase()).toList();
@@ -495,14 +509,7 @@ class ExportService {
         }
       }
     }
-    final polylines = <DxfExportPolyline>[
-      if (points.length >= 2)
-        DxfExportPolyline(
-          vertices: [for (final p in points) (p.x, p.y)],
-          layer: 'TRAVERSE',
-        ),
-    ];
-    return RustBridge.exportDxf(points: points, polylines: polylines);
+    return points;
   }
 
   /// 生成南方 CASS 格式坐标文本（`点号,,Y,X,H`，无表头，UTF-8）。

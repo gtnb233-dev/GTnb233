@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/survey_strings.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
+import '../windows/windows_desktop_environment.dart';
 import 'liquid_glass.dart';
 
 /// 1) Tooltip（文字提示）：iOS 风格磨砂悬浮 / 长按说明气泡。
@@ -136,6 +137,19 @@ abstract final class SurveyToast {
     String? actionLabel,
     VoidCallback? onAction,
   }) {
+    final windows = WindowsDesktopEnvironmentScope.read(context);
+    if (windows != null) {
+      final text = context.tr(message);
+      final title = context.tr(switch (tone) {
+        ToastTone.info => '通知',
+        ToastTone.success => '操作成功',
+        ToastTone.warning => '提示',
+        ToastTone.error => '操作失败',
+      });
+      windows.notify(title, text, duration,
+          actionLabel == null ? null : context.tr(actionLabel), onAction);
+      return;
+    }
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(

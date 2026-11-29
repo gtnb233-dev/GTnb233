@@ -20,6 +20,7 @@ class PageActions extends StatefulWidget {
     super.key,
     required this.pageId,
     this.buildTable,
+    this.windowsDxfPoints,
     this.onClear,
     this.confirmClear = false,
     this.extra = const [],
@@ -37,6 +38,7 @@ class PageActions extends StatefulWidget {
 
   final String pageId;
   final SheetTable Function()? buildTable;
+  final List<(double, double, double)?> Function()? windowsDxfPoints;
   final VoidCallback? onClear;
 
   /// 清空前是否使用气泡确认框（默认关闭以保持即时清空习惯，多行复杂手簿可开启）。
@@ -114,6 +116,25 @@ class PageActions extends StatefulWidget {
           context.tr('导出失败：{error}', {'error': e.toString()}),
         );
       }
+    }
+  }
+
+  /// Windows 菜单复用测量页的工程坐标和已有 DXF 导出路径。
+  static Future<void> runWindowsDxf(
+    BuildContext context,
+    String title,
+    List<(double, double, double)?> points,
+  ) async {
+    final result = await ExportService.exportSurveyDxf(points, context.tr(title));
+    if (!context.mounted) return;
+    if (result.path case final path?) {
+      SurveyToast.success(context, context.tr('已导出 DXF：{path}', {'path': path}),
+        duration: const Duration(seconds: 4),
+        actionLabel: '打开文件夹',
+        onAction: () => ExportService.openFolder(path),
+      );
+    } else {
+      SurveyToast.error(context, result.error ?? context.tr('导出失败'));
     }
   }
 

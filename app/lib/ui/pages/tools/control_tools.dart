@@ -683,6 +683,12 @@ class _TraversePageState extends State<TraversePage>
         pageId: draftPageId,
         confirmClear: true,
         buildTable: _exportTable,
+        windowsDxfPoints: () => [
+          if (_r case final result?)
+            for (final point in traverseAdjustedPoints(
+                start: result.points.first, result: result))
+              (point.x, point.y, 0.0),
+        ],
         showUnitSelector: true,
         showAngleSelector: true,
         canUndo: canUndo,

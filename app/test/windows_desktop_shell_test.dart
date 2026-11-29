@@ -1,0 +1,250 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:survey_pro/l10n/survey_strings.dart';
+import 'package:survey_pro/main.dart';
+import 'package:survey_pro/nav/tools.dart';
+import 'package:survey_pro/state/control_points.dart';
+import 'package:survey_pro/state/drafts.dart';
+import 'package:survey_pro/state/settings.dart';
+import 'package:survey_pro/ui/pages/tools/coord_tools.dart';
+import 'package:survey_pro/ui/tool_router.dart';
+import 'package:survey_pro/ui/windows/windows_desktop_environment.dart';
+import 'package:survey_pro/ui/windows/windows_desktop_shell.dart';
+import 'package:survey_pro/ui/windows/windows_release_check.dart';
+import 'package:survey_pro/ui/widgets/overlays.dart';
+
+import 'support/app_scope.dart';
+
+Finder k(String id) => find.byKey(ValueKey(id));
+
+Future<void> mount(WidgetTester tester, {bool reset = true, Size? size}) async {
+  if (reset) SharedPreferences.setMockInitialValues({});
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size ?? const Size(1120, 780);
+  addTearDown(tester.view.reset);
+  final settings = AppSettings();
+  await settings.setLanguage(AppLanguage.english);
+  await settings.setThemeMode(ThemeMode.light);
+  final points = ControlPointStore();
+  await points.load();
+  await points.addAll(const [
+    ControlPoint(id: 'BM88', name: 'BM88', x: 123, y: 234),
+  ]);
+  await tester.pumpWidget(SurveyApp(
+    settings: settings,
+    drafts: DraftStore(),
+    controlPoints: points,
+    windowsDesktop: true,
+  ));
+  await tester.pumpAndSettle();
+}
+
+Future<void> shortcut(WidgetTester t, LogicalKeyboardKey key) async {
+  await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await t.sendKeyEvent(key);
+  await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('Windows sidebar collapses, resizes and restores across mounts',
+      (t) async {
+    await mount(t);
+    final canvas = k('windows-work-canvas');
+    expect(t.getSize(k('windows-sidebar')).width, 252);
+    final measurement = t.getRect(k('windows-new-measurement'));
+    final settings = t.getRect(k('windows-settings'));
+    expect(measurement.center.dy, lessThan(settings.center.dy));
+    final original = t.getSize(canvas).width;
+    await t.drag(k('windows-sidebar-resize'), const Offset(90, 0));
+    await t.pumpAndSettle();
+    final resized = t.getSize(k('windows-sidebar')).width;
+    expect(resized, greaterThan(252));
+    expect(
+        (await SharedPreferences.getInstance())
+            .getDouble(WindowsDesktopPreferences.widthKey),
+        resized);
+    await t.pumpWidget(const SizedBox.shrink());
+    await mount(t, reset: false);
+    expect(t.getSize(k('windows-sidebar')).width, resized);
+    await t.tap(k('windows-sidebar-toggle'));
+    await t.pumpAndSettle();
+    expect(t.getSize(canvas).width, greaterThan(original));
+    expect(k('windows-primary-menu'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('history shortcuts and search reach tools and control points',
+      (t) async {
+    await mount(t);
+    expect(t.widget<IconButton>(k('windows-back')).onPressed, isNull);
+    await t.tap(k('windows-tool-inverse'));
+    await t.pumpAndSettle();
+    expect(find.byType(InversePage), findsOneWidget);
+    await shortcut(t, LogicalKeyboardKey.bracketLeft);
+    expect(find.byType(InversePage), findsNothing);
+    await shortcut(t, LogicalKeyboardKey.bracketRight);
+    expect(find.byType(InversePage), findsOneWidget);
+    await shortcut(t, LogicalKeyboardKey.keyK);
+    await t.enterText(k('windows-search-input'), 'BM88');
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ListTile, 'BM88'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('X  123.000 m'), findsOneWidget);
+    expect(find.byType(InversePage), findsNothing);
+    await t.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextButton)));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('View zoom resizes the whole work area and is saved', (t) async {
+    await mount(t);
+    final shell = t.element(find.byType(WindowsDesktopShell));
+    final prefs = WindowsDesktopEnvironmentScope.read(shell)!.preferences;
+    final original = MediaQuery.sizeOf(shell).width;
+    await t.tap(k('windows-menu-视图'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Zoom in'));
+    await t.pumpAndSettle();
+    expect(prefs.scale, 1.1);
+    expect(MediaQuery.sizeOf(shell).width, lessThan(original));
+    await prefs.setScale(1.4);
+    t.view.physicalSize = const Size(700, 520);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getDouble(WindowsDesktopPreferences.scaleKey),
+        1.4);
+    await shortcut(t, LogicalKeyboardKey.digit0);
+    expect(prefs.scale, 1);
+  });
+
+  testWidgets('all Windows tools fit the minimum window at 140% zoom',
+      (t) async {
+    await mount(t, size: const Size(420, 600));
+    final shell = t.element(find.byType(WindowsDesktopShell));
+    await WindowsDesktopEnvironmentScope.read(shell)!.preferences.setScale(1.4);
+    await t.pumpAndSettle();
+    for (final tool in kTools) {
+      final workspace = t.element(k('windows-work-canvas'));
+      unawaited(openTool(workspace, tool));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: tool.id);
+    }
+  });
+
+  testWidgets('right bottom toast stacks, closes and expires', (t) async {
+    await mount(t);
+    final shell = t.element(find.byType(WindowsDesktopShell));
+    SurveyToast.success(shell, '计算成功', duration: const Duration(seconds: 5));
+    SurveyToast.info(shell, '草稿已保存', duration: const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    final stack = t.getRect(k('windows-toast-stack'));
+    expect(stack.right, 1104);
+    expect(stack.bottom, 764);
+    expect(k('windows-toast-close'), findsNWidgets(2));
+    await t.tap(k('windows-toast-close').last);
+    await t.pumpAndSettle();
+    expect(k('windows-toast-close'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpAndSettle();
+    expect(k('windows-toast-stack'), findsNothing);
+  });
+
+  testWidgets('English Windows shell, menus, and import are Zero-CJK',
+      (t) async {
+    await mount(t);
+    void verify() {
+      final cjk = RegExp(r'[\u4e00-\u9fff]');
+      final strings =
+          t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '');
+      final tips = t
+          .widgetList<Tooltip>(find.byType(Tooltip))
+          .map((w) => w.message ?? '');
+      expect([...strings, ...tips].where(cjk.hasMatch), isEmpty);
+    }
+
+    verify();
+    await t.tap(k('windows-menu-视图'));
+    await t.pumpAndSettle();
+    verify();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.tap(k('windows-menu-import'));
+    await t.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('smart-import-clipboard')), findsOneWidget);
+    verify();
+  });
+
+  test('release comparison handles published tags and semantic versions', () {
+    expect(isNewerWindowsRelease('v1.10', '1.9.9'), isTrue);
+    expect(isNewerWindowsRelease('v1.1', '1.1.0'), isFalse);
+    expect(isNewerWindowsRelease('v1.2.0-beta', '1.1.0'), isFalse);
+    expect(isNewerWindowsRelease('v1.1.1', '1.1.0+23142'), isTrue);
+    expect(const WindowsRelease('v1.2', '').downloadPage.host, 'github.com');
+  });
+
+  testWidgets('update menu reports offline and shows newer release notes',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = AppSettings();
+    var offline = true;
+    await t.pumpWidget(AppScope(
+      settings: settings,
+      child: MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLanguage.supportedLocales,
+        localizationsDelegates: SurveyStrings.delegates,
+        builder: (_, child) => WindowsDesktopEnvironment(child: child!),
+        home: WindowsDesktopShell(fetchRelease: () async {
+          if (offline) throw const SocketException('offline');
+          return const WindowsRelease('v99.2', 'Reference changelog');
+        }),
+      ),
+    ));
+    await t.pumpAndSettle();
+    Future<void> check() async {
+      await t.tap(k('windows-menu-Survey GT'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Check for updates'));
+      await t.pumpAndSettle();
+    }
+
+    await check();
+    expect(find.text('Offline. Unable to check for updates.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    offline = false;
+    await check();
+    expect(find.text('Version v99.2 is available'), findsOneWidget);
+    expect(find.text('Reference changelog'), findsOneWidget);
+    expect(find.text('Open download page'), findsOneWidget);
+  });
+
+  testWidgets('Export and snapshot actions follow the active page', (t) async {
+    await mount(t);
+    expect(t.widget<PopupMenuButton>(k('windows-menu-导出')).enabled, isFalse);
+    await t.tap(k('windows-tool-traverse'));
+    await t.pumpAndSettle();
+    await t.tap(k('windows-menu-导出'));
+    await t.pumpAndSettle();
+    expect(find.text('Export as standard DXF'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.tap(k('windows-more'));
+    await t.pumpAndSettle();
+    expect(find.text('Version snapshot diff'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.tap(k('windows-home'));
+    await t.pumpAndSettle();
+    expect(t.widget<PopupMenuButton>(k('windows-menu-导出')).enabled, isFalse);
+  });
+}
