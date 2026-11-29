@@ -14,7 +14,7 @@
 
 ## 下载与安装
 
-当前正式版为 **Survey GT 1.2**，包含 Atrium Desktop 系统性视觉精修、同心圆角、数值单位基线对齐、滑动胶囊切换器与非对称动效升级。
+当前正式版为 **Survey GT 1.2**（`1.2.0+23144`）。Windows 版启用独立桌面工作台，提供双层菜单、可拖拽侧栏和全局界面缩放。Android 版沿用原有界面与导航。
 
 | 平台 | 适用设备 | 下载 |
 | --- | --- | --- |
@@ -30,18 +30,19 @@
 
 ## 核心亮点
 
-- **19 个工具页的智能导入**支持从右上角导入 DXF、CSV、DAT、TXT，或识别剪贴板中的 Excel 表格、聊天文本与坐标清单。写入前可预览，并选择追加或覆盖。
+- **Windows 桌面工作台**提供文字菜单、图标导航、工具分组和最近草稿。侧栏宽度可在 200–360 dp 内拖拽调整，界面可按 80%–140% 缩放，两项设置均在本地保存。计算、保存和导出通知集中在窗口右下角。需要检查更新时，可从「Survey GT → 检查更新」主动连接 GitHub。
+- **19 个工具页的智能导入**支持 DXF、CSV、DAT、TXT，或识别剪贴板中的 Excel 表格、聊天文本与坐标清单。Windows 从顶部「导入」菜单打开，Android 从工具页右上角打开。写入前可预览，并选择追加或覆盖。
 - **外业采点与放样**支持读取 `$GPGGA`、`$GNGGA` 定位报文。Windows 和 Android 可从剪贴板填入，Android 还可连接已配对的蓝牙 SPP 接收机。后方交会结果可一键设为放样测站，进入下一步放样。
 - **草稿快照与公式图解**支持保存、逐字段对比和恢复快照。公式计算器提供六种几何图解填槽、积木拼图和自由输入，可实时查看代入过程与结果。
-- **轻量开屏与导航**支持可跳过的 K 字冷启动、设置与工具库全屏过渡、竖屏跟手返回，以及宽屏锚点菜单。最近草稿可置顶、重命名和删除。
+- **轻量开屏与 Android 导航**支持可跳过的 K 字冷启动、设置与工具库全屏过渡、竖屏跟手返回，以及宽屏锚点菜单。Android 最近草稿可置顶、重命名和删除。
 - **100% 本地离线 · 19 项工程测量全覆盖**
   涵盖控制点库、四等水准（双面尺法实时检核与自动跳格）、导线平差、坐标正反算与交会、坐标转换（高斯/四参/七参）、曲线放样、断面/方格网/TIN 土方计算；内置 22 套离线教案与标准算例，断网可用。
 - **Rust + Flutter 混合计算引擎**
   `rust/survey_rust_core` 通过 Dart FFI 支持 DXF 解析、分层 DXF 导出、TIN 三角网土方、2D 空间索引与水准检核。适用的成果可按点位、高程和导线分层导出。角度支持 `DMS / DD / RAD` 随时切换。
 - **全局 `LivePlot` 实时动态坐标图**
-  严格工程坐标系（`X↑北 / Y→东`），随输入实时绘制点位、连线、闭合差与高程纵断面，支持 60fps 缩放平移、点选查坐标及宽屏右侧分屏联动。
-- **Apple HIG 液态玻璃 + 响应式界面**
-  深色石墨包豪斯 K 作为 Windows 和 Android 应用图标。顶栏、侧栏与录入控件采用统一的光学对齐规则。支持浅色、深色与跟随系统三态主题，界面字号按系统设置在 0.85×–1.35× 内缩放。宽屏并排显示侧栏，Android 竖屏与窄窗使用覆盖式侧栏。Android 竖屏可在「设置 → 外观与导航」开启液态玻璃底栏，测量页支持跟手侧滑返回与顶栏单位直切。
+  采用工程坐标系（`X↑北 / Y→东`），随输入实时绘制点位、连线、闭合差与高程纵断面，支持缩放、平移和点选查坐标。Windows 可从首页或更多菜单打开 LivePlot，Android 宽屏支持右侧分屏联动。
+- **浅色、深色与跟随系统**
+  Windows 工作台使用灰阶外框与独立工作画布，第二排导航使用单色 K。Android 竖屏与窄窗使用覆盖式侧栏，可在「设置 → 外观与导航」开启液态玻璃底栏。测量页支持顶栏单位直切，Android 还支持跟手侧滑返回。
 - **防丢草稿与全离线多格式导出**
   输入自动防抖保存草稿并支持 Undo/Redo；成果支持导出 **2.5x 高清图片（Android 自动入相册）**、**含导线略图的 `.xlsx` 表格**、**UTF-8 BOM `.csv`** 及 **`.txt` 文本报告**，且界面与导出文件均支持全球多语言无残留切换。
 
@@ -51,15 +52,26 @@
 
 多语言覆盖导航、设置、首页、全部 19 项测量工具、弹窗、22 套离线教案、42 个结构化错误提示及 Excel / CSV / TXT / PNG 导出模板（英文模式通过全量零汉字 Zero-CJK 巡检，小语种缺失词条统一回退至英文）。语言设置沿用现有测量坐标约定。
 
-## v1.0 界面预览
+## v1.2 界面预览
 
-截图由 v1.0 源码在 Flutter 中渲染，测量页使用内置示例数据。
+截图由本版 Flutter 界面渲染，测量页使用示例数据。
 
-**Windows 宽屏 · 导线平差与 LivePlot**
+**Windows x64 · 桌面工作台**
 
-左侧导航提供坐标预设、全局搜索与常用工具。导线平差的页头与侧栏顶部控件对齐，集成草稿状态、单位直切和更多操作。右侧 LivePlot 分屏显示导线点位与连线。
+左侧收纳工具和最近草稿，底部固定「设置」。侧栏收起后，主工作区铺开，两排菜单保留。
 
-<img src="docs/screenshots/survey-gt-1.0/windows-traverse-liveplot.png" width="980" alt="Windows 宽屏导线平差，左侧为导航，中央为导线录入，右侧为 LivePlot 分屏" />
+<img src="docs/screenshots/survey-gt-1.2/windows-light.png" width="980" alt="Survey GT Windows 浅色工作台，上方为双层菜单，左侧为测量导航，右侧为独立画布" />
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-dark.png" width="480" alt="Windows 深色工作台" /><br />深色工作台</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-sidebar-collapsed.png" width="480" alt="Windows 左侧栏收起后工作区铺满窗口" /><br />侧栏收起</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-view-menu.png" width="480" alt="Windows 视图菜单包含放大、缩小和重置缩放" /><br />视图菜单</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-toast.png" width="480" alt="Windows 右下角堆叠显示快照保存和 DXF 导出通知" /><br />右下角通知</td>
+  </tr>
+</table>
 
 **Android 竖屏 · 首页、四等水准与公式图解**
 
@@ -67,9 +79,9 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.0/android-portrait-home.png" width="280" alt="Android 竖屏首页，顶部并排展示继续上次与工具库卡片" /><br />竖屏首页</td>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.0/android-leveling4.png" width="280" alt="Android 四等水准测量页，含智能导入和双面尺手簿" /><br />四等水准测量</td>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.0/android-formula-diagram.png" width="280" alt="Android 公式计算器，显示斜距改平距示意图与输入槽" /><br />公式图解</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/android-portrait-home.png" width="280" alt="Android 竖屏首页，顶部并排展示继续上次与工具库卡片" /><br />竖屏首页</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/android-leveling4.png" width="280" alt="Android 四等水准测量页，含智能导入和双面尺手簿" /><br />四等水准测量</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/android-formula-diagram.png" width="280" alt="Android 公式计算器，显示斜距改平距示意图与输入槽" /><br />公式图解</td>
   </tr>
 </table>
 
@@ -83,17 +95,18 @@
 | 面积与土方 | 面积计算、土方量计算（平均断面法／方格网法／TIN 三角网） |
 | 计算与换算 | 公式计算器、坐标转换、角度与坡度换算 |
 
-- **查找和录入**：Windows 使用 `Ctrl+K` 查找工具与公式。计算页本地保存草稿，支持逐格录入和批量粘贴。
+- **查找和录入**：Windows 按 `Ctrl+K` 查找工具或控制点，按 `Ctrl+[` 和 `Ctrl+]` 浏览访问历史。计算页本地保存草稿，支持逐格录入和批量粘贴。
 - **绘图和检核**：交互式坐标图支持缩放和图表联动。专项图表包括方格网挖填图、竖曲线纵断面及水准成果图。
 - **成果导出**：按工具支持 Excel、CSV、TXT 或 PNG，适合整理手簿、成果表和附图。
 
 ## 源码与本地构建
 
-Windows 和 Android 共用 Flutter 界面与 Dart 测量核心。
+Windows 和 Android 使用各自的平台壳层，共用 Flutter 测量功能与 Dart 测量核心。
 
 | 目录 | 内容 |
 | --- | --- |
 | [`app/lib`](app/lib) | 工作台、测量工具、绘图、草稿与成果导出 |
+| [`app/lib/ui/windows`](app/lib/ui/windows) | Windows 桌面壳层、菜单、缩放与通知 |
 | [`app/windows`](app/windows) · [`app/android`](app/android) | Windows 和 Android 平台工程 |
 | [`packages/survey_core`](packages/survey_core) | 可独立运行与测试的 Dart 测量计算库 |
 | [`rust/survey_rust_core`](rust/survey_rust_core) | Rust FFI 计算核心，覆盖 DXF 解析与分层写入、TIN 三角网土方、2D 空间索引与水准检核 |
