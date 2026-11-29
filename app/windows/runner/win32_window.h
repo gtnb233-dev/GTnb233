@@ -59,6 +59,9 @@ class Win32Window {
   // Synchronizes the native title bar dark/light decoration with Flutter's theme.
   void SetDarkMode(bool dark);
 
+  // Flutter reports the exact vacant caption region in window DIPs.
+  void SetCaptionDragRegion(double left, double right);
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -102,6 +105,8 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+  double caption_drag_left_ = 0;
+  double caption_drag_right_ = 0;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

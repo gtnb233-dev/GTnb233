@@ -215,6 +215,16 @@ bool FlutterWindow::OnCreate() {
           result->Success();
           return;
         }
+        if (method == "windowSetCaptionDragRegion") {
+          const auto* args = std::get_if<flutter::EncodableList>(call.arguments());
+          if (args && args->size() == 2) {
+            const auto* left = std::get_if<double>(&(*args)[0]);
+            const auto* right = std::get_if<double>(&(*args)[1]);
+            if (left && right) SetCaptionDragRegion(*left, *right);
+          }
+          result->Success();
+          return;
+        }
         if (method == "windowMaximizeToggle") {
           bool maximized = false;
           if (HWND hwnd = GetHandle()) {
@@ -321,6 +331,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_NCCALCSIZE || message == WM_NCHITTEST ||
+      message == WM_NCLBUTTONDOWN || message == WM_NCLBUTTONDBLCLK ||
+      message == WM_NCMOUSEMOVE ||
+      message == WM_NCMOUSELEAVE) {
+    return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

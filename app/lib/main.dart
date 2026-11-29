@@ -225,9 +225,11 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
               debugShowCheckedModeBanner: false,
               scrollBehavior: const _AppScrollBehavior(),
               theme: workspaceTheme(
-                  buildAppTheme(Brightness.light, seed: seed, style: style)),
+                  buildAppTheme(Brightness.light, seed: seed, style: style,
+                    windowsDesktop: widget.windowsDesktop)),
               darkTheme: workspaceTheme(
-                  buildAppTheme(Brightness.dark, seed: seed, style: style)),
+                  buildAppTheme(Brightness.dark, seed: seed, style: style,
+                    windowsDesktop: widget.windowsDesktop)),
               themeMode: settings.themeMode,
               locale: settings.language.locale,
               localeListResolutionCallback: (locales, _) =>
@@ -255,6 +257,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
                           : StartupReveal(
                               ready: widget.coldStart!,
                               skip: settings.skipStartupAnimation,
+                              scaleWorkspace: !widget.windowsDesktop,
                               child: child ?? const SizedBox.shrink(),
                             ),
                     )),

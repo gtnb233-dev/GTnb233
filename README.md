@@ -14,7 +14,7 @@
 
 ## 下载与安装
 
-当前正式版为 **Survey GT 1.2**（`1.2.0+23144`）。Windows 版启用独立桌面工作台，提供双层菜单、可拖拽侧栏和全局界面缩放。Android 版沿用原有界面与导航。
+当前正式版为 **Survey GT 1.2**（`1.2.0+23145`）。Windows 第一排将菜单合并进自绘标题栏，第二排提供图标导航。视图缩放按目标字号与布局重排，支持 Windows 的高 DPI 显示。Android 版沿用原有界面与导航。
 
 | 平台 | 适用设备 | 下载 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@
 
 ## 核心亮点
 
-- **Windows 桌面工作台**提供文字菜单、图标导航、工具分组和最近草稿。侧栏宽度可在 200–360 dp 内拖拽调整，界面可按 80%–140% 缩放，两项设置均在本地保存。计算、保存和导出通知集中在窗口右下角。需要检查更新时，可从「Survey GT → 检查更新」主动连接 GitHub。
+- **Windows 桌面工作台**顶部第一排左侧是文字菜单，中部可拖动或双击最大化与还原，右侧是窗口控件。侧栏宽度可在 200–360 dp 内拖拽调整。视图缩放为 80%–140%，Windows 正文优先使用 Segoe UI 和 Microsoft YaHei UI，测量数值保留 JetBrains Mono 和等宽数字。计算、保存和导出通知集中在窗口右下角。可从「Survey GT → 检查更新」主动连接 GitHub。
 - **19 个工具页的智能导入**支持 DXF、CSV、DAT、TXT，或识别剪贴板中的 Excel 表格、聊天文本与坐标清单。Windows 从顶部「导入」菜单打开，Android 从工具页右上角打开。写入前可预览，并选择追加或覆盖。
 - **外业采点与放样**支持读取 `$GPGGA`、`$GNGGA` 定位报文。Windows 和 Android 可从剪贴板填入，Android 还可连接已配对的蓝牙 SPP 接收机。后方交会结果可一键设为放样测站，进入下一步放样。
 - **草稿快照与公式图解**支持保存、逐字段对比和恢复快照。公式计算器提供六种几何图解填槽、积木拼图和自由输入，可实时查看代入过程与结果。
@@ -58,18 +58,16 @@
 
 **Windows x64 · 桌面工作台**
 
-左侧收纳工具和最近草稿，底部固定「设置」。侧栏收起后，主工作区铺开，两排菜单保留。
-
-<img src="docs/screenshots/survey-gt-1.2/windows-light.png" width="980" alt="Survey GT Windows 浅色工作台，上方为双层菜单，左侧为测量导航，右侧为独立画布" />
+两排栏分别是标题菜单和图标导航。下图涵盖 Windows 浅色、深色及 100% / 125% DPI 渲染。
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-dark.png" width="480" alt="Windows 深色工作台" /><br />深色工作台</td>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-sidebar-collapsed.png" width="480" alt="Windows 左侧栏收起后工作区铺满窗口" /><br />侧栏收起</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-light-100.png" width="480" alt="Windows 浅色桌面工作台，100% DPI" /><br />浅色 · 100%</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-dark-100.png" width="480" alt="Windows 深色桌面工作台，100% DPI" /><br />深色 · 100%</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-view-menu.png" width="480" alt="Windows 视图菜单包含放大、缩小和重置缩放" /><br />视图菜单</td>
-    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-toast.png" width="480" alt="Windows 右下角堆叠显示快照保存和 DXF 导出通知" /><br />右下角通知</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-light-125.png" width="480" alt="Windows 浅色桌面工作台，125% DPI" /><br />浅色 · 125%</td>
+    <td align="center"><img src="docs/screenshots/survey-gt-1.2/windows-dark-125.png" width="480" alt="Windows 深色桌面工作台，125% DPI" /><br />深色 · 125%</td>
   </tr>
 </table>
 

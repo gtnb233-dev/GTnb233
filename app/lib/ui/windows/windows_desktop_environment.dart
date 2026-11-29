@@ -158,60 +158,42 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
       child: ListenableBuilder(
         listenable: _prefs,
         child: widget.child,
-        builder: (context, child) => LayoutBuilder(
-          builder: (context, box) {
-            final scale = _prefs.scale;
-            final logicalSize =
-                Size(box.maxWidth / scale, box.maxHeight / scale);
-            // Lay out all routes at the scaled logical size before painting.
-            return ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topLeft,
-                minWidth: logicalSize.width,
-                maxWidth: logicalSize.width,
-                minHeight: logicalSize.height,
-                maxHeight: logicalSize.height,
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.topLeft,
-                  child: MediaQuery(
-                    data: metrics.copyWith(
-                      size: logicalSize,
-                      devicePixelRatio: metrics.devicePixelRatio * scale,
-                      padding: metrics.padding / scale,
-                      viewPadding: metrics.viewPadding / scale,
-                      viewInsets: metrics.viewInsets / scale,
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        child!,
-                        if (_notices.isNotEmpty)
-                          Positioned(
-                            right: 16,
-                            bottom: 16,
-                            width: (logicalSize.width - 32).clamp(0, 350),
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: Column(
-                                key: const ValueKey('windows-toast-stack'),
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (final notice in _notices)
-                                    _noticeCard(context, notice),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
+        builder: (context, child) {
+          final scale = _prefs.scale;
+          // Keep the real viewport and DPR. Text is laid out and rasterized at
+          // its final size, and chrome dimensions follow the zoom preference.
+          return MediaQuery(
+            data: metrics.copyWith(
+              textScaler:
+                  TextScaler.linear(metrics.textScaler.scale(1) * scale),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                if (_notices.isNotEmpty)
+                  Positioned(
+                    right: 16 * scale,
+                    bottom: 16 * scale,
+                    width:
+                        (metrics.size.width - 32 * scale).clamp(0, 350 * scale),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        key: const ValueKey('windows-toast-stack'),
+                        children: [
+                          for (final notice in _notices)
+                            _noticeCard(context, notice),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

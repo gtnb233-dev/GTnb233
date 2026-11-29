@@ -1091,10 +1091,14 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     final headerHeight =
         (stackedHeader ? 112.0 : kTopBarTopInset + kTopBarHeight + 6.0) +
             scaleExtra;
+    final desktopLayoutScale = WindowsNavigationScope.read(context) != null
+        ? math.max(1.0, textScale)
+        : 1.0;
     final twoPane = !workspaceUsesCompactLayout(context) &&
         (widget.sideVisual != null || widget.reserveSideVisual) &&
-        constraints.maxWidth >= 560;
-    final effectiveMaxWidth = twoPane ? widget.wideMaxWidth : widget.maxWidth;
+        constraints.maxWidth >= 560 * desktopLayoutScale;
+    final effectiveMaxWidth =
+        (twoPane ? widget.wideMaxWidth : widget.maxWidth) * desktopLayoutScale;
     final resultsInRightPane = twoPane && widget.resultsBesideInputs;
     final sideVisual = widget.sideVisual ??
         const DeferredTransitionChild(

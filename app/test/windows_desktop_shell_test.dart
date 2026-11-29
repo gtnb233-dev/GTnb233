@@ -103,17 +103,26 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('View zoom resizes the whole work area and is saved', (t) async {
+  testWidgets(
+      'View zoom reflows text and chrome without changing viewport or DPR',
+      (t) async {
     await mount(t);
     final shell = t.element(find.byType(WindowsDesktopShell));
     final prefs = WindowsDesktopEnvironmentScope.read(shell)!.preferences;
     final original = MediaQuery.sizeOf(shell).width;
+    final dpr = MediaQuery.devicePixelRatioOf(shell);
+    final originalTextSize = MediaQuery.textScalerOf(shell).scale(14);
+    final sideWidth = t.getSize(k('windows-sidebar')).width;
     await t.tap(k('windows-menu-视图'));
     await t.pumpAndSettle();
     await t.tap(find.text('Zoom in'));
     await t.pumpAndSettle();
     expect(prefs.scale, 1.1);
-    expect(MediaQuery.sizeOf(shell).width, lessThan(original));
+    expect(MediaQuery.sizeOf(shell).width, original);
+    expect(MediaQuery.devicePixelRatioOf(shell), dpr);
+    expect(MediaQuery.textScalerOf(shell).scale(14),
+        closeTo(originalTextSize * 1.1, .001));
+    expect(t.getSize(k('windows-sidebar')).width, greaterThan(sideWidth));
     await prefs.setScale(1.4);
     t.view.physicalSize = const Size(700, 520);
     await t.pumpAndSettle();
@@ -124,6 +133,25 @@ void main() {
         1.4);
     await shortcut(t, LogicalKeyboardKey.digit0);
     expect(prefs.scale, 1);
+  });
+
+  testWidgets('caption controls are in the first of exactly two rows',
+      (t) async {
+    await mount(t);
+    final title = t.getRect(k('windows-primary-menu'));
+    final toolbar = t.getRect(k('windows-secondary-toolbar'));
+    expect(title.height, 34);
+    expect(title.bottom, toolbar.top);
+    expect(toolbar.bottom, t.getRect(k('windows-work-canvas')).top);
+    expect(t.getRect(k('windows-caption-drag')).width, greaterThan(0));
+    expect(t.getRect(k('windows-caption-close')).right, 1120);
+    for (final key in ['minimize', 'maximize', 'close']) {
+      expect(t.getRect(k('windows-caption-$key')).center.dy, title.center.dy);
+    }
+    final shell = t.element(find.byType(WindowsDesktopShell));
+    final text = Theme.of(shell).textTheme.bodyMedium!;
+    expect(text.fontFamily, 'Segoe UI');
+    expect(text.fontFamilyFallback, contains('Microsoft YaHei UI'));
   });
 
   testWidgets('all Windows tools fit the minimum window at 140% zoom',

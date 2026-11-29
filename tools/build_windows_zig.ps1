@@ -265,8 +265,8 @@ if ($mrc -eq 0) {
     $resArgs.Add($manifestObj)
     Write-Log '   embedded RT_MANIFEST (PerMonitorV2)'
 } else {
-    Write-Log '   RT_MANIFEST embed failed (runs anyway; DPI awareness degrades to system scaling)'
     Show-Tail $rcLog 20
+    throw 'Embedding the PerMonitorV2 runner manifest failed.'
 }
 
 # ---------- 6. 链接 + 打包 ----------
@@ -276,7 +276,7 @@ $ldflags = @(
     '-Wl,--gc-sections', '-Wl,-s',
     '-static-libgcc', '-static-libstdc++',
     $liba,
-    '-ldwmapi', '-luser32', '-lgdi32', '-lshell32', '-lole32', '-luuid',
+    '-ldwmapi', '-lcomctl32', '-luser32', '-lgdi32', '-lshell32', '-lole32', '-luuid',
     '-ladvapi32', '-lcomdlg32', '-loleaut32', '-limm32', '-lwinmm',
     '-lws2_32', '-lshcore', '-lversion'
 )

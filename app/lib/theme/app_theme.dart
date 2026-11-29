@@ -55,8 +55,13 @@ ThemeData buildAppTheme(
   Brightness brightness, {
   Color seed = kSeed,
   UiStyle style = UiStyle.classic,
+  bool windowsDesktop = false,
 }) {
   final isDark = brightness == Brightness.dark;
+  final fontFamily = windowsDesktop ? 'Segoe UI' : 'Noto Sans SC';
+  final fontFallback = windowsDesktop
+      ? const ['Microsoft YaHei UI', 'Noto Sans SC']
+      : _kIosFontFallback;
   final raw = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
   final isDefaultSeed = seed == kSeed;
   final iosAccent = IosColors.blue(brightness);
@@ -116,8 +121,8 @@ ThemeData buildAppTheme(
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
-    fontFamily: 'Noto Sans SC',
-    fontFamilyFallback: _kIosFontFallback,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFallback,
     brightness: brightness,
     scaffoldBackgroundColor: style.isTonal
         ? scheme.surface
@@ -309,9 +314,10 @@ ThemeData buildAppTheme(
           ),
         ),
         elevation: const WidgetStatePropertyAll(0),
-        textStyle: const WidgetStatePropertyAll(
+        textStyle: WidgetStatePropertyAll(
           TextStyle(
-              fontFamily: 'Noto Sans SC',
+              fontFamily: fontFamily,
+              fontFamilyFallback: windowsDesktop ? fontFallback : null,
               fontSize: 12.5,
               fontWeight: FontWeight.w500),
         ),
@@ -330,7 +336,8 @@ ThemeData buildAppTheme(
         borderRadius: BorderRadius.circular(Radii.chip),
       ),
       labelStyle: TextStyle(
-        fontFamily: 'Noto Sans SC',
+        fontFamily: fontFamily,
+        fontFamilyFallback: windowsDesktop ? fontFallback : null,
         fontSize: 12.5,
         fontWeight: FontWeight.w500,
         color: scheme.onSurface,

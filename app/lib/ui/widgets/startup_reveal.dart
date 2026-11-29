@@ -14,11 +14,13 @@ class StartupReveal extends StatefulWidget {
     required this.ready,
     required this.skip,
     required this.child,
+    this.scaleWorkspace = true,
   });
 
   final Future<void> ready;
   final bool skip;
   final Widget child;
+  final bool scaleWorkspace;
 
   @override
   State<StartupReveal> createState() => _StartupRevealState();
@@ -134,10 +136,12 @@ class _StartupRevealState extends State<StartupReveal>
                   ignoring: animate,
                   child: ExcludeSemantics(
                     excluding: animate,
-                    child: Transform.scale(
-                      scale: animate ? .985 + .015 * reveal : 1,
-                      child: workspace,
-                    ),
+                    child: widget.scaleWorkspace
+                        ? Transform.scale(
+                            scale: animate ? .985 + .015 * reveal : 1,
+                            child: workspace,
+                          )
+                        : workspace,
                   ),
                 ),
               if (animate)

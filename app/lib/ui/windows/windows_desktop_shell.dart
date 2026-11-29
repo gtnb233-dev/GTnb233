@@ -19,6 +19,7 @@ import '../widgets/page_actions.dart';
 import '../widgets/smart_import.dart';
 import '../widgets/workspace_commands.dart';
 import 'windows_desktop_environment.dart';
+import 'windows_caption.dart';
 import 'windows_desktop_scope.dart';
 import 'windows_release_check.dart';
 
@@ -132,7 +133,8 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
     // Preserve form widths at 140% in a minimum-width window.
     // The work area scrolls horizontally while the menu bars stay anchored.
     return LayoutBuilder(builder: (context, bounds) {
-      const minimum = 460.0;
+      final minimum =
+          460 * WindowsDesktopEnvironmentScope.read(context)!.preferences.scale;
       final scrollable = bounds.maxWidth < minimum;
       return Scrollbar(
         controller: _workScroll,
@@ -301,75 +303,71 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
       builder: (context, commands, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
+          WindowsCaption(
             key: const ValueKey('windows-primary-menu'),
-            height: 32,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DefaultTextStyle.merge(
-                  style: Theme.of(context).textTheme.labelLarge,
-                  child: Row(children: [
-                    _menu(
-                        kAppName,
-                        (_) => [
-                              _item('update', '检查更新'),
-                              _item('about', '关于'),
-                            ], (action) {
-                      if (action == 'update') {
-                        unawaited(_checkForUpdates());
-                      } else {
-                        showAboutDialog(
-                            context: context,
-                            applicationName: kAppName,
-                            applicationVersion: kAppVersion);
-                      }
-                    }),
-                    TextButton(
-                      key: const ValueKey('windows-menu-import'),
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            Theme.of(context).colorScheme.onSurface,
-                        padding: const EdgeInsets.symmetric(horizontal: 11),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => showSmartImportFlow(workspace,
-                          targetPageId: commands.draftId),
-                      child: const LocalText('导入'),
+            menu: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DefaultTextStyle.merge(
+                style: Theme.of(context).textTheme.labelLarge,
+                child: Row(children: [
+                  _menu(
+                      kAppName,
+                      (_) => [
+                            _item('update', '检查更新'),
+                            _item('about', '关于'),
+                          ], (action) {
+                    if (action == 'update') {
+                      unawaited(_checkForUpdates());
+                    } else {
+                      showAboutDialog(
+                          context: context,
+                          applicationName: kAppName,
+                          applicationVersion: kAppVersion);
+                    }
+                  }),
+                  TextButton(
+                    key: const ValueKey('windows-menu-import'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    _menu(
-                        '导出',
-                        (_) => [
-                              for (final format in ExportFormat.values)
-                                if (commands.exporters.containsKey(format) &&
-                                    (format != ExportFormat.dxf ||
-                                        (commands.supportsDxf?.call() ?? true)))
-                                  _item(
-                                      format,
-                                      format == ExportFormat.dxf
-                                          ? '导出为标准 DXF'
-                                          : format.label),
-                            ],
-                        (format) => commands.exporters[format]?.call(),
-                        enabled: commands.exporters.isNotEmpty),
-                    _menu(
-                        '视图',
-                        (_) => [
-                              _item(1, '放大', 'Ctrl+='),
-                              _item(-1, '缩小', 'Ctrl+-'),
-                              _item(0, '重置缩放', 'Ctrl+0'),
-                            ],
-                        (value) => prefs.setScale(
-                            value == 0 ? 1 : prefs.scale + value / 10)),
-                  ]),
-                ),
+                    onPressed: () => showSmartImportFlow(workspace,
+                        targetPageId: commands.draftId),
+                    child: const LocalText('导入'),
+                  ),
+                  _menu(
+                      '导出',
+                      (_) => [
+                            for (final format in ExportFormat.values)
+                              if (commands.exporters.containsKey(format) &&
+                                  (format != ExportFormat.dxf ||
+                                      (commands.supportsDxf?.call() ?? true)))
+                                _item(
+                                    format,
+                                    format == ExportFormat.dxf
+                                        ? '导出为标准 DXF'
+                                        : format.label),
+                          ],
+                      (format) => commands.exporters[format]?.call(),
+                      enabled: commands.exporters.isNotEmpty),
+                  _menu(
+                      '视图',
+                      (_) => [
+                            _item(1, '放大', 'Ctrl+='),
+                            _item(-1, '缩小', 'Ctrl+-'),
+                            _item(0, '重置缩放', 'Ctrl+0'),
+                          ],
+                      (value) => prefs
+                          .setScale(value == 0 ? 1 : prefs.scale + value / 10)),
+                ]),
               ),
             ),
           ),
           SizedBox(
-            height: 38,
+            key: const ValueKey('windows-secondary-toolbar'),
+            height: (38 * prefs.scale).clamp(34, 48),
             child: Row(children: [
               Expanded(
                 child: SingleChildScrollView(
@@ -635,9 +633,12 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                             _topBars(workspace, prefs),
                             Expanded(
                               child: LayoutBuilder(builder: (context, bounds) {
-                                final width = prefs.width.clamp(0.0,
-                                    (bounds.maxWidth - 270).clamp(0.0, 360.0));
-                                final shown = !prefs.collapsed && width >= 200;
+                                final width = (prefs.width * prefs.scale).clamp(
+                                    0.0,
+                                    (bounds.maxWidth - 270)
+                                        .clamp(0.0, 360 * prefs.scale));
+                                final shown = !prefs.collapsed &&
+                                    width >= 200 * prefs.scale;
                                 return Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -688,7 +689,9 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                                                       onHorizontalDragUpdate:
                                                           (event) =>
                                                               prefs.resize(event
-                                                                  .delta.dx),
+                                                                      .delta
+                                                                      .dx /
+                                                                  prefs.scale),
                                                       onHorizontalDragEnd: (_) {
                                                         setState(() =>
                                                             _dragging = false);

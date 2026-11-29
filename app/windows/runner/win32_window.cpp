@@ -1,7 +1,10 @@
 #include "win32_window.h"
 
+#include <algorithm>
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -17,6 +20,32 @@ namespace {
 #endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
+constexpr int kCaptionHeight = 34;
+constexpr int kCaptionButtonWidth = 46;
+
+LRESULT CALLBACK HitTestFlutterChild(HWND hwnd, UINT message, WPARAM wparam,
+                                    LPARAM lparam, UINT_PTR id, DWORD_PTR) {
+  if (message == WM_NCHITTEST) {
+    const LRESULT hit =
+        SendMessage(GetParent(hwnd), WM_NCHITTEST, wparam, lparam);
+    if (hit != HTCLIENT) return HTTRANSPARENT;
+  } else if (message == WM_NCDESTROY) {
+    RemoveWindowSubclass(hwnd, HitTestFlutterChild, id);
+  }
+  return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+void ExtendFrame(HWND hwnd) {
+  // Keep the system-composed resize frame, shadow and corner treatment.
+  const MARGINS margins{0, 0, 0, 1};
+  DwmExtendFrameIntoClientArea(hwnd, &margins);
+  // These values are defined by the Windows 11 SDK. Older DWM versions
+  // ignore the attribute and retain their normal system-composed frame.
+  constexpr DWORD kCornerPreference = 33;
+  constexpr DWORD kRoundCorners = 2;
+  DwmSetWindowAttribute(hwnd, kCornerPreference, &kRoundCorners,
+                        sizeof(kRoundCorners));
+}
 
 /// Registry key for app theme preference.
 ///
@@ -158,6 +187,10 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  ExtendFrame(window);
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                   SWP_NOACTIVATE);
 
   return OnCreate();
 }
@@ -192,6 +225,65 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_NCCALCSIZE: {
+      // Extend the client to the outer bounds. Maximized Win32 bounds include
+      // a hidden resize border, so clip them back to the monitor work area.
+      RECT* rect = wparam ? &reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam)->rgrc[0]
+                          : reinterpret_cast<RECT*>(lparam);
+      if (IsZoomed(hwnd)) {
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        if (GetMonitorInfo(MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST),
+                           &monitor)) {
+          IntersectRect(rect, rect, &monitor.rcWork);
+        }
+      }
+      return 0;
+    }
+    case WM_NCHITTEST: {
+      POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      ScreenToClient(hwnd, &point);
+      RECT client;
+      GetClientRect(hwnd, &client);
+      const UINT dpi = GetDpiForWindow(hwnd);
+      const int edge = MulDiv(6, dpi, 96);
+      if (!IsZoomed(hwnd)) {
+        const bool left = point.x < edge;
+        const bool right = point.x >= client.right - edge;
+        const bool top = point.y < edge;
+        const bool bottom = point.y >= client.bottom - edge;
+        if (top) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+        if (bottom) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+        if (left) return HTLEFT;
+        if (right) return HTRIGHT;
+      }
+      if (point.y >= 0 && point.y < MulDiv(kCaptionHeight, dpi, 96)) {
+        const double from_right = (client.right - point.x) * 96.0 / dpi;
+        if (from_right > kCaptionButtonWidth &&
+            from_right <= 2 * kCaptionButtonWidth) {
+          return HTMAXBUTTON;
+        }
+        const double x = point.x * 96.0 / dpi;
+        if (x >= caption_drag_left_ && x < caption_drag_right_) {
+          return HTCAPTION;
+        }
+      }
+      return HTCLIENT;
+    }
+    case WM_NCLBUTTONDOWN:
+      if (wparam == HTMAXBUTTON) {
+        PostMessage(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+        return 0;
+      }
+      break;
+    case WM_NCMOUSEMOVE:
+    case WM_NCMOUSELEAVE: {
+      LRESULT result = 0;
+      if (DwmDefWindowProc(hwnd, message, wparam, lparam, &result)) return result;
+      break;
+    }
+    case WM_DWMCOMPOSITIONCHANGED:
+      ExtendFrame(hwnd);
+      break;
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
@@ -266,12 +358,18 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
+  SetWindowSubclass(content, HitTestFlutterChild, 1, 0);
   RECT frame = GetClientArea();
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
 
   SetFocus(child_content_);
+}
+
+void Win32Window::SetCaptionDragRegion(double left, double right) {
+  caption_drag_left_ = left;
+  caption_drag_right_ = right;
 }
 
 RECT Win32Window::GetClientArea() {

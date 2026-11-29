@@ -1,6 +1,10 @@
 /// English translations for calculation tool pages, shared surveying widgets,
 /// tables, tutorials, and plot overlays.
 const toolEnglishMessages = <String, String>{
+  '最小化窗口': 'Minimize window',
+  '最大化窗口': 'Maximize window',
+  '还原窗口': 'Restore window',
+  '关闭窗口': 'Close window',
   '放大': 'Zoom in',
   '缩小': 'Zoom out',
   '重置缩放': 'Reset zoom',
