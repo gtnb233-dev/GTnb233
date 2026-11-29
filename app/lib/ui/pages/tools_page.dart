@@ -43,7 +43,6 @@ class _ToolsPageState extends State<ToolsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final matched = searchTools(_query, strings: SurveyStrings.of(context));
     final searching = _query.trim().isNotEmpty;
 
@@ -130,13 +129,7 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
               const SizedBox(height: Insets.s),
             ],
-        if (!searching && _expanded.isNotEmpty)
-          Center(
-            child: LocalText(
-              '点击分类卡片可展开/收起',
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-            ),
-          ),
+        // Group cards toggle expand/collapse on tap.
       ],
     );
   }

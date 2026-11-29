@@ -44,7 +44,9 @@ class _ResultTileState extends State<ResultTile> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final valueColor = widget.emphasis ? scheme.primary : scheme.onSurface;
+    final brightness = scheme.brightness;
+    final valueColor =
+        widget.emphasis ? scheme.primary : IosColors.labelPrimary(brightness);
     final copyText =
         widget.unit == null ? widget.value : '${widget.value} ${widget.unit}';
     final ink = InkWell(
@@ -75,7 +77,11 @@ class _ResultTileState extends State<ResultTile> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (widget.icon != null) ...[
-              Icon(widget.icon, size: 15, color: scheme.onSurfaceVariant),
+              Icon(
+                widget.icon,
+                size: 15,
+                color: IosColors.labelSecondary(brightness),
+              ),
               const SizedBox(width: 6),
             ],
             Expanded(
@@ -87,7 +93,7 @@ class _ResultTileState extends State<ResultTile> {
                     context.tr(widget.label),
                     style: TextStyle(
                       fontSize: widget.dense ? 12.5 : 13.5,
-                      color: scheme.onSurfaceVariant,
+                      color: IosColors.labelSecondary(brightness),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -100,8 +106,7 @@ class _ResultTileState extends State<ResultTile> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 10.5,
-                          color:
-                              scheme.onSurfaceVariant.withValues(alpha: 0.82),
+                          color: IosColors.labelMuted(brightness),
                           fontFamily: kSurveyMono,
                           fontFamilyFallback: const ['Noto Sans SC'],
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -116,40 +121,45 @@ class _ResultTileState extends State<ResultTile> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    ValueReveal(
-                      value: (widget.value, widget.unit),
-                      child: Text(
-                        widget.value,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontSize: widget.dense ? 15 : 18,
-                          fontWeight: FontWeight.w600,
-                          color: valueColor,
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          letterSpacing: -0.2,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: ValueReveal(
+                          value: (widget.value, widget.unit),
+                          child: Text(
+                            widget.value,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: widget.dense ? 15 : 18,
+                              fontWeight: FontWeight.w600,
+                              color: valueColor,
+                              fontFamily: kSurveyMono,
+                              fontFamilyFallback: const ['Noto Sans SC'],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              letterSpacing: -0.2,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    if (widget.unit != null) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        context.tr(widget.unit!),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
+                      if (widget.unit != null)
+                        TextSpan(
+                          text: ' ${context.tr(widget.unit!)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: IosColors.labelSecondary(brightness),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
                     ],
-                  ],
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
                 ),
               ),
             ),
@@ -162,7 +172,7 @@ class _ResultTileState extends State<ResultTile> {
                   child: Icon(
                     Icons.copy_rounded,
                     size: 13,
-                    color: scheme.onSurfaceVariant,
+                    color: IosColors.labelSecondary(brightness),
                   ),
                 ),
               ),
@@ -253,6 +263,7 @@ class DataSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final brightness = scheme.brightness;
     final flex = _flex;
     final numeric = [
       for (var c = 0; c < columns.length; c++)
@@ -271,8 +282,9 @@ class DataSheet extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
-              color: scheme.onSurfaceVariant,
+              color: IosColors.labelSecondary(brightness),
               letterSpacing: 0.2,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         );
@@ -297,7 +309,7 @@ class DataSheet extends StatelessWidget {
                     : FontWeight.w500,
                 color: highlightRows.contains(r)
                     ? scheme.primary
-                    : scheme.onSurface,
+                    : IosColors.labelPrimary(brightness),
                 fontFamily: kSurveyMono,
                 fontFamilyFallback: const ['Noto Sans SC'],
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -379,6 +391,7 @@ class _MetricTileState extends State<MetricTile> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final brightness = scheme.brightness;
     final copyText =
         widget.unit == null ? widget.value : '${widget.value} ${widget.unit}';
     final effectiveOnTap = widget.onTap ??
@@ -427,7 +440,7 @@ class _MetricTileState extends State<MetricTile> {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
+                      color: IosColors.labelSecondary(brightness),
                     ),
                   ),
                 ),
@@ -453,40 +466,44 @@ class _MetricTileState extends State<MetricTile> {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  ValueReveal(
-                    value: (widget.value, widget.unit),
-                    child: Text(
-                      widget.value,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: widget.accent ?? scheme.onSurface,
-                        letterSpacing: -0.3,
-                        fontFamily: kSurveyMono,
-                        fontFamilyFallback: const ['Noto Sans SC'],
-                        fontFeatures: const [FontFeature.tabularFigures()],
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: ValueReveal(
+                        value: (widget.value, widget.unit),
+                        child: Text(
+                          widget.value,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: widget.accent ??
+                                IosColors.labelPrimary(brightness),
+                            letterSpacing: -0.3,
+                            fontFamily: kSurveyMono,
+                            fontFamilyFallback: const ['Noto Sans SC'],
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  if (widget.unit != null) ...[
-                    const SizedBox(width: Insets.xs),
-                    Text(
-                      context.tr(widget.unit!),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
+                    if (widget.unit != null)
+                      TextSpan(
+                        text: ' ${context.tr(widget.unit!)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: IosColors.labelSecondary(brightness),
+                        ),
                       ),
-                    ),
                   ],
-                ],
+                ),
+                maxLines: 1,
+                softWrap: false,
               ),
             ),
             if (widget.caption != null) ...[
@@ -497,7 +514,7 @@ class _MetricTileState extends State<MetricTile> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11.5,
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                  color: IosColors.labelMuted(brightness),
                 ),
               ),
             ],

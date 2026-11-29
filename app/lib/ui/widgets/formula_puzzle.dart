@@ -1532,6 +1532,7 @@ class _FormulaBlockBuilderViewState extends State<FormulaBlockBuilderView> {
                             fontFamily: kSurveyMono,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                           decoration: InputDecoration(
                             labelText: _kVarDisplayLabels[key] ?? key,
@@ -1655,10 +1656,10 @@ class _StripBlockPill extends StatelessWidget {
     final b = scheme.brightness;
     final Color tint = switch (block.kind) {
       _BlockKind.variable => IosColors.blue(b),
-      _BlockKind.number => IosColors.teal(b),
-      _BlockKind.functionOpen => IosColors.orange(b),
-      _BlockKind.operatorToken => scheme.onSurfaceVariant,
-      _BlockKind.parenOpen || _BlockKind.parenClose => IosColors.indigo(b),
+      _BlockKind.number => IosColors.labelPrimary(b),
+      _BlockKind.functionOpen => IosColors.labelSecondary(b),
+      _BlockKind.operatorToken => IosColors.labelSecondary(b),
+      _BlockKind.parenOpen || _BlockKind.parenClose => IosColors.labelMuted(b),
     };
 
     return Material(

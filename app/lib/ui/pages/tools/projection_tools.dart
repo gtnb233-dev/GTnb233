@@ -2415,7 +2415,7 @@ class _ProjectionPageState extends State<ProjectionPage>
           title: _pl(context, '大地坐标', 'Geodetic Coordinates'),
           actions: [
             if (l0 != null)
-              Pill(label: 'L0 = ${fmt(l0, 3)}°', tone: PillTone.info),
+              Pill(label: 'L0 = ${fmt(l0, 3)}°', tone: PillTone.neutral),
           ],
         ),
         const SizedBox(height: Insets.s),
@@ -2538,7 +2538,7 @@ class _ProjectionPageState extends State<ProjectionPage>
           actions: [
             Pill(
               label: _pl(context, '${fit.count} 个公共点', '${fit.count} pts'),
-              tone: PillTone.info,
+              tone: PillTone.neutral,
             ),
           ],
         ),

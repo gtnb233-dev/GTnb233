@@ -231,15 +231,12 @@ class TinWorkspaceInputs extends StatelessWidget {
                 onLoadSample: () => controller.loadSample(context),
                 liveCalcBuilder: (_) => controller.liveCalcSummary(),
               ),
+            // 水平设计面 · 三角网棱柱体法。
             InputCard(
               step: 1,
+              wideBreakpoint: 720,
               icon: Icons.change_history_outlined,
               title: _tl(context, 'TIN 三角网数据', 'TIN Mesh Data'),
-              caption: _tl(
-                context,
-                '水平设计面 · 三角网棱柱体法',
-                'Horizontal design plane · Triangulated prism method',
-              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

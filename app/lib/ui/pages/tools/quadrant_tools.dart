@@ -341,13 +341,9 @@ class _QuadrantPageState extends State<QuadrantPage> {
                         onChanged: _setFromAzimuth,
                       )
                     else ...[
+                      // Quadrant labels are shown directly on the segmented control below.
                       FieldShell(
                         label: _ql(context, '象限', 'Quadrant'),
-                        helper: _ql(
-                          context,
-                          'Ⅰ 北东 / Ⅱ 南东 / Ⅲ 南西 / Ⅳ 北西',
-                          'I NE / II SE / III SW / IV NW',
-                        ),
                         child: SurveySegmentedControl<Quadrant>(
                           showSelectedIcon: false,
                           segments: [

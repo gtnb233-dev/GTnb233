@@ -1834,11 +1834,12 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
               SectionHeader(
                 title: _cvl(context, '竖曲线要素', 'Vertical Curve Elements'),
                 actions: [
+                  // Neutral pill for curve type (crest/sag); reserve color for tolerances/errors.
                   Pill(
                     label: c.isCrest
                         ? _cvl(context, '凸形竖曲线', 'Crest Curve')
                         : _cvl(context, '凹形竖曲线', 'Sag Curve'),
-                    tone: c.isCrest ? PillTone.info : PillTone.success,
+                    tone: PillTone.neutral,
                   ),
                 ],
               ),

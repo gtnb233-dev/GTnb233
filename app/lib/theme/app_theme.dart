@@ -289,13 +289,13 @@ ThemeData buildAppTheme(
           if (states.contains(WidgetState.selected)) {
             return isDark ? IosColors.darkQuaternary : Colors.white;
           }
-          return isDark ? IosColors.darkTertiary : IosColors.lightFill;
+          return isDark ? IosColors.darkTertiary : const Color(0xFFEFEFF4);
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return scheme.onSurface;
+            return IosColors.labelPrimary(brightness);
           }
-          return scheme.onSurfaceVariant;
+          return IosColors.labelSecondary(brightness);
         }),
         side: WidgetStatePropertyAll(
           BorderSide(

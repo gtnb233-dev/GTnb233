@@ -38,6 +38,8 @@ class LiquidGlassSurface extends StatelessWidget {
     this.width,
     this.height,
     this.borderRadius = const BorderRadius.all(Radius.circular(Radii.field)),
+    this.outerRadius,
+    this.insetPadding = 1.0,
     this.padding,
     this.margin,
     this.blurSigma = 0.0,
@@ -50,6 +52,8 @@ class LiquidGlassSurface extends StatelessWidget {
   final double? width;
   final double? height;
   final BorderRadius borderRadius;
+  final double? outerRadius;
+  final double insetPadding;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final double blurSigma;
@@ -61,6 +65,13 @@ class LiquidGlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
+    final resolvedOuter = outerRadius ?? borderRadius.topLeft.x;
+    final effectiveBorderRadius = outerRadius != null
+        ? BorderRadius.circular(outerRadius!)
+        : borderRadius;
+    final innerBorderRadius = resolvedOuter > 0
+        ? Radii.concentricBorder(resolvedOuter, insetPadding)
+        : BorderRadius.zero;
 
     Widget content = child;
     if (padding != null) {
@@ -72,7 +83,7 @@ class LiquidGlassSurface extends StatelessWidget {
           GlassBlurSuspensionScope.isSuspended(context);
       final translucent = !suspendBlur;
       final glassAlpha =
-          isDark ? (translucent ? 0.74 : 0.92) : (translucent ? 0.72 : 0.92);
+          isDark ? (translucent ? 0.82 : 0.94) : (translucent ? 0.88 : 0.96);
       final glassFill = tintColor != null
           ? tintColor!.withValues(alpha: glassAlpha)
           : (isDark
@@ -81,24 +92,21 @@ class LiquidGlassSurface extends StatelessWidget {
       final innerBox = DecoratedBox(
         decoration: BoxDecoration(
           color: glassFill,
-          borderRadius: borderRadius,
+          borderRadius: innerBorderRadius,
           border: isDark
               ? Border(
                   top: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.16),
+                    color: Colors.white.withValues(alpha: 0.12),
                     width: 1.0,
                   ),
                 )
-              : Border.all(
-                  color: const Color.fromRGBO(255, 255, 255, 0.92),
-                  width: 1.0,
-                ),
+              : null,
         ),
         child: content,
       );
       if (translucent) {
         content = ClipRRect(
-          borderRadius: borderRadius,
+          borderRadius: effectiveBorderRadius,
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
             child: innerBox,
@@ -114,11 +122,9 @@ class LiquidGlassSurface extends StatelessWidget {
         margin: margin,
         decoration: BoxDecoration(
           color: Colors.transparent,
-          borderRadius: borderRadius,
+          borderRadius: effectiveBorderRadius,
           border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.10)
-                : const Color.fromRGBO(0, 0, 0, 0.06),
+            color: IosColors.separator(brightness),
             width: 1.0,
           ),
           boxShadow: elevated && !isDark
@@ -149,7 +155,7 @@ class LiquidGlassSurface extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: borderRadius,
+        borderRadius: effectiveBorderRadius,
         border: Border.all(
           color: IosColors.separator(brightness),
           width: 1.0,
@@ -209,8 +215,10 @@ class _SpringPressState extends State<SpringPress> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final scaled = AnimatedScale(
       scale: _pressed && !reduceMotion ? widget.scaleDown : 1.0,
-      duration: reduceMotion ? Duration.zero : widget.duration,
-      curve: Motion.ease,
+      duration: reduceMotion
+          ? Duration.zero
+          : (_pressed ? widget.duration : Motion.exit),
+      curve: _pressed ? Motion.ease : Motion.exitCurve,
       onEnd: () {
         if (_animating) setState(() => _animating = false);
       },
@@ -294,9 +302,9 @@ class _GlassIconOrbState extends State<GlassIconOrb> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final fg = widget.color ?? scheme.onSurface;
+    final fg = widget.color ?? IosColors.labelPrimary(brightness);
 
     Widget button = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -321,8 +329,10 @@ class _GlassIconOrbState extends State<GlassIconOrb> {
         onTap: widget.onPressed,
         child: AnimatedScale(
           scale: _pressed && !reduceMotion ? 0.98 : 1.0,
-          duration: Motion.quick,
-          curve: Motion.ease,
+          duration: reduceMotion
+              ? Duration.zero
+              : (_pressed ? Motion.quick : Motion.exit),
+          curve: _pressed ? Motion.ease : Motion.exitCurve,
           child: LiquidGlassSurface(
             width: widget.size,
             height: widget.size,

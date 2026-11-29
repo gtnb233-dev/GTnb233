@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 const double kSidebarNavigationMinWidth = 720;
@@ -38,6 +40,39 @@ abstract final class Radii {
   static const double dock = 24;
   static const double pushAside = 28;
   static const double pill = 999;
+
+  static double concentric(double outer, double padding, {double min = 6.0}) =>
+      math.max(outer - padding, min);
+
+  static BorderRadius concentricBorder(
+    double outer,
+    double padding, {
+    double min = 6.0,
+  }) =>
+      BorderRadius.circular(concentric(outer, padding, min: min));
+
+  static ContinuousRectangleBorder continuousShape(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) =>
+      ContinuousRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: side,
+      );
+}
+
+/// Atrium 文字层级透明度。
+abstract final class TextOpacity {
+  static const double primary = 0.94;
+  static const double secondary = 0.70;
+  static const double muted = 0.52;
+}
+
+/// 工具页三级字号阶梯（每页最多 3 个字号层级）。
+abstract final class ToolTextScale {
+  static const double title = 17.0;
+  static const double body = 14.0;
+  static const double meta = 12.0;
 }
 
 /// Unslop Graphite 中性色阶与克制语义色（Chrome 安静中性，仅图表与核心读数突出色彩）。
@@ -88,10 +123,24 @@ abstract final class IosColors {
   static const Color darkSeparator = Color(0x14EDEDED);
 
   /// 三级中性文字：Primary / Secondary / Muted
+  static const Color _lightLabelBase = Color(0xFF101828);
+  static const Color _darkLabelBase = Color(0xFFEDEDED);
   static const Color lightSecondaryLabel = Color(0xFF525252);
   static const Color darkSecondaryLabel = Color(0xFFA1A1A6);
   static const Color lightMutedLabel = Color(0xFF737373);
   static const Color darkMutedLabel = Color(0xFF85858B);
+
+  static Color labelPrimary(Brightness b) =>
+      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
+          .withValues(alpha: TextOpacity.primary);
+
+  static Color labelSecondary(Brightness b) =>
+      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
+          .withValues(alpha: TextOpacity.secondary);
+
+  static Color labelMuted(Brightness b) =>
+      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
+          .withValues(alpha: TextOpacity.muted);
 
   /// 键盘/输入聚焦框（无外发光）
   static const Color focusHaloLight = Color(0x241D63ED);
@@ -127,8 +176,14 @@ abstract final class Motion {
   static const Duration quick = Duration(milliseconds: 140);
   static const Duration base = Duration(milliseconds: 180);
   static const Duration slow = Duration(milliseconds: 300);
+  static const Duration enter = Duration(milliseconds: 260);
+  static const Duration exit = Duration(milliseconds: 140);
+  static const Duration sheetEnter = Duration(milliseconds: 300);
+  static const Duration sheetExit = Duration(milliseconds: 150);
+  static const Duration draftToastHold = Duration(milliseconds: 1600);
   static const Curve ease = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Curve spring = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve exitCurve = Curves.easeOutCubic;
 }
 
 const String kSurveyMono = 'JetBrains Mono';

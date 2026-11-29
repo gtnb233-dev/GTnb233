@@ -134,7 +134,10 @@ void main() {
     expect(find.text('后尺读数（mm）'), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('手簿表'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('手簿表')),
+      alignment: 0.5,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('手簿表'));
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -54,7 +55,6 @@ class PageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final compact = workspaceUsesCompactLayout(context);
     final sidebar = WorkspaceSidebarScope.maybeOf(context);
     return Scaffold(
@@ -115,7 +115,7 @@ class PageScaffold extends StatelessWidget {
                               fontSize: constraints.maxWidth >= 900 ? 32 : 28,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.7,
-                              color: scheme.onSurface,
+                              color: IosColors.labelPrimary(theme.brightness),
                               height: 1.15,
                               leadingDistribution: TextLeadingDistribution.even,
                             ),
@@ -126,8 +126,9 @@ class PageScaffold extends StatelessWidget {
                               context.tr(caption!),
                               textHeightBehavior: kSurveyTextHeightBehavior,
                               style: TextStyle(
-                                fontSize: 13,
-                                color: scheme.onSurfaceVariant,
+                                fontSize: ToolTextScale.meta,
+                                color:
+                                    IosColors.labelSecondary(theme.brightness),
                                 height: 1.35,
                               ),
                             ),
@@ -312,66 +313,26 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     if (pageActions == null) return null;
     final drafts = DraftScope.maybeOf(context);
     if (drafts == null) return null;
-    final scheme = Theme.of(context).colorScheme;
-    final savedAt = drafts.savedAt(pageActions.pageId);
-    String two(int v) => v.toString().padLeft(2, '0');
-    final label = savedAt == null
-        ? context.tr('草稿未保存')
-        : context.tr('已保存 {time}', {
-            'time': '${two(savedAt.hour)}:${two(savedAt.minute)}',
-          });
-    final dot = Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: savedAt == null
-            ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
-            : const Color(0xFF2E7D32),
-      ),
-    );
-    return Tooltip(
-      message: label,
-      child: LayoutBuilder(builder: (context, constraints) {
-        if (constraints.maxWidth < 24) return dot;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            dot,
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: scheme.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
-        );
-      }),
-    );
+    return _QuietDraftStatus(savedAt: drafts.savedAt(pageActions.pageId));
   }
 
   Widget _buildHeaderImportButton(BuildContext context) {
     final pageActions = _pageActions;
     return SizedBox(
       width: 40,
-      height: 48,
+      height: 38,
       child: IconButton(
         key: const ValueKey('header-import-btn'),
         tooltip: context.tr('数据导入'),
         padding: EdgeInsets.zero,
         iconSize: 19,
         style: IconButton.styleFrom(
-          minimumSize: const Size(40, 48),
-          tapTargetSize: MaterialTapTargetSize.padded,
+          minimumSize: const Size(40, 38),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Radii.concentric(21, 3)),
+          ),
         ),
         onPressed: () => showSmartImportFlow(
           context,
@@ -404,6 +365,14 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             PopupMenuButton<ExportFormat>(
               tooltip: context.tr('导出表格'),
               padding: EdgeInsets.zero,
+              elevation: 4,
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
+              shape: Radii.continuousShape(
+                Radii.sheet,
+                side: BorderSide(
+                  color: IosColors.separator(Theme.of(context).brightness),
+                ),
+              ),
               icon: const Icon(Icons.ios_share, size: 18),
               onSelected: (f) => PageActions.runExport(
                 context,
@@ -636,16 +605,20 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     );
   }
 
-  Widget _groupHeader(BuildContext context, String title) => Padding(
-        padding: const EdgeInsets.only(top: Insets.xs, bottom: Insets.xs),
-        child: Text(
-          context.tr(title),
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-      );
+  Widget _groupHeader(BuildContext context, String title) {
+    final brightness = Theme.of(context).brightness;
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.xs, bottom: Insets.xs),
+      child: Text(
+        context.tr(title),
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontSize: ToolTextScale.meta,
+              color: IosColors.labelMuted(brightness),
+              fontWeight: FontWeight.w600,
+            ),
+      ),
+    );
+  }
 
   Future<void> _showCompactActions(BuildContext anchor) async {
     final android = WorkspaceHost.isAndroid(context);
@@ -684,6 +657,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             _groupHeader(context, '顶栏快捷动作'),
             ListTile(
               dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+              ),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.tune_rounded),
               title: Text(context.tr('自定义顶栏快捷动作')),
@@ -699,14 +675,17 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             ),
             const Divider(height: Insets.m),
             _groupHeader(context, '外业显示'),
+            // Field surveying often requires continuous logging outdoors without screen lock interruptions.
             AnimatedBuilder(
               animation: settings,
               builder: (ctx, _) => SwitchListTile.adaptive(
                 dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+                ),
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.light_mode_outlined),
                 title: Text(ctx.tr('外业保持屏幕常亮')),
-                subtitle: Text(ctx.tr('保持屏幕常亮，方便外业连续录数')),
                 value: settings.keepScreenOn,
                 onChanged: (v) => settings.setKeepScreenOn(v),
               ),
@@ -721,6 +700,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (drafts != null) ...[
             ListTile(
               dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+              ),
               contentPadding: EdgeInsets.zero,
               key: const ValueKey('more-action-save-snapshot'),
               leading: const Icon(Icons.bookmark_add_outlined),
@@ -729,6 +711,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             ),
             ListTile(
               dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+              ),
               contentPadding: EdgeInsets.zero,
               key: const ValueKey('more-action-snapshot-diff'),
               leading: const Icon(Icons.compare_arrows_rounded),
@@ -739,6 +724,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (canReturn)
             ListTile(
               dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+              ),
               contentPadding: EdgeInsets.zero,
               key: const ValueKey('more-action-back'),
               leading: const Icon(Icons.arrow_back),
@@ -752,6 +740,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           for (final id in unpinned)
             ListTile(
               dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+              ),
               contentPadding: EdgeInsets.zero,
               key: ValueKey('more-action-$id'),
               leading: Icon(_headerActionIcon(id)),
@@ -803,6 +794,11 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                     children: [
                       for (final format in ExportFormat.values)
                         ListTile(
+                          dense: true,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                Radii.concentricBorder(Radii.sheet, 8),
+                          ),
                           title: LocalText(format.label),
                           onTap: () {
                             if (ModalRoute.of(sheetContext)?.isCurrent ??
@@ -916,8 +912,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 17,
+                          fontSize: ToolTextScale.title,
                           fontWeight: FontWeight.w700,
+                          color: IosColors.labelPrimary(theme.brightness),
                         ),
                       ),
                     ),
@@ -934,8 +931,8 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: ToolTextScale.meta,
+                      color: IosColors.labelSecondary(theme.brightness),
                     ),
                   ),
               ],
@@ -955,32 +952,47 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         const SizedBox(width: 4),
         LiquidGlassSurface(
           key: const ValueKey('detail-action-capsule'),
-          borderRadius: BorderRadius.circular(24),
+          height: 42,
+          borderRadius: BorderRadius.circular(21),
+          outerRadius: 21,
           elevated: true,
           blurSigma: 12,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (primary != null)
-                SizedBox(width: 40, height: 42, child: primary),
-              for (final button in pinnedButtons)
-                if (button is SizedBox)
-                  button
-                else
-                  SizedBox(width: 36, height: 42, child: button),
-              SizedBox(
-                width: 40,
-                height: 42,
-                child: Builder(
-                  builder: (anchor) => IconButton(
-                    tooltip: context.tr('更多操作'),
-                    iconSize: 20,
-                    onPressed: () => _showCompactActions(anchor),
-                    icon: const Icon(Icons.more_horiz_rounded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            child: IconButtonTheme(
+              data: IconButtonThemeData(
+                style: IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.circular(Radii.concentric(21, 3)),
                   ),
                 ),
               ),
-            ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (primary != null)
+                    SizedBox(width: 40, height: 38, child: primary),
+                  for (final button in pinnedButtons)
+                    if (button is SizedBox)
+                      button
+                    else
+                      SizedBox(width: 36, height: 38, child: button),
+                  SizedBox(
+                    width: 40,
+                    height: 38,
+                    child: Builder(
+                      builder: (anchor) => IconButton(
+                        tooltip: context.tr('更多操作'),
+                        iconSize: 20,
+                        onPressed: () => _showCompactActions(anchor),
+                        icon: const Icon(Icons.more_horiz_rounded),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -1236,6 +1248,83 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+// Atrium quiet-state design: keep the header calm while idle/unedited,
+// and only surface a brief 1.6s auto-fading confirmation when a save occurs.
+class _QuietDraftStatus extends StatefulWidget {
+  const _QuietDraftStatus({required this.savedAt});
+
+  final DateTime? savedAt;
+
+  @override
+  State<_QuietDraftStatus> createState() => _QuietDraftStatusState();
+}
+
+class _QuietDraftStatusState extends State<_QuietDraftStatus> {
+  Timer? _holdTimer;
+  bool _visible = false;
+  DateTime? _lastDisplayedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastDisplayedAt = widget.savedAt;
+  }
+
+  @override
+  void didUpdateWidget(covariant _QuietDraftStatus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.savedAt;
+    if (next != null && next != oldWidget.savedAt) {
+      _lastDisplayedAt = next;
+      _showBriefly();
+    }
+  }
+
+  void _showBriefly() {
+    _holdTimer?.cancel();
+    setState(() => _visible = true);
+    _holdTimer = Timer(Motion.draftToastHold, () {
+      if (!mounted) return;
+      setState(() => _visible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final savedAt = _lastDisplayedAt ?? widget.savedAt;
+    if (savedAt == null) return const SizedBox.shrink();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final label = context.tr('已保存 {time}', {
+      'time': '${two(savedAt.hour)}:${two(savedAt.minute)}',
+    });
+    final brightness = Theme.of(context).brightness;
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: _visible ? 1.0 : 0.0,
+        duration: _visible ? Motion.enter : Motion.exit,
+        curve: _visible ? Motion.ease : Motion.exitCurve,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: ToolTextScale.meta,
+            fontWeight: FontWeight.w500,
+            color: IosColors.labelMuted(brightness),
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
     );
   }

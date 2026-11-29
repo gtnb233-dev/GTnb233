@@ -833,152 +833,147 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
         ),
       ],
       children: [
-        SurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  prefixIcon: const OutlineSymbol(Icons.search, size: 18),
-                  hintText: context.tr('搜索点名、分组或备注'),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: context.tr('清空'),
-                          icon: const OutlineSymbol(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                        ),
-                ),
-                onChanged: (v) => setState(() => _query = v.trim()),
-              ),
-              if (groups.isNotEmpty) ...[
-                const SizedBox(height: Insets.m),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      ChoiceChip(
-                        label: Text(_l(context, '全部', 'All')),
-                        selected: _selectedGroup == null,
-                        onSelected: (_) =>
-                            setState(() => _selectedGroup = null),
+        WideParamSurface(
+          breakpoint: 840,
+          children: [
+            TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                prefixIcon: const OutlineSymbol(Icons.search, size: 18),
+                hintText: context.tr('搜索点名、分组或备注'),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: context.tr('清空'),
+                        icon: const OutlineSymbol(Icons.clear, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
                       ),
-                      for (final g in groups) ...[
-                        const SizedBox(width: Insets.xs),
-                        ChoiceChip(
-                          label: Text(
-                              g == '默认' ? _l(context, '默认', 'Default') : g),
-                          selected: _selectedGroup == g,
-                          onSelected: (_) => setState(() => _selectedGroup = g),
-                        ),
-                      ],
+              ),
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            if (groups.isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text(_l(context, '全部', 'All')),
+                      selected: _selectedGroup == null,
+                      onSelected: (_) =>
+                          setState(() => _selectedGroup = null),
+                    ),
+                    for (final g in groups) ...[
+                      const SizedBox(width: Insets.xs),
+                      ChoiceChip(
+                        label: Text(
+                            g == '默认' ? _l(context, '默认', 'Default') : g),
+                        selected: _selectedGroup == g,
+                        onSelected: (_) => setState(() => _selectedGroup = g),
+                      ),
                     ],
+                  ],
+                ),
+              ),
+            Wrap(
+              spacing: Insets.s,
+              runSpacing: Insets.s,
+              children: [
+                PopupMenuButton<String>(
+                  onSelected: (value) {
+                    if (value == 'file') {
+                      _importFromFile(store);
+                    } else if (value == 'paste') {
+                      _importFromPaste(store);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'file',
+                      child: LocalText('从文件导入 (CSV / DXF)'),
+                    ),
+                    PopupMenuItem(
+                      value: 'paste',
+                      child: LocalText('粘贴导入 (CSV / CASS / DXF)'),
+                    ),
+                  ],
+                  child: IgnorePointer(
+                    child: OutlinedButton.icon(
+                      onPressed: () {},
+                      icon: const OutlineSymbol(
+                        Icons.file_upload_outlined,
+                        size: 18,
+                      ),
+                      label: Text(_l(context, '批量导入', 'Batch Import')),
+                    ),
                   ),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'csv_file':
+                        _exportCsvFile(store);
+                      case 'cass_file':
+                        _exportCassFile(store);
+                      case 'csv_clip':
+                        _copyText(
+                          store.toCsv(
+                            group: _selectedGroup,
+                            digits: digits,
+                          ),
+                          '已复制 CSV 到剪贴板',
+                        );
+                      case 'cass_clip':
+                        _copyText(
+                          store.toCassCsv(
+                            group: _selectedGroup,
+                            digits: digits,
+                          ),
+                          '已复制 CASS CSV 到剪贴板',
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'csv_file',
+                      child: LocalText('导出 CSV 文件'),
+                    ),
+                    PopupMenuItem(
+                      value: 'cass_file',
+                      child: LocalText('导出 CASS CSV 文件'),
+                    ),
+                    PopupMenuItem(
+                      value: 'csv_clip',
+                      child: LocalText('复制为 CSV'),
+                    ),
+                    PopupMenuItem(
+                      value: 'cass_clip',
+                      child: LocalText('复制为 CASS CSV'),
+                    ),
+                  ],
+                  child: IgnorePointer(
+                    child: OutlinedButton.icon(
+                      onPressed: () {},
+                      icon: const OutlineSymbol(
+                        Icons.file_download_outlined,
+                        size: 18,
+                      ),
+                      label: Text(_l(context, '导出', 'Export')),
+                    ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () => _projectToLivePlot(store),
+                  icon:
+                      const OutlineSymbol(Icons.polyline_outlined, size: 18),
+                  label: Text(
+                      _l(context, '投影到 LivePlot', 'Project to LivePlot')),
                 ),
               ],
-              const SizedBox(height: Insets.m),
-              Wrap(
-                spacing: Insets.s,
-                runSpacing: Insets.s,
-                children: [
-                  PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'file') {
-                        _importFromFile(store);
-                      } else if (value == 'paste') {
-                        _importFromPaste(store);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'file',
-                        child: LocalText('从文件导入 (CSV / DXF)'),
-                      ),
-                      PopupMenuItem(
-                        value: 'paste',
-                        child: LocalText('粘贴导入 (CSV / CASS / DXF)'),
-                      ),
-                    ],
-                    child: IgnorePointer(
-                      child: OutlinedButton.icon(
-                        onPressed: () {},
-                        icon: const OutlineSymbol(
-                          Icons.file_upload_outlined,
-                          size: 18,
-                        ),
-                        label: Text(_l(context, '批量导入', 'Batch Import')),
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (value) {
-                      switch (value) {
-                        case 'csv_file':
-                          _exportCsvFile(store);
-                        case 'cass_file':
-                          _exportCassFile(store);
-                        case 'csv_clip':
-                          _copyText(
-                            store.toCsv(
-                              group: _selectedGroup,
-                              digits: digits,
-                            ),
-                            '已复制 CSV 到剪贴板',
-                          );
-                        case 'cass_clip':
-                          _copyText(
-                            store.toCassCsv(
-                              group: _selectedGroup,
-                              digits: digits,
-                            ),
-                            '已复制 CASS CSV 到剪贴板',
-                          );
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'csv_file',
-                        child: LocalText('导出 CSV 文件'),
-                      ),
-                      PopupMenuItem(
-                        value: 'cass_file',
-                        child: LocalText('导出 CASS CSV 文件'),
-                      ),
-                      PopupMenuItem(
-                        value: 'csv_clip',
-                        child: LocalText('复制为 CSV'),
-                      ),
-                      PopupMenuItem(
-                        value: 'cass_clip',
-                        child: LocalText('复制为 CASS CSV'),
-                      ),
-                    ],
-                    child: IgnorePointer(
-                      child: OutlinedButton.icon(
-                        onPressed: () {},
-                        icon: const OutlineSymbol(
-                          Icons.file_download_outlined,
-                          size: 18,
-                        ),
-                        label: Text(_l(context, '导出', 'Export')),
-                      ),
-                    ),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => _projectToLivePlot(store),
-                    icon:
-                        const OutlineSymbol(Icons.polyline_outlined, size: 18),
-                    label: Text(
-                        _l(context, '投影到 LivePlot', 'Project to LivePlot')),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
         const SizedBox(height: Insets.l),
         SectionHeader(

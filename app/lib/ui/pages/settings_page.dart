@@ -27,7 +27,7 @@ class SettingsPage extends StatelessWidget {
     return PageScaffold(
       fullscreen: fullscreen,
       title: '设置',
-      caption: '显示约定与交互偏好，全部保存在本机',
+      // Settings are persisted locally on device.
       children: [
         SurfaceCard(
           padding: const EdgeInsets.all(Insets.l),
@@ -56,11 +56,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: Insets.s),
-              const LocalText(
-                '界面语言已覆盖菜单、工具库、设置与主要计算页面。',
-                style: TextStyle(fontSize: 11.5),
-              ),
+              // Language preference covers navigation, toolbox, settings, and calculation pages.
             ],
           ),
         ),
@@ -103,10 +99,7 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Insets.l),
-        const SectionHeader(
-          title: '外观与导航',
-          caption: 'Unslop Graphite 哑光界面与液态玻璃效果',
-        ),
+        const SectionHeader(title: '外观与导航'),
         const SizedBox(height: Insets.s),
         SurfaceCard(
           padding: const EdgeInsets.fromLTRB(
@@ -135,6 +128,7 @@ class SettingsPage extends StatelessWidget {
                 ),
                 const Divider(height: 1),
               ],
+              // Translucent backdrop for sheets and overlays.
               SurveySwitchTile(
                 contentPadding: EdgeInsets.zero,
                 value: s.floatingGlassNav,
@@ -143,10 +137,6 @@ class SettingsPage extends StatelessWidget {
                   context.tr('液态玻璃'),
                   style: const TextStyle(
                       fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  context.tr('弹层使用半透明背景'),
-                  style: const TextStyle(fontSize: 11.5),
                 ),
               ),
               Divider(
@@ -259,10 +249,7 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Insets.l),
-        const SectionHeader(
-          title: '输入与显示',
-          caption: '影响所有页面的角度录入与结果位数',
-        ),
+        const SectionHeader(title: '输入与显示'),
         const SizedBox(height: Insets.s),
         SurfaceCard(
           padding: const EdgeInsets.all(Insets.l),
@@ -379,6 +366,7 @@ class SettingsPage extends StatelessWidget {
           ),
           child: Column(
             children: [
+              // Subtle haptic feedback on button taps and copy actions.
               SurveySwitchTile(
                 contentPadding: EdgeInsets.zero,
                 value: s.haptic,
@@ -387,16 +375,13 @@ class SettingsPage extends StatelessWidget {
                   '触感反馈',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
-                subtitle: const LocalText(
-                  '按钮与复制结果时给出轻微振动',
-                  style: TextStyle(fontSize: 11.5),
-                ),
               ),
               Divider(
                 color: scheme.outlineVariant.withValues(alpha: 0.5),
                 height: 0.5,
                 thickness: 0.5,
               ),
+              // Keep screen awake for continuous field surveying.
               SurveySwitchTile(
                 contentPadding: EdgeInsets.zero,
                 value: s.keepScreenOn,
@@ -405,19 +390,12 @@ class SettingsPage extends StatelessWidget {
                   '外业保持屏幕常亮',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
-                subtitle: const LocalText(
-                  '保持屏幕常亮，方便外业连续录数',
-                  style: TextStyle(fontSize: 11.5),
-                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: Insets.l),
-        const SectionHeader(
-          title: '数据与提示',
-          caption: '五类弹出层规范预览、默认参数重置与草稿清理',
-        ),
+        const SectionHeader(title: '数据与提示'),
         const SizedBox(height: Insets.s),
         SurfaceCard(
           padding: EdgeInsets.zero,
@@ -538,7 +516,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                   const Flexible(
                     child:
-                        Pill(label: 'Android · Windows', tone: PillTone.info),
+                        Pill(label: 'Android · Windows', tone: PillTone.neutral),
                   ),
                 ],
               ),

@@ -1138,7 +1138,6 @@ const toolEnglishMessages = <String, String>{
   'Ⅱ 南东': 'II (S…E)',
   'Ⅲ 南西': 'III (S…W)',
   'Ⅳ 北西': 'IV (N…W)',
-  'Ⅰ 北东 / Ⅱ 南东 / Ⅲ 南西 / Ⅳ 北西': 'I N…E / II S…E / III S…W / IV N…W',
   '北东': 'N…E (NE)',
   '南东': 'S…E (SE)',
   '南西': 'S…W (SW)',
@@ -1328,10 +1327,6 @@ const toolEnglishMessages = <String, String>{
   '实时坐标图分栏': 'LivePlot split pane',
   '新建测量': 'New survey',
   '最近': 'Recent',
-  '界面语言已覆盖菜单、工具库、设置与主要计算页面。':
-      'Interface translations cover menus, the tool library, settings, and major calculation pages.',
-  'Unslop Graphite 哑光界面与液态玻璃效果':
-      'Unslop Graphite matte UI with liquid glass surfaces',
   '高级外观': 'Advanced appearance',
   '传统 UI 风格与莫奈取色': 'Classic UI styles & Monet dynamic colour',
   '高斯投影正反算（3°/6°带）、平面四参数与七参数转换':
@@ -1370,7 +1365,6 @@ const toolEnglishMessages = <String, String>{
   '自定义顶栏快捷动作': 'Customize header quick actions',
   '顶栏快捷动作': 'Header quick actions',
   '外业保持屏幕常亮': 'Keep screen on (field mode)',
-  '保持屏幕常亮，方便外业连续录数': 'Keep display awake during continuous field entry',
   '导出': 'Export',
   '超限，请复测': 'Exceeds limit, re-measure',
   '超过限差，请复测': 'Exceeds tolerance, re-measure',

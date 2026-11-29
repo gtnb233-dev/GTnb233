@@ -89,6 +89,12 @@ Future<T?> showWorkspaceBottomSheet<T>(
               useSafeArea: true,
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
+              sheetAnimationStyle: const AnimationStyle(
+                duration: Motion.sheetEnter,
+                reverseDuration: Motion.sheetExit,
+                curve: Motion.ease,
+                reverseCurve: Motion.exitCurve,
+              ),
               builder: (context) {
                 final animation = ModalRoute.of(context)?.animation;
                 if (animation == null) return builder(context);
@@ -152,10 +158,10 @@ Future<T?> workspacePanel<T>(BuildContext context, String title, Widget content,
   if (useBottomSheet || workspaceUsesCompactLayout(context)) {
     return showWorkspaceBottomSheet<T>(context, panel);
   }
-  return showDialog<T>(
-    context: context,
-    builder: (context) =>
-        Dialog(backgroundColor: Colors.transparent, child: panel(context)),
+  return SurveyModal.showAsymmetricDialog<T>(
+    context,
+    pageBuilder: (dialogCtx, _, __) =>
+        Dialog(backgroundColor: Colors.transparent, child: panel(dialogCtx)),
   );
 }
 
@@ -241,7 +247,7 @@ Future<void> showDraftHistory(BuildContext context) async {
           for (final id in ids)
             ListTile(
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                  borderRadius: Radii.concentricBorder(Radii.sheet, Insets.s)),
               selected: id == active,
               leading: const OutlineSymbol(Icons.description_outlined),
               title: Text(draftTitle(context, store, id)),

@@ -119,14 +119,14 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final brightness = theme.brightness;
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           context.tr(title),
           style: theme.textTheme.titleMedium?.copyWith(
-            color: scheme.onSurface,
+            color: IosColors.labelPrimary(brightness),
             fontWeight: FontWeight.w500,
             letterSpacing: 0,
           ),
@@ -137,7 +137,7 @@ class SectionHeader extends StatelessWidget {
             child: Text(
               context.tr(caption!),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+                color: IosColors.labelSecondary(brightness),
                 fontSize: 12,
               ),
             ),
@@ -408,7 +408,7 @@ class ChoiceTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(Radii.field),
+      borderRadius: Radii.concentricBorder(Radii.card, Insets.xs),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: dense ? 44 : 52),
         child: Padding(
@@ -425,7 +425,9 @@ class ChoiceTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     color:
                         (iconColor ?? scheme.primary).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(dense ? 8 : 9),
+                    borderRadius: BorderRadius.circular(
+                      Radii.concentric(Radii.field, dense ? 2 : 0),
+                    ),
                   ),
                   child: Icon(
                     icon,
@@ -445,6 +447,7 @@ class ChoiceTile extends StatelessWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                         fontSize: 14.5,
+                        color: IosColors.labelPrimary(theme.brightness),
                       ),
                     ),
                     if (subtitle != null)
@@ -453,7 +456,7 @@ class ChoiceTile extends StatelessWidget {
                         child: Text(
                           context.tr(subtitle!),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: IosColors.labelSecondary(theme.brightness),
                             fontSize: 12,
                           ),
                         ),
@@ -465,12 +468,104 @@ class ChoiceTile extends StatelessWidget {
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 19,
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+                    color: IosColors.labelMuted(theme.brightness),
                   ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 宽屏去卡片化参数分组容器：宽屏下渲染无边框分组标题与左缩进 1px 分隔线，窄屏下回退为 [SurfaceCard]。
+class WideParamSurface extends StatelessWidget {
+  const WideParamSurface({
+    super.key,
+    this.title,
+    this.trailing,
+    required this.children,
+    this.breakpoint = 840,
+    this.cardPadding = const EdgeInsets.all(Insets.l),
+  });
+
+  final String? title;
+  final Widget? trailing;
+  final List<Widget> children;
+  final double breakpoint;
+  final EdgeInsetsGeometry cardPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final wide = MediaQuery.sizeOf(context).width >= breakpoint;
+
+    final header = (title != null || trailing != null)
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (title != null)
+                Expanded(
+                  child: Text(
+                    context.tr(title!),
+                    style: TextStyle(
+                      fontSize: wide ? ToolTextScale.meta : 15,
+                      fontWeight: FontWeight.w600,
+                      color: wide
+                          ? IosColors.labelSecondary(brightness)
+                          : IosColors.labelPrimary(brightness),
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              if (trailing != null) trailing!,
+            ],
+          )
+        : null;
+
+    if (!wide) {
+      return SurfaceCard(
+        padding: cardPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (header != null) ...[
+              header,
+              if (children.isNotEmpty) const SizedBox(height: Insets.m),
+            ],
+            ...children,
+          ],
+        ),
+      );
+    }
+
+    final separator = Padding(
+      padding: const EdgeInsets.only(left: Insets.l),
+      child: Container(
+        height: 1,
+        color: IosColors.separator(brightness),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (header != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: Insets.s),
+            child: header,
+          ),
+        ],
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) ...[
+            const SizedBox(height: Insets.s),
+            separator,
+            const SizedBox(height: Insets.s),
+          ],
+          children[i],
+        ],
+      ],
     );
   }
 }

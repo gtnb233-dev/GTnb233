@@ -1433,6 +1433,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       (
         '等级',
         SurveySegmentedControl<LevelingGrade>(
+          alwaysSlide: true,
           showSelectedIcon: false,
           segments: [
             for (final g in LevelingGrade.values)
@@ -1449,6 +1450,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       (
         '路线',
         SurveySegmentedControl<bool>(
+          alwaysSlide: true,
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: true, label: LocalText('闭合环')),
@@ -1465,6 +1467,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       (
         '分配',
         SurveySegmentedControl<bool>(
+          alwaysSlide: true,
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: true, label: LocalText('按距离')),
@@ -1481,6 +1484,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       (
         '尺常数 K',
         SurveySegmentedControl<_RodKMode>(
+          alwaysSlide: true,
           showSelectedIcon: false,
           segments: [
             for (final m in _RodKMode.values)
@@ -1502,135 +1506,131 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         )
       ),
     ];
-    return SurfaceCard(
-      padding: const EdgeInsets.all(Insets.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: Insets.s,
-            runSpacing: Insets.s,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _label(scheme, '视图'),
-              SurveySegmentedControl<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: LocalText('手簿表')),
-                  ButtonSegment(value: true, label: LocalText('逐站卡片')),
-                ],
-                selected: {_cardMode},
-                onSelectionChanged: (v) => setState(() {
-                  _cardMode = v.first;
-                  _persistRowCount();
-                }),
-              ),
-            ],
-          ),
-          const SizedBox(height: Insets.s),
-          if (compact)
+    // GB 50026-2020 表 4.2.5 / 4.2.6：|K+黑−红| ≤ 3 mm，|d| ≤ 5 m（或 3 m），
+    // |Σd| ≤ 10 m（±7 m 预警），视线高 > 0.2 m；档位改变触发重算，草稿与导出共享所选限差。
+    return WideParamSurface(
+      breakpoint: 840,
+      cardPadding: const EdgeInsets.all(Insets.m),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Wrap(
-              spacing: Insets.m,
+              spacing: Insets.s,
               runSpacing: Insets.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final (label, control) in choices)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _label(scheme, label),
-                      Flexible(child: control),
-                    ],
-                  ),
-              ],
-            )
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final (label, control) in choices) ...[
-                    _label(scheme, label),
-                    control,
-                    const SizedBox(width: Insets.m),
+                _label(scheme, '视图'),
+                SurveySegmentedControl<bool>(
+                  alwaysSlide: true,
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: LocalText('手簿表')),
+                    ButtonSegment(value: true, label: LocalText('逐站卡片')),
                   ],
-                ],
-              ),
+                  selected: {_cardMode},
+                  onSelectionChanged: (v) => setState(() {
+                    _cardMode = v.first;
+                    _persistRowCount();
+                  }),
+                ),
+              ],
             ),
-          const SizedBox(height: Insets.s),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (_grade == LevelingGrade.fourth)
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const LocalText('单站视距差限差'),
-                  SurveySegmentedControl<double>(
-                    segments: const [
-                      ButtonSegment(
-                          value: kDoubleStaffDistanceDiffToleranceM,
-                          label: LocalText('5 m')),
-                      ButtonSegment(
-                          value: kStrictStationDistanceDiffM,
-                          label: LocalText('3 m')),
+            const SizedBox(height: Insets.s),
+            if (compact)
+              Wrap(
+                spacing: Insets.m,
+                runSpacing: Insets.s,
+                children: [
+                  for (final (label, control) in choices)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _label(scheme, label),
+                        Flexible(child: control),
+                      ],
+                    ),
+                ],
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (label, control) in choices) ...[
+                      _label(scheme, label),
+                      control,
+                      const SizedBox(width: Insets.m),
                     ],
-                    selected: {_stationLimit},
-                    onSelectionChanged: (values) {
-                      setState(() {
-                        _stationLimit = values.first;
-                        _ignoredIssues.clear();
-                      });
+                  ],
+                ),
+              ),
+            const SizedBox(height: Insets.s),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (_grade == LevelingGrade.fourth)
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const LocalText('单站视距差限差'),
+                    SurveySegmentedControl<double>(
+                      alwaysSlide: true,
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                            value: kDoubleStaffDistanceDiffToleranceM,
+                            label: LocalText('5 m')),
+                        ButtonSegment(
+                            value: kStrictStationDistanceDiffM,
+                            label: LocalText('3 m')),
+                      ],
+                      selected: {_stationLimit},
+                      onSelectionChanged: (values) {
+                        setState(() {
+                          _stationLimit = values.first;
+                          _ignoredIssues.clear();
+                        });
+                        _persistRowCount();
+                        _calc();
+                      },
+                    ),
+                  ]),
+                FilterChip(
+                    label: LocalText(_electronic ? '电子直读' : '光学三丝'),
+                    selected: _electronic,
+                    onSelected: (v) {
+                      setState(() => _electronic = v);
                       _persistRowCount();
                       _calc();
-                    },
-                  ),
-                ]),
-              FilterChip(
-                  label: LocalText(_electronic ? '电子直读' : '光学三丝'),
-                  selected: _electronic,
-                  onSelected: (v) {
-                    setState(() => _electronic = v);
-                    _persistRowCount();
-                    _calc();
-                  }),
-              FilterChip(
-                  label: const LocalText('山地 ±25√L'),
-                  selected: _mountain,
-                  onSelected: (v) {
-                    setState(() => _mountain = v);
-                    _persistRowCount();
-                    _calc();
-                  }),
-              FilterChip(
-                  label: LocalText(_sightLimit == 80 ? '视线 80 m' : '视线 100 m'),
-                  selected: _sightLimit == 100,
-                  onSelected: (v) {
-                    setState(() => _sightLimit = v ? 100 : 80);
-                    _persistRowCount();
-                    _calc();
-                  }),
-              FilterChip(
-                  label: const LocalText('自动轮换双尺'),
-                  selected: _alternateRods,
-                  onSelected: (v) {
-                    setState(() => _alternateRods = v);
-                    _persistRowCount();
-                    _calc();
-                  }),
-            ],
-          ),
-          const SizedBox(height: Insets.s),
-          Text(
-            context.tr(
-              '后尺 {back}，前尺 {front}。|K+黑−红| ≤ 3 mm，|d| ≤ {limit} m，|Σd| ≤ 10 m（±7 m 预警），视线高 > 0.2 m。',
-              {
-                'back': 'K$_backRodLabel = ${_kBack.toStringAsFixed(0)}',
-                'front': 'K$_frontRodLabel = ${_kFront.toStringAsFixed(0)}',
-                'limit': _distanceLimit.toStringAsFixed(0),
-              },
+                    }),
+                FilterChip(
+                    label: const LocalText('山地 ±25√L'),
+                    selected: _mountain,
+                    onSelected: (v) {
+                      setState(() => _mountain = v);
+                      _persistRowCount();
+                      _calc();
+                    }),
+                FilterChip(
+                    label: LocalText(_sightLimit == 80 ? '视线 80 m' : '视线 100 m'),
+                    selected: _sightLimit == 100,
+                    onSelected: (v) {
+                      setState(() => _sightLimit = v ? 100 : 80);
+                      _persistRowCount();
+                      _calc();
+                    }),
+                FilterChip(
+                    label: const LocalText('自动轮换双尺'),
+                    selected: _alternateRods,
+                    onSelected: (v) {
+                      setState(() => _alternateRods = v);
+                      _persistRowCount();
+                      _calc();
+                    }),
+              ],
             ),
-            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1762,11 +1762,10 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                         InkWell(
                           onTap: () => _selectStation(i),
                           child: Pill(
-                              label: _l(
-                                  context, '第 ${i + 1} 站', 'Station ${i + 1}'),
-                              tone: identical(_activeStation, row)
-                                  ? PillTone.info
-                                  : PillTone.neutral),
+                            label: _l(
+                                context, '第 ${i + 1} 站', 'Station ${i + 1}'),
+                            tone: PillTone.neutral,
+                          ),
                         ),
                         SizedBox(
                           width: 112,
@@ -2155,18 +2154,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
             },
           ),
         ),
-        const SizedBox(height: Insets.s),
-        Text(
-          _l(
-            context,
-            '闭合差按${route.distributionLabel}分配，Σ改正数 = −fh；末点 '
-                '${route.pointNames.last} = ${fmt(route.heightsM.last, 3)} m'
-                '（${route.isClosed ? '闭合回起点' : '落已知点'}）。',
-            'Misclosure distributed ${context.tr(route.distributionLabel)}, Σcorr = −fh; end '
-                '${route.pointNames.last} = ${fmt(route.heightsM.last, 3)} m.',
-          ),
-          style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-        ),
+        // 闭合差按距离或站数分配，Σ改正数 = −fh，末点高程见上表末行。
       ],
     );
   }

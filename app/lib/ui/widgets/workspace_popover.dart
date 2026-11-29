@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../workspace_page_route.dart';
+import '../../theme/tokens.dart';
 
 /// A dismissible menu attached to a button or list row in the root overlay.
 Future<T?> showWorkspacePopover<T>({
@@ -61,10 +61,15 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
       reduceMotion ? Duration.zero : const Duration(milliseconds: 170);
 
   @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : Motion.exit;
+
+  @override
   Widget buildPage(BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation) {
     final safe = MediaQuery.viewPaddingOf(context);
     final scheme = Theme.of(context).colorScheme;
+    const innerPad = Insets.s;
     return CustomSingleChildLayout(
       key: const ValueKey('workspace-popover'),
       delegate: _PopoverLayout(anchor, width, alignRight, safe),
@@ -80,7 +85,7 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
               color: scheme.surfaceContainerHigh,
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(Radii.sheet),
                 side: BorderSide(color: scheme.outlineVariant, width: .7),
               ),
               clipBehavior: Clip.antiAlias,
@@ -89,17 +94,32 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
                 explicitChildNodes: true,
                 namesRoute: true,
                 label: label,
-                child: SingleChildScrollView(
-                  primary: false,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  child: Builder(builder: builder),
+                child: ListTileTheme(
+                  data: ListTileThemeData(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: Radii.concentricBorder(
+                        Radii.sheet,
+                        innerPad,
+                      ),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: innerPad + 2,
+                      vertical: innerPad - 2,
+                    ),
+                    child: Builder(builder: builder),
+                  ),
                 ),
               ),
             )),
           ),
           builder: (context, child) {
-            final t = workspaceMotionCurve.transform(animation.value);
+            final curve = animation.status == AnimationStatus.reverse
+                ? Motion.exitCurve
+                : Motion.ease;
+            final t = reduceMotion ? 1.0 : curve.transform(animation.value);
             return Opacity(
               opacity: t,
               child: Transform.scale(

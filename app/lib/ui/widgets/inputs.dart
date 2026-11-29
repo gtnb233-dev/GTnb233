@@ -1729,6 +1729,13 @@ class AngleFieldState extends State<AngleField> {
               textAlignVertical: TextAlignVertical.center,
               keyboardType: const TextInputType.numberWithOptions(
                   decimal: true, signed: true),
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: kSurveyMono,
+                fontFamilyFallback: ['Noto Sans SC'],
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
               decoration: InputDecoration(
                 suffixText: 'rad',
                 errorText:
@@ -1788,6 +1795,7 @@ class InputCard extends StatelessWidget {
     this.trailing,
     this.step,
     this.icon,
+    this.wideBreakpoint = 840,
   });
 
   final String? title;
@@ -1801,10 +1809,106 @@ class InputCard extends StatelessWidget {
   /// 步骤序号（如 1、2、3），显示在标题前以增强计算流程感。
   final int? step;
   final IconData? icon;
+  final double wideBreakpoint;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
+
+    if (wide) {
+      final separator = Padding(
+        padding: const EdgeInsets.only(left: Insets.l),
+        child: Container(
+          height: 1,
+          color: IosColors.separator(brightness),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Insets.s),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (step != null) ...[
+                    Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 19,
+                        minHeight: 19,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '$step',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          leadingDistribution: TextLeadingDistribution.even,
+                          color: scheme.onPrimary,
+                          fontFamily: kSurveyMono,
+                          fontFamilyFallback: const ['Noto Sans SC'],
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                  ] else if (icon != null) ...[
+                    Icon(icon, size: 15, color: scheme.primary),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(
+                      context.tr(title!),
+                      style: TextStyle(
+                        fontSize: ToolTextScale.meta,
+                        fontWeight: FontWeight.w600,
+                        color: IosColors.labelSecondary(brightness),
+                      ),
+                    ),
+                  ),
+                  if (trailing != null) trailing!,
+                ],
+              ),
+            ),
+          if (caption != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Insets.m),
+              child: Text(
+                context.tr(caption!),
+                style: TextStyle(
+                  fontSize: ToolTextScale.meta,
+                  color: IosColors.labelMuted(brightness),
+                  height: 1.4,
+                ),
+              ),
+            ),
+          for (var i = 0; i < fields.length; i++) ...[
+            if (i > 0) ...[
+              const SizedBox(height: Insets.s),
+              separator,
+              const SizedBox(height: Insets.s),
+            ],
+            fields[i],
+          ],
+          if (action != null) ...[
+            const SizedBox(height: Insets.l),
+            action!,
+          ],
+        ],
+      );
+    }
+
     final rows = <Widget>[];
     for (var i = 0; i < fields.length; i++) {
       if (i > 0) rows.add(const SizedBox(height: Insets.m));

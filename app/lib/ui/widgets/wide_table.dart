@@ -123,13 +123,14 @@ class _WideTableState extends State<WideTable> {
   }) {
     final highlighted = row != null && widget.highlightRows.contains(row);
     final failed = row != null && widget.errorRows.contains(row);
+    final brightness = scheme.brightness;
     final color = header
-        ? scheme.onSurfaceVariant
+        ? IosColors.labelSecondary(brightness)
         : failed
             ? scheme.error
             : highlighted
                 ? scheme.primary
-                : scheme.onSurface;
+                : IosColors.labelPrimary(brightness);
     final canCopy = !header && widget.copyable && text.trim().isNotEmpty;
     final canSelect = row != null && widget.onRowSelected != null;
 

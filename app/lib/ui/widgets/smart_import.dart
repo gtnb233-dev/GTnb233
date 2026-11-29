@@ -10,6 +10,7 @@ import '../../state/drafts.dart';
 import '../../state/live_plot_controller.dart';
 import '../../theme/tokens.dart';
 import '../../theme/workspace_layout.dart';
+import 'compact_controls.dart';
 import 'overlays.dart';
 import 'workspace_commands.dart';
 
@@ -440,12 +441,12 @@ Future<bool> showSmartImportFlow(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 支持 DXF、CSV、DAT、TXT 坐标文件。
             ListTile(
               key: const ValueKey('smart-import-file'),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.folder_open_outlined),
               title: Text(sheetCtx.tr('从文件导入')),
-              subtitle: Text(sheetCtx.tr('支持 DXF、CSV、DAT、TXT 坐标文件')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => pick(_ImportSourceChoice.file),
             ),
@@ -566,7 +567,9 @@ Future<SmartImportMode?> _showImportPreviewDialog(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SegmentedButton<SmartImportMode>(
+            SurveySegmentedControl<SmartImportMode>(
+              alwaysSlide: true,
+              showSelectedIcon: false,
               segments: [
                 ButtonSegment(
                   value: SmartImportMode.append,
@@ -601,10 +604,10 @@ Future<SmartImportMode?> _showImportPreviewDialog(
                 border: Border.all(
                   color: scheme.outlineVariant.withValues(alpha: 0.6),
                 ),
-                borderRadius: BorderRadius.circular(Radii.field),
+                borderRadius: Radii.concentricBorder(Radii.sheet, Insets.s),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.field),
+                borderRadius: Radii.concentricBorder(Radii.sheet, Insets.s),
                 child: SingleChildScrollView(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -620,6 +623,7 @@ Future<SmartImportMode?> _showImportPreviewDialog(
                         const DataColumn(label: Text('Y (E)'), numeric: true),
                         const DataColumn(label: Text('Z / H'), numeric: true),
                       ],
+                      // 仅预览前 100 个点，确认后将全部导入。
                       rows: [
                         for (final pt in result.points.take(100))
                           DataRow(
@@ -640,15 +644,6 @@ Future<SmartImportMode?> _showImportPreviewDialog(
                 ),
               ),
             ),
-            if (result.points.length > 100) ...[
-              const SizedBox(height: Insets.xs),
-              Text(
-                ctx.tr('仅预览前 100 个点，确认后将全部导入'),
-                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
           ],
         );
       },

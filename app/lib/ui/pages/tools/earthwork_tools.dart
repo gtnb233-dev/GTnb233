@@ -515,6 +515,7 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
         ),
         InputCard(
           step: 1,
+          wideBreakpoint: 720,
           icon: Icons.crop_square_outlined,
           title: _el(context, '顶点坐标', 'Vertex Coordinates'),
           caption: _el(
@@ -540,11 +541,6 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
             TableInputSheet(
               label: _el(context, '顶点坐标表', 'Vertex Coordinate Table'),
               unit: u.symbol,
-              helper: _el(
-                context,
-                '按顺/逆时针填入顶点，首尾自动闭合（新增行自动递增点名）',
-                'Enter vertices in order; auto-closed',
-              ),
               addLabel: _el(context, '添加顶点', 'Add Vertex'),
               minRows: 3,
               showRowIndex: false,
@@ -1057,13 +1053,9 @@ class _EarthworkPageState extends State<EarthworkPage>
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // 四角施工高度取 core 回填值；格数多时表格内部滚动。
                   SectionHeader(
                     title: _el(context, '逐格明细', 'Cell Breakdown'),
-                    caption: _el(
-                      context,
-                      '四角施工高度取 core 回填值；格数多时表格内部滚动',
-                      'Corner cut/fill heights; table scrolls internally',
-                    ),
                     actions: [
                       ExportCsvButton(
                         columns: gridCols,
@@ -1146,6 +1138,7 @@ class _EarthworkPageState extends State<EarthworkPage>
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SurveySegmentedControl<int>(
+                  alwaysSlide: true,
                   showSelectedIcon: false,
                   segments: [
                     ButtonSegment(
@@ -1177,6 +1170,7 @@ class _EarthworkPageState extends State<EarthworkPage>
         else if (_mode == 0)
           InputCard(
             step: 1,
+            wideBreakpoint: 720,
             icon: Icons.layers_outlined,
             title: _el(context, '断面数据', 'Section Data'),
             caption: _el(
@@ -1312,6 +1306,7 @@ class _EarthworkPageState extends State<EarthworkPage>
         else
           InputCard(
             step: 1,
+            wideBreakpoint: 720,
             icon: Icons.grid_on_outlined,
             title: _el(context, '格网数据', 'Grid Data'),
             caption: _el(
@@ -1336,11 +1331,6 @@ class _EarthworkPageState extends State<EarthworkPage>
                   'Corner Height Matrix (${u.symbol})',
                 ),
                 unit: u.symbol,
-                helper: _el(
-                  context,
-                  '每排格点填一排单元格（正挖负填，支持 + 行 / + 列增减方格）',
-                  'One row per grid line (+ cut, - fill)',
-                ),
                 countLabel: (t) {
                   final m = parseNumberMatrix(t);
                   if (m.isEmpty) return _el(context, '0 行', '0 rows');

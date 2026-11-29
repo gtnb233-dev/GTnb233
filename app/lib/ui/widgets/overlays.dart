@@ -298,14 +298,19 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: Motion.base,
-      reverseDuration: const Duration(milliseconds: 160),
+      duration: Motion.enter,
+      reverseDuration: Motion.exit,
     );
-    _opacity = CurvedAnimation(parent: _ctrl, curve: Motion.ease);
+    final curved = CurvedAnimation(
+      parent: _ctrl,
+      curve: Motion.ease,
+      reverseCurve: Motion.exitCurve,
+    );
+    _opacity = curved;
     _slide = Tween<Offset>(
       begin: const Offset(0, 0.35),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Motion.ease));
+    ).animate(curved);
     _ctrl.forward();
     _timer = Timer(widget.duration, _beginClose);
   }
@@ -613,8 +618,60 @@ class SurveyAlert extends StatelessWidget {
 /// 4) Modal（模态弹窗）语义风格。
 enum ModalTone { info, success, warning, danger }
 
+class _AsymmetricDialogRoute<T> extends RawDialogRoute<T> {
+  _AsymmetricDialogRoute({
+    required super.pageBuilder,
+    super.barrierDismissible,
+    super.barrierLabel,
+    super.barrierColor,
+    super.transitionDuration,
+    Duration? reverseTransitionDuration,
+    super.transitionBuilder,
+  }) : _reverseTransitionDuration = reverseTransitionDuration;
+
+  final Duration? _reverseTransitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reverseTransitionDuration ?? super.reverseTransitionDuration;
+}
+
 /// 4) Modal（模态弹窗）：统一居中遮罩对话容器与二次确认弹窗。
 abstract final class SurveyModal {
+  static Future<T?> showAsymmetricDialog<T>(
+    BuildContext context, {
+    required RoutePageBuilder pageBuilder,
+    bool barrierDismissible = true,
+    Color barrierColor = Colors.black54,
+  }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Navigator.of(context, rootNavigator: true).push<T>(
+      _AsymmetricDialogRoute<T>(
+        barrierDismissible: barrierDismissible,
+        barrierLabel:
+            MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        barrierColor: barrierColor,
+        transitionDuration: reduceMotion ? Duration.zero : Motion.enter,
+        reverseTransitionDuration: reduceMotion ? Duration.zero : Motion.exit,
+        transitionBuilder: (ctx, animation, secondaryAnimation, dialogChild) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Motion.ease,
+            reverseCurve: Motion.exitCurve,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+              child: dialogChild,
+            ),
+          );
+        },
+        pageBuilder: pageBuilder,
+      ),
+    );
+  }
+
   static Future<T?> show<T>(
     BuildContext context, {
     required String title,
@@ -635,22 +692,9 @@ abstract final class SurveyModal {
       ModalTone.danger => IosColors.red(b),
     };
 
-    return showGeneralDialog<T>(
-      context: context,
+    return showAsymmetricDialog<T>(
+      context,
       barrierDismissible: barrierDismissible,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black54,
-      transitionDuration: Motion.base,
-      transitionBuilder: (ctx, animation, secondaryAnimation, dialogChild) {
-        final curved = CurvedAnimation(parent: animation, curve: Motion.ease);
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-            child: dialogChild,
-          ),
-        );
-      },
       pageBuilder: (dialogCtx, _, __) {
         final scheme = Theme.of(dialogCtx).colorScheme;
         final isDark = scheme.brightness == Brightness.dark;
@@ -704,7 +748,10 @@ abstract final class SurveyModal {
                                 height: 34,
                                 decoration: BoxDecoration(
                                   color: accent.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(9),
+                                  borderRadius: Radii.concentricBorder(
+                                    Radii.sheet,
+                                    Insets.s,
+                                  ),
                                 ),
                                 child: Icon(icon, size: 18, color: accent),
                               ),
@@ -975,7 +1022,7 @@ class _SurveyPopconfirmState extends State<SurveyPopconfirm> {
                 padding: const EdgeInsets.all(Insets.m),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(Radii.sheet),
                   border: Border.all(color: cardBorder, width: 0.5),
                   boxShadow: [
                     BoxShadow(
@@ -1043,6 +1090,12 @@ class _SurveyPopconfirmState extends State<SurveyPopconfirm> {
                           onPressed: _close,
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: Radii.concentricBorder(
+                                Radii.sheet,
+                                Insets.s,
+                              ),
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 5,
@@ -1064,6 +1117,12 @@ class _SurveyPopconfirmState extends State<SurveyPopconfirm> {
                             foregroundColor:
                                 widget.destructive ? Colors.white : null,
                             visualDensity: VisualDensity.compact,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: Radii.concentricBorder(
+                                Radii.sheet,
+                                Insets.s,
+                              ),
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 5,
@@ -1117,7 +1176,7 @@ class _SurveyPopconfirmState extends State<SurveyPopconfirm> {
               bottom: showBelow ? null : screenSize.height - anchor.top + 2,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
-                duration: Motion.quick,
+                duration: Motion.enter,
                 curve: Motion.ease,
                 builder: (ctx, t, child) => Opacity(
                   opacity: t.clamp(0.0, 1.0),

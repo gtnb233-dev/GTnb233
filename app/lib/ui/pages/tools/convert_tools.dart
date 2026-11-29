@@ -260,7 +260,6 @@ class _ConvertPageState extends State<ConvertPage>
   @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
     final dms = deg == null ? null : degToDms(deg, secDigits: s.angleSecDigits);
     final slopeValue = _slopeMode == 1
@@ -535,31 +534,7 @@ class _ConvertPageState extends State<ConvertPage>
             ),
           ),
         ),
-        const SizedBox(height: Insets.l),
-        SurfaceCard(
-          padding: const EdgeInsets.all(Insets.l),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.lightbulb_outline, size: 17, color: scheme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _cl(
-                    context,
-                    '当前角度输入格式：${s.angleMode.symbol}',
-                    'Current angle input format: ${s.angleMode.symbol}',
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.55,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        // Active angle input mode is shown in the top toolbar selector.
       ],
     );
   }

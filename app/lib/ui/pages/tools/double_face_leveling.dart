@@ -375,9 +375,9 @@ class _DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
           title: '双面尺观测（读数 mm）',
           caption: '每行一站：后上丝 后下丝 前上丝 前下丝 后黑 后红 前黑 前红（行首可写点名如 TP1）',
           fields: [
+            // GB 50026-2020 双面尺红黑面常数差 100（4687/4787）。
             FieldShell(
               label: '尺常数 K',
-              helper: '常用同尺 4687/4787，或后 4787/前 4687（红黑面常数差 100）',
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SurveySegmentedControl<_DoubleFaceKMode>(
@@ -397,7 +397,6 @@ class _DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
             TableInputSheet(
               label: '双面尺观测手簿（每行一站）',
               unit: 'mm',
-              helper: '每站填 8 个毫米读数，点号可留空自动按 TP 递增或选填（如 TP1 / BM1->TP1）',
               addLabel: '添加测站',
               syncKey: _pointNames.join('|'),
               controllers: [_obs],

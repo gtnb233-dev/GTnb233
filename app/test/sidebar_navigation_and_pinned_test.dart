@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,7 +115,7 @@ void main() {
     }
 
     await choose('leveling4');
-    expect(find.byType(CupertinoSlidingSegmentedControl<int>), findsWidgets);
+    expect(find.byType(FourOrderLevelingPage), findsOneWidget);
     final firstPage = tester.element(find.byType(FourOrderLevelingPage));
     await choose('leveling4');
     expect(tester.element(find.byType(FourOrderLevelingPage)), same(firstPage));

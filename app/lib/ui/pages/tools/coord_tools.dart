@@ -806,8 +806,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
         InputCard(
           step: 1,
           title: '起算测站',
-          caption: context.tr(
-              '当前量级：{unit}', {'unit': '${context.tr(u.label)} (${u.symbol})'}),
+          // Length unit is displayed inline on each NumberField.
           fields: [
             Row(
               children: [
@@ -2118,7 +2117,7 @@ class _IntersectionPageState extends State<IntersectionPage>
                               : CardTone.normal,
                           child: Row(
                             children: [
-                              Pill(label: '解 ${i + 1}', tone: PillTone.info),
+                              Pill(label: '解 ${i + 1}', tone: PillTone.neutral),
                               const SizedBox(width: Insets.m),
                               Expanded(
                                 child: Text(
@@ -2200,12 +2199,11 @@ class _IntersectionPageState extends State<IntersectionPage>
           step: 1,
           title: '已知控制点 A、B',
           caption: abLenDisp == null
-              ? _l(
-                  context, '当前量级：${u.label} (${u.symbol})', 'Unit: ${u.symbol}')
+              ? null
               : _l(
                   context,
-                  '基线长 AB = ${fmt(abLenDisp, digits)} ${u.symbol} · 量级：${u.label} (${u.symbol})',
-                  'Baseline AB = ${fmt(abLenDisp, digits)} ${u.symbol} · Unit: ${u.symbol}',
+                  '基线长 AB = ${fmt(abLenDisp, digits)} ${u.symbol}',
+                  'Baseline AB = ${fmt(abLenDisp, digits)} ${u.symbol}',
                 ),
           trailing: TextButton(
             onPressed: _loadTextbook,

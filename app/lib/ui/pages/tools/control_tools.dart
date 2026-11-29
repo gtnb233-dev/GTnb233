@@ -901,9 +901,9 @@ class _TraversePageState extends State<TraversePage>
                 // 表头右上：判定 + fβ + 限差 + fx/fy + 相对闭合差。
                 _TraverseJudgement(r: r, angleCount: angles.length),
                 const SizedBox(height: Insets.m),
+                // 列与教材 §2 一致；末点无后续边，右侧几列留空。
                 SectionHeader(
                   title: '导线成果表',
-                  caption: '列与教材一致；末点没有后续边，右侧几列留空',
                   actions: [
                     ExportCsvButton(
                       columns: _traverseCsvColumns,
@@ -1098,9 +1098,9 @@ class _TraversePageState extends State<TraversePage>
           title: '观测数据',
           caption: _observationCaption(context),
           fields: [
+            // 左角/右角：沿推算方向量取的左/右侧转折角。
             FieldShell(
               label: '转折角类型',
-              helper: _leftAngles ? '左角：沿推算方向量取的左侧转折角（默认）' : '右角：沿推算方向量取的右侧转折角',
               child: Row(
                 children: [
                   Expanded(
@@ -1190,11 +1190,9 @@ class _TraversePageState extends State<TraversePage>
                 ],
               ),
             ),
+            // 闭合差分配：按边长 v = −f·D/ΣD，按坐标分量 vx = −fx·|Δx|/Σ|Δx|。
             FieldShell(
               label: '闭合差分配',
-              helper: _distribution == MisclosureDistribution.byLength
-                  ? '按边长：v = −f·D/ΣD'
-                  : '按坐标分量：vx = −fx·|Δx|/Σ|Δx|，vy 同理',
               child: Row(
                 children: [
                   Expanded(
@@ -2007,6 +2005,7 @@ class _LevelingPageState extends State<LevelingPage>
           children: [
             Expanded(
               child: SurveySegmentedControl<bool>(
+                showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(value: true, label: LocalText('闭合水准')),
                   ButtonSegment(value: false, label: LocalText('附合水准')),
@@ -2021,11 +2020,11 @@ class _LevelingPageState extends State<LevelingPage>
           ],
         ),
         const SizedBox(height: Insets.m),
+        // 闭合路线终点高程同起点，附合路线需填已知起终点高程与规范限差系数。
         InputCard(
           step: 1,
           icon: Icons.flag_outlined,
           title: '起算数据',
-          caption: _closed ? '设置起点高程与规范限差系数（闭合路线终点同起点）' : '设置已知起终点高程与规范限差系数',
           fields: [
             Row(
               children: [
@@ -2089,11 +2088,11 @@ class _LevelingPageState extends State<LevelingPage>
             ),
           ],
         ),
+        // 高差与测段长度按顺序一一对应。
         InputCard(
           step: 2,
           icon: Icons.straighten_outlined,
           title: '测段观测',
-          caption: '高差与测段长度按顺序一一对应',
           fields: [
             TableInputSheet(
               label: _l(
@@ -2401,11 +2400,6 @@ class _PrecisionPageState extends State<PrecisionPage>
             TableInputSheet(
               label: _l(context, '残差 v 列表', 'Residual v List'),
               unit: u.symbol,
-              helper: _l(
-                context,
-                '每格填一项残差（当前单位 ${u.symbol}），也可右上切换文本批量粘贴',
-                'Enter one residual per row (${u.symbol}), or switch to text paste',
-              ),
               addLabel: '添加残差',
               syncKey: u,
               controllers: [_residuals],

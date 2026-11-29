@@ -14,6 +14,15 @@ Future<void> showSnapshotDiffSheet(BuildContext context, String pageId) {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
+    ),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Motion.sheetEnter,
+      reverseDuration: Motion.sheetExit,
+      curve: Motion.ease,
+      reverseCurve: Motion.exitCurve,
+    ),
     builder: (ctx) => _SnapshotDiffSheet(pageId: pageId),
   );
 }
@@ -202,7 +211,8 @@ class _SnapshotDiffSheetState extends State<_SnapshotDiffSheet> {
                       padding: const EdgeInsets.all(Insets.m),
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius:
+                            Radii.concentricBorder(Radii.sheet, Insets.xs),
                         border: Border.all(
                           color: scheme.outlineVariant.withValues(alpha: 0.5),
                         ),
