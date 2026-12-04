@@ -281,6 +281,7 @@ void main() {
   group('自定义点名（号）UI 与实时计算', () {
     testWidgets('四等水准测量：通过自定义点名弹窗批量改名并实时更新成果表', (tester) async {
       await _pump(tester, const FourOrderLevelingPage());
+      await loadPageSample(tester);
 
       final btn = find.text('批量自定义点名');
       await tester.ensureVisible(btn);

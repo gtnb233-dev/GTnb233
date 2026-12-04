@@ -42,11 +42,18 @@ class CircularCurvePage extends StatefulWidget {
 class _CircularCurvePageState extends State<CircularCurvePage>
     with DraftMixin<CircularCurvePage> {
   final _alphaKey = GlobalKey<AngleFieldState>();
-  final _alphaCtrl = TextEditingController(text: '40deg');
-  final _r = _ctrl('300');
-  final _jd = _ctrl('1000');
-  final _arc = _ctrl('50');
+  final _alphaCtrl = TextEditingController();
+  final _r = _ctrl('');
+  final _jd = _ctrl('');
+  final _arc = _ctrl('');
   CircularCurveResult? _res;
+
+  static const _sampleDefaults = <String, String>{
+    'r': '300',
+    'jd': '1000',
+    'arc': '50',
+    'alpha': '40deg',
+  };
 
   @override
   String get draftPageId => 'circular_curve';
@@ -60,12 +67,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'r': '300',
-        'jd': '1000',
-        'arc': '50',
-        'alpha': '40deg',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：曲线要素 + 主点里程。
   SheetTable _exportTable() {
@@ -256,11 +258,11 @@ class _CircularCurvePageState extends State<CircularCurvePage>
   }
 
   void _loadSample() {
-    _alphaCtrl.text = draftDefaults['alpha']!;
+    _alphaCtrl.text = _sampleDefaults['alpha']!;
     _alphaKey.currentState?.setDegrees(40);
-    _r.text = draftDefaults['r']!;
-    _jd.text = draftDefaults['jd']!;
-    _arc.text = draftDefaults['arc']!;
+    _r.text = _sampleDefaults['r']!;
+    _jd.text = _sampleDefaults['jd']!;
+    _arc.text = _sampleDefaults['arc']!;
     _calc();
   }
 
@@ -590,6 +592,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -624,7 +627,6 @@ class _CircularCurvePageState extends State<CircularCurvePage>
               label: _cvl(context, '转角 α', 'Deflection α'),
               mode: s.angleMode,
               controller: _alphaCtrl,
-              initialDegrees: 40,
               onChanged: (_) => _calc(),
             ),
             NumberField(
@@ -710,11 +712,18 @@ class ClothoidPage extends StatefulWidget {
 class _ClothoidPageState extends State<ClothoidPage>
     with DraftMixin<ClothoidPage> {
   final _alphaKey = GlobalKey<AngleFieldState>();
-  final _alphaCtrl = TextEditingController(text: '35deg');
-  final _r = _ctrl('300');
-  final _ls = _ctrl('60');
-  final _jd = _ctrl('1000');
+  final _alphaCtrl = TextEditingController();
+  final _r = _ctrl('');
+  final _ls = _ctrl('');
+  final _jd = _ctrl('');
   ClothoidCurveResult? _res;
+
+  static const _sampleDefaults = <String, String>{
+    'r': '300',
+    'ls': '60',
+    'jd': '1000',
+    'alpha': '35deg',
+  };
 
   @override
   String get draftPageId => 'clothoid';
@@ -728,12 +737,7 @@ class _ClothoidPageState extends State<ClothoidPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'r': '300',
-        'ls': '60',
-        'jd': '1000',
-        'alpha': '35deg',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：缓和曲线要素 + 五个主点里程。
   SheetTable _exportTable() {
@@ -1001,11 +1005,11 @@ class _ClothoidPageState extends State<ClothoidPage>
   }
 
   void _loadSample() {
-    _alphaCtrl.text = draftDefaults['alpha']!;
+    _alphaCtrl.text = _sampleDefaults['alpha']!;
     _alphaKey.currentState?.setDegrees(35);
-    _r.text = draftDefaults['r']!;
-    _ls.text = draftDefaults['ls']!;
-    _jd.text = draftDefaults['jd']!;
+    _r.text = _sampleDefaults['r']!;
+    _ls.text = _sampleDefaults['ls']!;
+    _jd.text = _sampleDefaults['jd']!;
     _calc();
   }
 
@@ -1363,6 +1367,7 @@ class _ClothoidPageState extends State<ClothoidPage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -1395,7 +1400,6 @@ class _ClothoidPageState extends State<ClothoidPage>
               label: _cvl(context, '转角 α', 'Deflection α'),
               mode: s.angleMode,
               controller: _alphaCtrl,
-              initialDegrees: 35,
               onChanged: (_) => _calc(),
             ),
             NumberField(
@@ -1457,13 +1461,22 @@ class VerticalCurvePage extends StatefulWidget {
 
 class _VerticalCurvePageState extends State<VerticalCurvePage>
     with DraftMixin<VerticalCurvePage> {
-  final _i1 = _ctrl('3');
-  final _i2 = _ctrl('-2');
-  final _r = _ctrl('5000');
-  final _vpiSta = _ctrl('1000');
-  final _vpiEle = _ctrl('100');
-  final _sta = _ctrl('1020');
+  final _i1 = _ctrl('');
+  final _i2 = _ctrl('');
+  final _r = _ctrl('');
+  final _vpiSta = _ctrl('');
+  final _vpiEle = _ctrl('');
+  final _sta = _ctrl('');
   VerticalCurveResult? _res;
+
+  static const _sampleDefaults = <String, String>{
+    'i1': '3',
+    'i2': '-2',
+    'r': '5000',
+    'vpiSta': '1000',
+    'vpiEle': '100',
+    'sta': '1020',
+  };
 
   @override
   String get draftPageId => 'vertical_curve';
@@ -1479,14 +1492,7 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'i1': '3',
-        'i2': '-2',
-        'r': '5000',
-        'vpiSta': '1000',
-        'vpiEle': '100',
-        'sta': '1020',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：竖曲线要素 + BVC/EVC + 指定桩号设计高程。
   SheetTable _exportTable() {
@@ -1720,12 +1726,12 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
   }
 
   void _loadSample() {
-    _i1.text = draftDefaults['i1']!;
-    _i2.text = draftDefaults['i2']!;
-    _r.text = draftDefaults['r']!;
-    _vpiSta.text = draftDefaults['vpiSta']!;
-    _vpiEle.text = draftDefaults['vpiEle']!;
-    _sta.text = draftDefaults['sta']!;
+    _i1.text = _sampleDefaults['i1']!;
+    _i2.text = _sampleDefaults['i2']!;
+    _r.text = _sampleDefaults['r']!;
+    _vpiSta.text = _sampleDefaults['vpiSta']!;
+    _vpiEle.text = _sampleDefaults['vpiEle']!;
+    _sta.text = _sampleDefaults['sta']!;
     _calc();
   }
 
@@ -1912,6 +1918,7 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -2087,9 +2094,15 @@ class RouteStakePage extends StatefulWidget {
 
 class _RouteStakePageState extends State<RouteStakePage>
     with DraftMixin<RouteStakePage> {
-  final _r = _ctrl('300');
-  final _ls = _ctrl('60');
-  final _l = _ctrl('80');
+  final _r = _ctrl('');
+  final _ls = _ctrl('');
+  final _l = _ctrl('');
+
+  static const _sampleDefaults = <String, String>{
+    'r': '300',
+    'ls': '60',
+    'l': '80',
+  };
 
   @override
   String get draftPageId => 'route_stake';
@@ -2102,11 +2115,7 @@ class _RouteStakePageState extends State<RouteStakePage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'r': '300',
-        'ls': '60',
-        'l': '80',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 支距解算（先按当前量级折算成米，输出也统一为米制，供渲染与导出共用）。
   ({CurveOffset? off, double deflectDeg, String segment}) _solve(
@@ -2159,9 +2168,9 @@ class _RouteStakePageState extends State<RouteStakePage>
   }
 
   void _loadSample() {
-    _r.text = draftDefaults['r']!;
-    _ls.text = draftDefaults['ls']!;
-    _l.text = draftDefaults['l']!;
+    _r.text = _sampleDefaults['r']!;
+    _ls.text = _sampleDefaults['ls']!;
+    _l.text = _sampleDefaults['l']!;
     setState(() {});
     _pushLivePlot();
   }
@@ -2511,6 +2520,7 @@ class _RouteStakePageState extends State<RouteStakePage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           setState(() {});

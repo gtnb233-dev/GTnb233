@@ -113,6 +113,7 @@ Future<T?> workspacePanel<T>(BuildContext context, String title, Widget content,
     {bool useBottomSheet = false}) async {
   Widget panel(BuildContext context) {
     final settings = SettingsScope.of(context);
+    final mediaHeight = MediaQuery.sizeOf(context).height;
     return LiquidGlassSurface(
       borderRadius: BorderRadius.circular(Radii.sheet),
       blurSigma: settings.floatingGlassNav ? 18 : 0,
@@ -120,7 +121,7 @@ Future<T?> workspacePanel<T>(BuildContext context, String title, Widget content,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 560,
-          maxHeight: MediaQuery.sizeOf(context).height * .78,
+          maxHeight: mediaHeight > 0 ? mediaHeight * .78 : 560,
         ),
         child: SingleChildScrollView(
           primary: false,

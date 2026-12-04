@@ -186,7 +186,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: const Color(0x00000000),
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: Color(isDark ? 0xFF000000 : 0xFFF2F2F7),
+      systemNavigationBarColor: Color(isDark ? 0xFF0B0C0E : 0xFFFAFAFB),
       systemNavigationBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
     ));
@@ -225,11 +225,21 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
               debugShowCheckedModeBanner: false,
               scrollBehavior: const _AppScrollBehavior(),
               theme: workspaceTheme(
-                  buildAppTheme(Brightness.light, seed: seed, style: style,
-                    windowsDesktop: widget.windowsDesktop)),
+                buildAppTheme(Brightness.light,
+                    seed: seed,
+                    style: style,
+                    windowsDesktop: widget.windowsDesktop),
+                style: style,
+                monet: settings.monet,
+              ),
               darkTheme: workspaceTheme(
-                  buildAppTheme(Brightness.dark, seed: seed, style: style,
-                    windowsDesktop: widget.windowsDesktop)),
+                buildAppTheme(Brightness.dark,
+                    seed: seed,
+                    style: style,
+                    windowsDesktop: widget.windowsDesktop),
+                style: style,
+                monet: settings.monet,
+              ),
               themeMode: settings.themeMode,
               locale: settings.language.locale,
               localeListResolutionCallback: (locales, _) =>

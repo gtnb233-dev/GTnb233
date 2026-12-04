@@ -32,12 +32,9 @@ class TinWorkspaceController extends ChangeNotifier {
   static const String trianglesDefault = '1,2,3\n2,4,3';
   static const String heightDefault = '10';
 
-  final TextEditingController points =
-      TextEditingController(text: pointsDefault);
-  final TextEditingController triangles =
-      TextEditingController(text: trianglesDefault);
-  final TextEditingController height =
-      TextEditingController(text: heightDefault);
+  final TextEditingController points = TextEditingController();
+  final TextEditingController triangles = TextEditingController();
+  final TextEditingController height = TextEditingController();
 
   List<PlotPoint> _plot = const [];
   List<PlotLine> _edges = const [];
@@ -72,6 +69,16 @@ class TinWorkspaceController extends ChangeNotifier {
 
   void calculate(BuildContext context, {bool notify = false}) {
     if (!context.mounted) return;
+    if (points.text.trim().isEmpty &&
+        triangles.text.trim().isEmpty &&
+        height.text.trim().isEmpty) {
+      _result = null;
+      _error = null;
+      _plot = const [];
+      _edges = const [];
+      notifyListeners();
+      return;
+    }
     try {
       final parsedPoints = _triples(points.text).map((v) {
         if (v.length != 3) throw const FormatException();
@@ -407,11 +414,7 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'points': TinWorkspaceController.pointsDefault,
-        'triangles': TinWorkspaceController.trianglesDefault,
-        'height': TinWorkspaceController.heightDefault,
-      };
+  Map<String, String> get draftDefaults => const {};
 
   @override
   void didChangeDependencies() {
@@ -459,6 +462,7 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
               onRedo: canRedo ? redoDraft : null,
               canUndo: canUndo,
               canRedo: canRedo,
+              onLoadSample: () => _ctrl.loadSample(context),
               onClear: () {
                 clearDraft();
                 _ctrl.calculate(context);

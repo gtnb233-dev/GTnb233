@@ -37,8 +37,11 @@ void main() {
       '4 m station switches between the default and strict limits and restores its draft',
       (tester) async {
     final store = DraftStore();
-    store.put('leveling4', 'r0_backUpper', '1611');
     await _pump(tester, const FourOrderLevelingPage(), drafts: store);
+    await loadPageSample(tester);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), '1611');
+    await tester.pumpAndSettle();
     final issue =
         find.byKey(const ValueKey('leveling4-issue-0'), skipOffstage: false);
     expect(issue, findsNothing);
@@ -57,6 +60,7 @@ void main() {
   });
   testWidgets('规范算例：闭合环 Σh=+8 mm、限差 ±12.6 mm、合格且末点闭合', (tester) async {
     await _pump(tester, const FourOrderLevelingPage());
+    await loadPageSample(tester);
     expect(tester.takeException(), isNull);
 
     // 手簿：4 站全部合格
@@ -73,6 +77,7 @@ void main() {
 
   testWidgets('超限数据：后尺 K+黑−红超限时不阻断成果，行标红并给出原因', (tester) async {
     await _pump(tester, const FourOrderLevelingPage());
+    await loadPageSample(tester);
 
     // 只改第 4 站的「后尺黑面中丝」为 1900：
     // 后尺 K+黑−红 = 4687 + 1900 − 6387 = +200 mm → 该站检核超限，

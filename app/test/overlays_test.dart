@@ -327,6 +327,7 @@ void main() {
         const FourOrderLevelingPage(),
         size: const Size(420, 1000),
       );
+      await loadPageSample(tester);
 
       expect(find.byKey(const ValueKey<String>('leveling4-row-3')),
           findsOneWidget);
@@ -344,7 +345,7 @@ void main() {
       expect(
           find.byKey(const ValueKey<String>('leveling4-row-3')), findsNothing);
 
-      // 点顶部清空 -> 弹出 Popconfirm，确认后恢复 4 站规范算例
+      // 点顶部清空 -> 弹出 Popconfirm，确认后清空回 1 行空白可编辑行
       final clearBtn = find.descendant(
         of: find.byKey(const ValueKey('detail-action-capsule')),
         matching: find.byTooltip('清空'),
@@ -355,8 +356,10 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, '清空'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('leveling4-row-3')),
+      expect(find.byKey(const ValueKey<String>('leveling4-row-0')),
           findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('leveling4-row-1')), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -369,6 +372,7 @@ void main() {
         (const CircularCurvePage(), '圆曲线要素计算成功'),
       ]) {
         await _pumpHost(tester, item.$1, size: const Size(420, 860));
+        await loadPageSample(tester);
         expect(
             find.byKey(const ValueKey<String>('survey-toast')), findsNothing);
 

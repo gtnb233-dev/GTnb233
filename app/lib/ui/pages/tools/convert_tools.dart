@@ -57,11 +57,17 @@ class ConvertPage extends StatefulWidget {
 class _ConvertPageState extends State<ConvertPage>
     with DraftMixin<ConvertPage> {
   final _degKey = GlobalKey<AngleFieldState>();
-  final _deg = TextEditingController(text: '123.4530');
-  final _slope = TextEditingController(text: '5');
-  final _length = TextEditingController(text: '1000');
+  final _deg = TextEditingController();
+  final _slope = TextEditingController();
+  final _length = TextEditingController();
   int _slopeMode = 0; // 0=百分比, 1=角度, 2=千分数
   int _lengthUnit = 0; // 0=m, 1=km, 2=cm, 3=mm, 4=ft
+
+  static const _sampleDefaults = <String, String>{
+    'deg': '123.4530',
+    'slope': '5',
+    'length': '1000',
+  };
 
   @override
   String get draftPageId => 'convert';
@@ -74,11 +80,7 @@ class _ConvertPageState extends State<ConvertPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'deg': '123.4530',
-        'slope': '5',
-        'length': '1000',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   @override
   void initState() {
@@ -87,9 +89,9 @@ class _ConvertPageState extends State<ConvertPage>
   }
 
   void _loadSample() {
-    _deg.text = draftDefaults['deg']!;
-    _slope.text = draftDefaults['slope']!;
-    _length.text = draftDefaults['length']!;
+    _deg.text = _sampleDefaults['deg']!;
+    _slope.text = _sampleDefaults['slope']!;
+    _length.text = _sampleDefaults['length']!;
     setState(() {
       _slopeMode = 0;
       _lengthUnit = 0;
@@ -292,6 +294,7 @@ class _ConvertPageState extends State<ConvertPage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           setState(() {});

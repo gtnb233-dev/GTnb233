@@ -66,18 +66,18 @@ class TraversePage extends StatefulWidget {
 
 class _TraversePageState extends State<TraversePage>
     with DraftMixin<TraversePage> {
-  final _sx = _ctrl('1000.000');
-  final _sy = _ctrl('2000.000');
-  final _ex = _ctrl('1000.000');
-  final _ey = _ctrl('2000.000');
-  final _angles = _ctrl('90\n90\n90\n90');
-  final _distances = _ctrl('100\n100\n100\n100');
+  final _sx = _ctrl('');
+  final _sy = _ctrl('');
+  final _ex = _ctrl('');
+  final _ey = _ctrl('');
+  final _angles = _ctrl('');
+  final _distances = _ctrl('');
   final _startAzKey = GlobalKey<AngleFieldState>();
   final _endAzKey = GlobalKey<AngleFieldState>();
 
   /// 方位角文本（GG.MMSS）交给草稿。
-  final _startAzCtrl = TextEditingController(text: '90deg');
-  final _endAzCtrl = TextEditingController(text: '90deg');
+  final _startAzCtrl = TextEditingController();
+  final _endAzCtrl = TextEditingController();
   AngleInputMode? _tableAngleMode;
   int? _selectedTraversePoint;
   Uint8List? _sketchPngBytes;
@@ -122,19 +122,7 @@ class _TraversePageState extends State<TraversePage>
       };
 
   @override
-  Map<String, String> get draftDefaults => {
-        'sx': '1000.000',
-        'sy': '2000.000',
-        'ex': '1000.000',
-        'ey': '2000.000',
-        'angles': _tableAngleMode == AngleInputMode.radians
-            ? List.filled(4, AngleInputMode.radians.encodeDegrees(90))
-                .join('\n')
-            : '90\n90\n90\n90',
-        'distances': '100\n100\n100\n100',
-        'startAz': '90deg',
-        'endAz': '90deg',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：起算数据与判定（附注）＋ 12 列成果表。
   SheetTable _exportTable() {
@@ -332,6 +320,22 @@ class _TraversePageState extends State<TraversePage>
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
+    final allBlank = _sx.text.trim().isEmpty &&
+        _sy.text.trim().isEmpty &&
+        _ex.text.trim().isEmpty &&
+        _ey.text.trim().isEmpty &&
+        _angles.text.trim().isEmpty &&
+        _distances.text.trim().isEmpty &&
+        _startAzCtrl.text.trim().isEmpty &&
+        _endAzCtrl.text.trim().isEmpty;
+    if (allBlank) {
+      setState(() {
+        _r = null;
+        _sketchPngBytes = null;
+        _error = null;
+      });
+      return;
+    }
     final s = SettingsScope.read(context);
     final u = s.lengthUnit;
     final sx = _num(_sx), sy = _num(_sy);
@@ -711,6 +715,7 @@ class _TraversePageState extends State<TraversePage>
         onPointNames: () => _openPointNamesDialog(
           pts.isNotEmpty ? pts.length : math.max(2, angles.length + 1),
         ),
+        onLoadSample: _loadTextbook,
         onClear: () {
           clearDraft();
           setState(() {
@@ -1024,7 +1029,6 @@ class _TraversePageState extends State<TraversePage>
               controller: _startAzCtrl,
               mode: s.angleMode,
               secDigits: s.angleSecDigits,
-              initialDegrees: 90,
               onChanged: (_) => _calc(),
             ),
             () {
@@ -1097,7 +1101,6 @@ class _TraversePageState extends State<TraversePage>
                 controller: _endAzCtrl,
                 mode: s.angleMode,
                 secDigits: s.angleSecDigits,
-                initialDegrees: 90,
                 onChanged: (_) => _calc(),
               ),
             ],
@@ -1526,11 +1529,11 @@ class LevelingPage extends StatefulWidget {
 
 class _LevelingPageState extends State<LevelingPage>
     with DraftMixin<LevelingPage> {
-  final _start = _ctrl('100.000');
-  final _end = _ctrl('100.000');
-  final _diffs = _ctrl('1.234\n-0.856\n2.115\n-2.480');
-  final _km = _ctrl('0.5\n0.8\n0.6\n0.7');
-  final _coef = _ctrl('12');
+  final _start = _ctrl('');
+  final _end = _ctrl('');
+  final _diffs = _ctrl('');
+  final _km = _ctrl('');
+  final _coef = _ctrl('');
   bool _closed = true;
 
   @override
@@ -1546,13 +1549,17 @@ class _LevelingPageState extends State<LevelingPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'start': '100.000',
-        'end': '100.000',
-        'diffs': '1.234\n-0.856\n2.115\n-2.480',
-        'km': '0.5\n0.8\n0.6\n0.7',
-        'coef': '12',
-      };
+  Map<String, String> get draftDefaults => const {};
+
+  void _loadSample() {
+    _start.text = '100.000';
+    _end.text = '100.000';
+    _diffs.text = '1.234\n-0.856\n2.115\n-2.480';
+    _km.text = '0.5\n0.8\n0.6\n0.7';
+    _coef.text = '12';
+    setState(() => _closed = true);
+    _calc();
+  }
 
   /// 导出（等级水准平差）：段号/距离/观测高差/改正数/改正后/高程 + 检核附注。
   SheetTable _exportTable() {
@@ -1639,6 +1646,7 @@ class _LevelingPageState extends State<LevelingPage>
 
   /// 0 = 等级水准平差（原功能），1 = 四等水准双面尺记录（实验三）。
   int _mode = 0;
+  final _doubleFaceKey = GlobalKey<DoubleFaceLevelingViewState>();
   List<double> _lastDiffs = const [];
   List<double> _lastKm = const [];
   String _startPointName = '起点';
@@ -1704,6 +1712,17 @@ class _LevelingPageState extends State<LevelingPage>
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
+    final allBlank = _start.text.trim().isEmpty &&
+        _end.text.trim().isEmpty &&
+        _diffs.text.trim().isEmpty &&
+        _km.text.trim().isEmpty;
+    if (allBlank) {
+      setState(() {
+        _r = null;
+        _error = null;
+      });
+      return;
+    }
     final u = SettingsScope.read(context).lengthUnit;
     final startRaw = _num(_start);
     final diffsRaw = parseNumberList(_diffs.text);
@@ -1814,11 +1833,19 @@ class _LevelingPageState extends State<LevelingPage>
       return DetailScaffold(
         title: '四等水准（双面尺）',
         subtitle: '上下丝求视距、K+黑−红检核、高差中数；超限行标红并给出原因',
+        toolbar: PageActions(
+          pageId: 'leveling_double_face',
+          onLoadSample: () => _doubleFaceKey.currentState?.loadSample(),
+          onClear: () => _doubleFaceKey.currentState?.clearToBlank(),
+        ),
         children: [
-          const PageTutorial(id: 'leveling'),
+          PageTutorial(
+            id: 'leveling',
+            onLoadSample: () => _doubleFaceKey.currentState?.loadSample(),
+          ),
           _modeSwitch(),
           const SizedBox(height: Insets.m),
-          const DoubleFaceLevelingView(),
+          DoubleFaceLevelingView(key: _doubleFaceKey),
         ],
       );
     }
@@ -1881,6 +1908,7 @@ class _LevelingPageState extends State<LevelingPage>
         onPointNames: () => _openPointNamesDialog(
           r?.adjustedDifferences.length ?? parseNumberList(_diffs.text).length,
         ),
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -1888,7 +1916,7 @@ class _LevelingPageState extends State<LevelingPage>
       ),
       reserveSideVisual: true,
       sideVisual: r == null
-          ? null
+          ? EmptyResultCard(onLoadSample: _loadSample)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1999,10 +2027,7 @@ class _LevelingPageState extends State<LevelingPage>
       children: [
         PageTutorial(
           id: 'leveling',
-          onLoadSample: () {
-            clearDraft();
-            _calc();
-          },
+          onLoadSample: _loadSample,
           liveCalcBuilder: (ctx) => [
             if (r != null) ...[
               'fₕ = [${fmt(r.sumDifference, 4)} − ${fmt(r.theoreticalDifference, 4)}] × 1000 = ${fmt(r.misclosureMm, 1)} mm',
@@ -2277,7 +2302,7 @@ class PrecisionPage extends StatefulWidget {
 
 class _PrecisionPageState extends State<PrecisionPage>
     with DraftMixin<PrecisionPage> {
-  final _residuals = _ctrl('0.002\n-0.003\n0.001\n0.000\n-0.002');
+  final _residuals = _ctrl('');
   PrecisionResult? _r;
 
   @override
@@ -2288,9 +2313,12 @@ class _PrecisionPageState extends State<PrecisionPage>
       {'residuals': _residuals};
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'residuals': '0.002\n-0.003\n0.001\n0.000\n-0.002',
-      };
+  Map<String, String> get draftDefaults => const {};
+
+  void _loadSample() {
+    _residuals.text = '0.002\n-0.003\n0.001\n0.000\n-0.002';
+    _calc();
+  }
 
   /// 导出：评定结果 + 残差序列。
   SheetTable _exportTable() {
@@ -2392,13 +2420,17 @@ class _PrecisionPageState extends State<PrecisionPage>
           _calc();
         },
         onUnitChanged: _calc,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
         },
       ),
       children: [
-        PageTutorial(id: 'precision', workedSteps: [
+        PageTutorial(
+          id: 'precision',
+          onLoadSample: _loadSample,
+          workedSteps: [
           if (r != null && r.count > 1)
             'm = √[${fmt(r.sumResidualSquare, 6)} ÷ (${r.count} − 1)] = ${fmt(r.rms, 6)}',
         ]),

@@ -140,6 +140,8 @@ class LevelingHandbookXlsx {
     List<String> extraNotes = const <String>[],
     DateTime? date,
     double distanceToleranceM = kDoubleStaffDistanceDiffToleranceM,
+    double cumulativeToleranceM = kDoubleStaffCumulativeToleranceM,
+    double constantToleranceMm = kDoubleStaffConstantToleranceMm,
     double? sightToleranceM,
     double? faceToleranceMm,
     HandbookNotesTranslator? translateNote,
@@ -147,6 +149,8 @@ class LevelingHandbookXlsx {
     final cells = <XlsxCell>[];
     final merges = <XlsxMerge>[];
     final rowHeights = <int, double>{};
+    String fmtTol(double v) =>
+        (v - v.roundToDouble()).abs() < 1e-6 ? v.round().toString() : v.toStringAsFixed(1);
     String note(String text, [Map<String, Object> args = const {}]) =>
         translateNote?.call(text, args) ??
         text.replaceAllMapped(RegExp(r'\{(\w+)\}'),
@@ -154,9 +158,9 @@ class LevelingHandbookXlsx {
     final limitsNote = note(
       '测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、|K+黑−红| ≤ {constant} mm。',
       {
-        'distance': distanceToleranceM.toStringAsFixed(0),
-        'cumulative': kDoubleStaffCumulativeToleranceM.toStringAsFixed(0),
-        'constant': kDoubleStaffConstantToleranceMm.toStringAsFixed(0),
+        'distance': fmtTol(distanceToleranceM),
+        'cumulative': fmtTol(cumulativeToleranceM),
+        'constant': fmtTol(constantToleranceMm),
       },
     );
     final sightHeightNote = note(
@@ -513,8 +517,8 @@ class LevelingHandbookXlsx {
       sightHeightNote,
       if (sightToleranceM != null && faceToleranceMm != null)
         note('视线长度 ≤ {sight} m。经尺常数改正的红黑面高差之差 ≤ {faces} mm。', {
-          'sight': sightToleranceM.toStringAsFixed(0),
-          'faces': faceToleranceMm.toStringAsFixed(0)
+          'sight': fmtTol(sightToleranceM),
+          'faces': fmtTol(faceToleranceMm)
         }),
     ].join('\n');
     add(

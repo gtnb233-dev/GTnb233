@@ -199,6 +199,23 @@ class DraftStore extends ChangeNotifier {
     return true;
   }
 
+  /// 外部流程（如智能导入）直接写入目标页草稿并触发页面立即回填刷新。
+  Future<void> applyExternalFields(
+    String pageId,
+    Map<String, String> fields, {
+    bool replace = false,
+  }) async {
+    _timers.remove(pageId)?.cancel();
+    if (replace) {
+      _cache[pageId] = Map<String, String>.from(fields);
+    } else {
+      final map = _cache.putIfAbsent(pageId, () => <String, String>{});
+      map.addAll(fields);
+    }
+    _restoreRevisions[pageId] = (_restoreRevisions[pageId] ?? 0) + 1;
+    await _flush(pageId, notify: true);
+  }
+
   Future<void> _persistSnapshots(String pageId) async {
     final list = _snapshots[pageId];
     if (list == null || list.isEmpty) {

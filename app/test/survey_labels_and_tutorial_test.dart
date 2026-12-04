@@ -9,6 +9,7 @@ import 'package:survey_pro/l10n/survey_strings.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/ui/pages/tools/tin_workspace.dart';
 import 'package:survey_pro/ui/widgets/tutorial_panel.dart';
+import 'support/app_scope.dart';
 
 void main() {
   testWidgets('switching locale updates an open guide and its drawer together',
@@ -68,6 +69,7 @@ void main() {
       child: const MaterialApp(home: TinWorkspacePage()),
     ));
     await tester.pumpAndSettle();
+    await loadPageSample(tester);
     final calculate = find.text('计算土方');
     await tester.ensureVisible(calculate);
     await tester.tap(calculate);

@@ -17,7 +17,8 @@ import 'package:survey_pro/ui/widgets/widgets.dart';
 /// 断言两层：
 /// 1. 没有异常（算错/除零/空 setState 都会在这里冒出来）；
 /// 2. 页面上真的渲染出了成果控件（ResultTile / DataSheet / MetricTile）。
-Future<void> _pump(WidgetTester tester, Widget page) async {
+Future<void> _pump(WidgetTester tester, Widget page,
+    {bool loadSample = false}) async {
   tester.view.physicalSize = const Size(400, 900) * 3;
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
@@ -32,6 +33,9 @@ Future<void> _pump(WidgetTester tester, Widget page) async {
   );
   // 页面在首帧后回调里计算，settle 让它跑完。
   await tester.pumpAndSettle();
+  if (loadSample) {
+    await loadPageSample(tester);
+  }
 }
 
 int _resultWidgets() =>
@@ -63,7 +67,7 @@ void main() {
 
   for (final e in pages.entries) {
     testWidgets('${e.key}：示例数据能算出成果', (tester) async {
-      await _pump(tester, e.value);
+      await _pump(tester, e.value, loadSample: true);
       if (needsTap.contains(e.key)) {
         await tester.tap(find.byType(PrimaryAction));
         await tester.pumpAndSettle();
@@ -90,14 +94,14 @@ void main() {
   });
 
   testWidgets('坐标反算：示例 (1000,2000)→(1080,2060) 得 D=100、α≈36°52′11.6″', (tester) async {
-    await _pump(tester, const InversePage());
+    await _pump(tester, const InversePage(), loadSample: true);
     expect(find.textContaining('100.000'), findsWidgets);
     // 方位角与象限角两行都会出现这个角度。
     expect(find.textContaining('36°52'), findsWidgets);
   });
 
   testWidgets('圆曲线：改半径后成果跟着变', (tester) async {
-    await _pump(tester, const CircularCurvePage());
+    await _pump(tester, const CircularCurvePage(), loadSample: true);
     final before = tester.widgetList<ResultTile>(find.byType(ResultTile))
         .map((t) => t.value)
         .toList();

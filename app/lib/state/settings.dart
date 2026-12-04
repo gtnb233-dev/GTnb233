@@ -116,6 +116,7 @@ class AppSettings extends ChangeNotifier {
   static const _kDefaultImportOverwrite = 'default_import_overwrite';
 
   static const List<String> kDefaultPinnedTools = [
+    'elevation_calc',
     'leveling4',
     'traverse',
     'projection',

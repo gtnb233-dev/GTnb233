@@ -10,6 +10,7 @@ import '../state/live_plot_controller.dart';
 import '../state/settings.dart';
 import '../theme/tokens.dart';
 import '../theme/workspace_layout.dart';
+import 'widgets/input_focus_traversal.dart';
 import 'widgets/liquid_glass.dart';
 import 'widgets/measurement_units_button.dart';
 import 'widgets/overlays.dart';
@@ -165,31 +166,34 @@ class PageScaffold extends StatelessWidget {
                 ],
               ),
             );
-            final scroll = SingleChildScrollView(
-              physics: compact
-                  ? const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics())
-                  : null,
-              padding: EdgeInsets.fromLTRB(
-                  pad, fullscreen ? 0 : kTopBarTopInset, pad, Insets.xl),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!fullscreen) heading,
-                      if (toolbar != null) ...[
-                        const SizedBox(height: Insets.m),
-                        toolbar!,
+            final scroll = InputOnlyFocusTraversalGroup(
+              debugLabel: 'PageScaffold:$title',
+              child: SingleChildScrollView(
+                physics: compact
+                    ? const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics())
+                    : null,
+                padding: EdgeInsets.fromLTRB(
+                    pad, fullscreen ? 0 : kTopBarTopInset, pad, Insets.xl),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!fullscreen) SkipFocusTraversal(child: heading),
+                        if (toolbar != null) ...[
+                          const SizedBox(height: Insets.m),
+                          SkipFocusTraversal(child: toolbar!),
+                        ],
+                        const SizedBox(height: Insets.xl),
+                        if (header != null) ...[
+                          header!,
+                          const SizedBox(height: Insets.l),
+                        ],
+                        ..._stack(children),
                       ],
-                      const SizedBox(height: Insets.xl),
-                      if (header != null) ...[
-                        header!,
-                        const SizedBox(height: Insets.l),
-                      ],
-                      ..._stack(children),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -197,12 +201,14 @@ class PageScaffold extends StatelessWidget {
             if (!fullscreen) return scroll;
             return Column(
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(pad, kTopBarTopInset, pad, 0),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: heading,
+                SkipFocusTraversal(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(pad, kTopBarTopInset, pad, 0),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: heading,
+                      ),
                     ),
                   ),
                 ),
@@ -1202,23 +1208,30 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           bottom: widget.bottomBar == null,
           child: Stack(
             children: [
-              CustomScrollView(
-                physics: android
-                    ? const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics())
-                    : null,
-                controller: _scrollCtrl,
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      Insets.l,
-                      headerHeight + Insets.s,
-                      Insets.l,
-                      Insets.xxl,
-                    ),
-                    sliver: SliverToBoxAdapter(child: content),
+              // 滚动视口从顶栏下方开始，避免 Shift+Tab 或 Scrollable.ensureVisible 将控件滚入悬浮顶栏背后导致遮挡与无法点击。
+              Positioned.fill(
+                top: headerHeight,
+                child: InputOnlyFocusTraversalGroup(
+                  debugLabel: 'DetailScaffold:${widget.title}',
+                  child: CustomScrollView(
+                    physics: android
+                        ? const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics())
+                        : null,
+                    controller: _scrollCtrl,
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Insets.l,
+                          Insets.s,
+                          Insets.l,
+                          Insets.xxl,
+                        ),
+                        sliver: SliverToBoxAdapter(child: content),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               Positioned(
                 top: 0,
@@ -1250,15 +1263,17 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: KeyedSubtree(
-                  key: const ValueKey('workspace-detail-header'),
-                  child: _toolHeader(
-                    context,
-                    canPop: canPop,
-                    stacked: stackedHeader,
-                    tight: tight,
-                    pinnedButtons: pinnedButtons,
-                    height: headerHeight,
+                child: SkipFocusTraversal(
+                  child: KeyedSubtree(
+                    key: const ValueKey('workspace-detail-header'),
+                    child: _toolHeader(
+                      context,
+                      canPop: canPop,
+                      stacked: stackedHeader,
+                      tight: tight,
+                      pinnedButtons: pinnedButtons,
+                      height: headerHeight,
+                    ),
                   ),
                 ),
               ),
@@ -1267,16 +1282,18 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         ),
         bottomNavigationBar: widget.bottomBar == null
             ? null
-            : SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                      Insets.l, Insets.s, Insets.l, Insets.m),
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: effectiveMaxWidth),
-                      child: widget.bottomBar!,
+            : SkipFocusTraversal(
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        Insets.l, Insets.s, Insets.l, Insets.m),
+                    child: Center(
+                      heightFactor: 1,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: effectiveMaxWidth),
+                        child: widget.bottomBar!,
+                      ),
                     ),
                   ),
                 ),

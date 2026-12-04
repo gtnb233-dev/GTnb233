@@ -225,6 +225,7 @@ void main() {
   group('坐标转换页', () {
     testWidgets('正算：点计算后给出 x / y / 带号 / 中央子午线', (tester) async {
       await _pump(tester);
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);
@@ -238,6 +239,7 @@ void main() {
     testWidgets('反算：点计算后给出 B / L（十进制度 + 度分秒）', (tester) async {
       await _pump(tester);
       await _switchMode(tester, '高斯反算');
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);
@@ -250,6 +252,7 @@ void main() {
         (tester) async {
       await _pump(tester);
       await _switchMode(tester, '高斯反算');
+      await loadPageSample(tester);
       await _tap(tester, find.text('按带号推算中央子午线'));
       await _calc(tester);
 
@@ -261,6 +264,7 @@ void main() {
     testWidgets('四参数：拟合后显示参数与逐点残差表', (tester) async {
       await _pump(tester);
       await _switchMode(tester, '四参数');
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);
@@ -301,6 +305,7 @@ void main() {
 
     testWidgets('正算：纬度超出 ±84° 给中文提示，不出成果', (tester) async {
       await _pump(tester);
+      await loadPageSample(tester);
       await tester.enterText(find.byType(TextField).first, '90');
       await tester.pumpAndSettle();
       await _calc(tester);
@@ -313,6 +318,7 @@ void main() {
     testWidgets('大地↔空间直角：默认 B/L/H 出 X/Y/Z', (tester) async {
       await _pump(tester);
       await _switchMode(tester, '大地↔空间直角');
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);
@@ -326,6 +332,7 @@ void main() {
       await _pump(tester);
       await _switchMode(tester, '大地↔空间直角');
       await _tap(tester, find.text('空间直角 → 大地'));
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);
@@ -338,6 +345,7 @@ void main() {
     testWidgets('七参数：拟合显示 7 个参数与逐点残差表', (tester) async {
       await _pump(tester);
       await _switchMode(tester, '七参数');
+      await loadPageSample(tester);
       await _calc(tester);
 
       expect(tester.takeException(), isNull);

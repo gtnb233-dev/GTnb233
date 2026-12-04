@@ -76,6 +76,7 @@ void main() {
     for (final mode in ['平均断面法', '方格网法', 'TIN 三角网土方']) {
       await tester.tap(find.text(mode));
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
 
       final split = find.byKey(const ValueKey('workspace-detail-split'));
       final inputs = find.byKey(const ValueKey('workspace-detail-inputs'));

@@ -53,10 +53,10 @@ class InversePage extends StatefulWidget {
 
 class _InversePageState extends State<InversePage>
     with DraftMixin<InversePage> {
-  final _ax = _ctrl('1000.000');
-  final _ay = _ctrl('2000.000');
-  final _bx = _ctrl('1080.000');
-  final _by = _ctrl('2060.000');
+  final _ax = _ctrl('');
+  final _ay = _ctrl('');
+  final _bx = _ctrl('');
+  final _by = _ctrl('');
   InverseResult? _r;
 
   @override
@@ -71,12 +71,15 @@ class _InversePageState extends State<InversePage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'ax': '1000.000',
-        'ay': '2000.000',
-        'bx': '1080.000',
-        'by': '2060.000',
-      };
+  Map<String, String> get draftDefaults => const {};
+
+  void _loadSample() {
+    _ax.text = '1000.000';
+    _ay.text = '2000.000';
+    _bx.text = '1080.000';
+    _by.text = '2060.000';
+    _calc();
+  }
 
   /// 导出用的表格（教材式两列：量 / 值，附条件与公式）。
   SheetTable _exportTable() {
@@ -291,6 +294,7 @@ class _InversePageState extends State<InversePage>
         },
         onUnitChanged: _calc,
         buildTable: _exportTable,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -378,16 +382,16 @@ class _InversePageState extends State<InversePage>
                 ),
               ],
             ),
+          ] else ...[
+            const SizedBox(height: Insets.l),
+            EmptyResultCard(onLoadSample: _loadSample),
           ],
         ],
       ),
       children: [
         PageTutorial(
           id: 'inverse',
-          onLoadSample: () {
-            clearDraft();
-            _calc();
-          },
+          onLoadSample: _loadSample,
           liveCalcBuilder: (ctx) => [
             if (r != null) ...[
               'ΔX = ${fmt(r.to.x, 3)} − ${fmt(r.from.x, 3)} = ${fmt(r.dx, 3)} m',
@@ -487,14 +491,14 @@ class PolarPage extends StatefulWidget {
 }
 
 class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
-  final _x = _ctrl('1000.000');
-  final _y = _ctrl('2000.000');
-  final _dist = _ctrl('100.000');
+  final _x = _ctrl('');
+  final _y = _ctrl('');
+  final _dist = _ctrl('');
   final _azKey = GlobalKey<AngleFieldState>();
 
   /// 方位角文本也交给草稿：AngleField(controller:) 直接读写它。
-  final _azCtrl = TextEditingController(text: '45deg');
-  double _az = 45;
+  final _azCtrl = TextEditingController();
+  double _az = 0;
   Point2? _p;
 
   @override
@@ -509,12 +513,17 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'x': '1000.000',
-        'y': '2000.000',
-        'dist': '100.000',
-        'az': '45deg',
-      };
+  Map<String, String> get draftDefaults => const {};
+
+  void _loadSample() {
+    _x.text = '1000.000';
+    _y.text = '2000.000';
+    _dist.text = '100.000';
+    _azKey.currentState?.setDegrees(45);
+    _azCtrl.text = '45deg';
+    _az = 45;
+    _calc();
+  }
 
   /// 导出：起算数据 + 推算点位。
   SheetTable _exportTable() {
@@ -711,6 +720,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
         onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -792,10 +802,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
       children: [
         PageTutorial(
           id: 'polar',
-          onLoadSample: () {
-            clearDraft();
-            _calc();
-          },
+          onLoadSample: _loadSample,
           liveCalcBuilder: (ctx) => [
             if (p != null) ...[
               'Xₚ = X₀ + D cos(${fmtAngle(_az)}) = ${fmt(p.x, 3)} m',
@@ -890,12 +897,12 @@ class StakeoutPage extends StatefulWidget {
 
 class _StakeoutPageState extends State<StakeoutPage>
     with DraftMixin<StakeoutPage> {
-  final _sx = _ctrl('1000.000');
-  final _sy = _ctrl('2000.000');
-  final _bx = _ctrl('1100.000');
-  final _by = _ctrl('2000.000');
-  final _tx = _ctrl('1050.000');
-  final _ty = _ctrl('2080.000');
+  final _sx = _ctrl('');
+  final _sy = _ctrl('');
+  final _bx = _ctrl('');
+  final _by = _ctrl('');
+  final _tx = _ctrl('');
+  final _ty = _ctrl('');
   StakeoutResult? _r;
 
   @override
@@ -912,14 +919,17 @@ class _StakeoutPageState extends State<StakeoutPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'sx': '1000.000',
-        'sy': '2000.000',
-        'bx': '1100.000',
-        'by': '2000.000',
-        'tx': '1050.000',
-        'ty': '2080.000',
-      };
+  Map<String, String> get draftDefaults => const {};
+
+  void _loadSample() {
+    _sx.text = '1000.000';
+    _sy.text = '2000.000';
+    _bx.text = '1100.000';
+    _by.text = '2000.000';
+    _tx.text = '1050.000';
+    _ty.text = '2080.000';
+    _calc();
+  }
 
   /// 导出：测站/后视/目标 + 放样要素。
   SheetTable _exportTable() {
@@ -1168,6 +1178,7 @@ class _StakeoutPageState extends State<StakeoutPage>
         onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -1277,10 +1288,7 @@ class _StakeoutPageState extends State<StakeoutPage>
       children: [
         PageTutorial(
           id: 'stakeout',
-          onLoadSample: () {
-            clearDraft();
-            _calc();
-          },
+          onLoadSample: _loadSample,
           liveCalcBuilder: (ctx) => [
             if (r != null) ...[
               'D = √[${fmt(r.dx, 3)}² + ${fmt(r.dy, 3)}²] = ${fmt(r.distance, 3)} m',
@@ -1437,18 +1445,18 @@ class _IntersectionPageState extends State<IntersectionPage>
   static const double _textbookAlpha = 69 + 11 / 60 + 3 / 3600;
   static const double _textbookBeta = 59 + 42 / 60 + 39 / 3600;
 
-  final _ax = _ctrl('659.232');
-  final _ay = _ctrl('355.537');
-  final _bx = _ctrl('406.593');
-  final _by = _ctrl('654.051');
-  final _ap = _ctrl('100.000');
-  final _bp = _ctrl('120.000');
+  final _ax = _ctrl('');
+  final _ay = _ctrl('');
+  final _bx = _ctrl('');
+  final _by = _ctrl('');
+  final _ap = _ctrl('');
+  final _bp = _ctrl('');
   final _alphaKey = GlobalKey<AngleFieldState>();
   final _betaKey = GlobalKey<AngleFieldState>();
 
   /// 观测角文本（GG.MMSS）交给草稿，重开页面能原样回填。
-  final _alphaCtrl = TextEditingController(text: '69 11 03');
-  final _betaCtrl = TextEditingController(text: '59 42 39');
+  final _alphaCtrl = TextEditingController();
+  final _betaCtrl = TextEditingController();
   int _mode = 0;
 
   @override
@@ -1467,16 +1475,7 @@ class _IntersectionPageState extends State<IntersectionPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'ax': '659.232',
-        'ay': '355.537',
-        'bx': '406.593',
-        'by': '654.051',
-        'ap': '100.000',
-        'bp': '120.000',
-        'alpha': '69 11 03',
-        'beta': '59 42 39',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：教材表格 9 行逐格 + 交会角与 AP/BP。
   SheetTable _exportTable() {
@@ -1560,6 +1559,8 @@ class _IntersectionPageState extends State<IntersectionPage>
     _ay.text = _textbookYa.toStringAsFixed(3);
     _bx.text = _textbookXb.toStringAsFixed(3);
     _by.text = _textbookYb.toStringAsFixed(3);
+    _ap.text = '100.000';
+    _bp.text = '120.000';
     _alphaKey.currentState?.setDegrees(_textbookAlpha);
     _betaKey.currentState?.setDegrees(_textbookBeta);
     _calc();
@@ -1577,6 +1578,23 @@ class _IntersectionPageState extends State<IntersectionPage>
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
+    final allBlank = _ax.text.trim().isEmpty &&
+        _ay.text.trim().isEmpty &&
+        _bx.text.trim().isEmpty &&
+        _by.text.trim().isEmpty &&
+        _ap.text.trim().isEmpty &&
+        _bp.text.trim().isEmpty &&
+        _alphaCtrl.text.trim().isEmpty &&
+        _betaCtrl.text.trim().isEmpty;
+    if (allBlank) {
+      setState(() {
+        _table = null;
+        _dist = null;
+        _distPick = null;
+        _error = null;
+      });
+      return;
+    }
     final u = SettingsScope.read(context).lengthUnit;
     final a = _a, b = _b;
     if (a == null || b == null) {
@@ -1963,6 +1981,7 @@ class _IntersectionPageState extends State<IntersectionPage>
         onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
+        onLoadSample: _loadTextbook,
         onClear: () {
           clearDraft();
           _calc();
@@ -2283,7 +2302,6 @@ class _IntersectionPageState extends State<IntersectionPage>
                 mode: s.angleMode,
                 secDigits: s.angleSecDigits,
                 controller: _alphaCtrl,
-                initialDegrees: _textbookAlpha,
                 onChanged: (_) => _calc(),
               ),
               AngleField(
@@ -2292,7 +2310,6 @@ class _IntersectionPageState extends State<IntersectionPage>
                 mode: s.angleMode,
                 secDigits: s.angleSecDigits,
                 controller: _betaCtrl,
-                initialDegrees: _textbookBeta,
                 onChanged: (_) => _calc(),
               ),
             ],

@@ -4,6 +4,7 @@ import 'package:survey_core/survey_core.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
+import 'input_focus_traversal.dart';
 import 'overlays.dart';
 
 /// 根据已有行点名自动推导下一个递增点名（如 `P1, P2, P3 -> P4`，`A, B, C -> D`，`TP1-TP2 -> TP2-TP3`）。
@@ -1112,14 +1113,17 @@ class _TableInputSheetState extends State<TableInputSheet> {
             ],
             SizedBox(
               width: _actionColWidth,
-              child: InkWell(
-                onTap: () => _removeRow(rowIndex),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 15,
-                  color: _rows.length > widget.minRows
-                      ? scheme.onSurfaceVariant.withValues(alpha: 0.78)
-                      : scheme.onSurfaceVariant.withValues(alpha: 0.35),
+              child: SkipFocusTraversal(
+                child: InkWell(
+                  canRequestFocus: false,
+                  onTap: () => _removeRow(rowIndex),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: _rows.length > widget.minRows
+                        ? scheme.onSurfaceVariant.withValues(alpha: 0.78)
+                        : scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                  ),
                 ),
               ),
             ),

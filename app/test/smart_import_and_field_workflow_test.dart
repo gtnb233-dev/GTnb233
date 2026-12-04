@@ -177,8 +177,8 @@ EOF
     });
   });
 
-  group('All 19 tools header import button', () {
-    testWidgets('all 19 kTools pages render ValueKey(header-import-btn)',
+  group('All 20 tools header import button', () {
+    testWidgets('all 20 kTools pages render ValueKey(header-import-btn)',
         (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -187,7 +187,7 @@ EOF
         tester.view.resetDevicePixelRatio();
       });
 
-      expect(kTools.length, 19);
+      expect(kTools.length, 20);
       final settings = AppSettings();
       await settings.load();
       final drafts = DraftStore();
@@ -336,6 +336,7 @@ EOF
         ),
       );
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
 
       final sendBtn = find.byKey(const ValueKey('resection-send-to-stakeout'));
       expect(sendBtn, findsOneWidget);

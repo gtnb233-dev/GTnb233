@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="survey_start_background">#141415</color>
+    <color name="survey_start_background">#141517</color>
     <color name="survey_start_staff">#F4F4F5</color>
     <bool name="survey_start_light_bars">false</bool>
 </resources>

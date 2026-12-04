@@ -36,17 +36,18 @@ class _QuadrantPageState extends State<QuadrantPage> {
   /// 0 = 方位角 → 象限角；1 = 象限角 → 方位角。
   int _mode = 0;
 
-  /// 唯一的真值：方位角（度）。
-  double _azimuth = _textbookAzimuth;
-  Quadrant _quadrant = Quadrant.southEast;
+  /// 唯一的真值：方位角（度）；默认空白（null）。
+  double? _azimuth;
+  Quadrant _quadrant = Quadrant.northEast;
 
   final _azKey = GlobalKey<AngleFieldState>();
   final _rKey = GlobalKey<AngleFieldState>();
 
-  final List<({int mode, double azimuth, Quadrant quadrant})> _undoStack = [];
-  final List<({int mode, double azimuth, Quadrant quadrant})> _redoStack = [];
+  final List<({int mode, double? azimuth, Quadrant quadrant})> _undoStack = [];
+  final List<({int mode, double? azimuth, Quadrant quadrant})> _redoStack = [];
 
-  QuadrantBearing get _bearing => quadrantFromAzimuth(_azimuth);
+  QuadrantBearing? get _bearing =>
+      _azimuth == null ? null : quadrantFromAzimuth(_azimuth!);
 
   @override
   void initState() {
@@ -69,8 +70,13 @@ class _QuadrantPageState extends State<QuadrantPage> {
       _azimuth = prev.azimuth;
       _quadrant = prev.quadrant;
     });
-    _azKey.currentState?.setDegrees(_azimuth);
-    _rKey.currentState?.setDegrees(_bearing.rDeg);
+    if (_azimuth != null) {
+      _azKey.currentState?.setDegrees(_azimuth!);
+      _rKey.currentState?.setDegrees(_bearing!.rDeg);
+    } else {
+      _azKey.currentState?.clear(notifyChanged: false);
+      _rKey.currentState?.clear(notifyChanged: false);
+    }
     _pushLivePlot();
   }
 
@@ -83,8 +89,13 @@ class _QuadrantPageState extends State<QuadrantPage> {
       _azimuth = next.azimuth;
       _quadrant = next.quadrant;
     });
-    _azKey.currentState?.setDegrees(_azimuth);
-    _rKey.currentState?.setDegrees(_bearing.rDeg);
+    if (_azimuth != null) {
+      _azKey.currentState?.setDegrees(_azimuth!);
+      _rKey.currentState?.setDegrees(_bearing!.rDeg);
+    } else {
+      _azKey.currentState?.clear(notifyChanged: false);
+      _rKey.currentState?.clear(notifyChanged: false);
+    }
     _pushLivePlot();
   }
 
@@ -114,6 +125,7 @@ class _QuadrantPageState extends State<QuadrantPage> {
     if (!mounted) return;
     final s = SettingsScope.read(context);
     final b = _bearing;
+    if (b == null) return;
     const rayLength = 100.0;
     final rad = degToRad(b.azimuthDeg);
     final endX = rayLength * math.cos(rad);
@@ -160,6 +172,12 @@ class _QuadrantPageState extends State<QuadrantPage> {
     final s = SettingsScope.read(context);
     final b = _bearing;
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
+    if (b == null) {
+      return SheetTable(
+        title: isZh ? '象限角换算' : 'Quadrant Bearing Conversion',
+        rows: const [],
+      );
+    }
     final qName = _quadrantName(context, b.quadrant);
     final bearingStr = _bearingText(context, b, s.angleSecDigits);
     return SheetTable(
@@ -246,17 +264,29 @@ class _QuadrantPageState extends State<QuadrantPage> {
     ];
   }
 
+  void _clear() {
+    _pushUndo();
+    setState(() {
+      _azimuth = null;
+      _quadrant = Quadrant.northEast;
+    });
+    _azKey.currentState?.clear(notifyChanged: false);
+    _rKey.currentState?.clear(notifyChanged: false);
+    _pushLivePlot();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final b = _bearing;
     final rayLength = 100.0;
-    final rad = degToRad(b.azimuthDeg);
-    final endX = rayLength * math.cos(rad);
-    final endY = rayLength * math.sin(rad);
-    final qName = _quadrantName(context, b.quadrant);
-    final bearingStr = _bearingText(context, b, s.angleSecDigits);
+    final rad = b == null ? 0.0 : degToRad(b.azimuthDeg);
+    final endX = b == null ? 0.0 : rayLength * math.cos(rad);
+    final endY = b == null ? 0.0 : rayLength * math.sin(rad);
+    final qName = b == null ? '' : _quadrantName(context, b.quadrant);
+    final bearingStr =
+        b == null ? '' : _bearingText(context, b, s.angleSecDigits);
     return DetailScaffold(
       title: _ql(context, '象限角换算', 'Quadrant Bearing'),
       subtitle: _ql(
@@ -268,6 +298,8 @@ class _QuadrantPageState extends State<QuadrantPage> {
         pageId: 'quadrant',
         buildTable: _exportTable,
         showAngleSelector: true,
+        onLoadSample: _loadTextbook,
+        onClear: _clear,
         onUndo: _undoStack.isNotEmpty ? _undo : null,
         onRedo: _redoStack.isNotEmpty ? _redo : null,
         canUndo: _undoStack.isNotEmpty,
@@ -278,9 +310,11 @@ class _QuadrantPageState extends State<QuadrantPage> {
           id: 'quadrant',
           onLoadSample: _loadTextbook,
           liveCalcBuilder: (ctx) => [
-            'α = ${fmtAngle(b.azimuthDeg, secDigits: s.angleSecDigits)}',
-            'R = ${fmtAngle(b.rDeg, secDigits: s.angleSecDigits)} ($qName)',
-            '${_ql(ctx, '写法', 'Bearing')}: $bearingStr',
+            if (b != null) ...[
+              'α = ${fmtAngle(b.azimuthDeg, secDigits: s.angleSecDigits)}',
+              'R = ${fmtAngle(b.rDeg, secDigits: s.angleSecDigits)} ($qName)',
+              '${_ql(ctx, '写法', 'Bearing')}: $bearingStr',
+            ],
           ],
         ),
         Row(
@@ -337,7 +371,7 @@ class _QuadrantPageState extends State<QuadrantPage> {
                         label: _ql(context, '方位角 α', 'Azimuth α'),
                         mode: s.angleMode,
                         secDigits: s.angleSecDigits,
-                        initialDegrees: _textbookAzimuth,
+                        initialDegrees: _azimuth,
                         onChanged: _setFromAzimuth,
                       )
                     else ...[
@@ -365,117 +399,128 @@ class _QuadrantPageState extends State<QuadrantPage> {
                         label: _ql(context, '象限角 R', 'Quadrant Angle R'),
                         mode: s.angleMode,
                         secDigits: s.angleSecDigits,
-                        initialDegrees: _textbookR,
+                        initialDegrees: b?.rDeg,
                         onChanged: (v) => _setFromQuadrant(_quadrant, v),
                       ),
                     ],
                   ],
                 ),
                 const SizedBox(height: Insets.m),
-                SurfaceCard(
-                  tone: CardTone.raised,
-                  padding: const EdgeInsets.all(Insets.l),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _ql(context, '换算结果', 'Conversion Result'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: Insets.s),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'α = ${fmtAzimuth(b.azimuthDeg, secDigits: s.angleSecDigits)}'
-                          '  →  $bearingStr',
+                if (b == null)
+                  EmptyResultCard(onLoadSample: _loadTextbook)
+                else ...[
+                  SurfaceCard(
+                    tone: CardTone.raised,
+                    padding: const EdgeInsets.all(Insets.l),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _ql(context, '换算结果', 'Conversion Result'),
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            color: scheme.primary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
+                        const SizedBox(height: Insets.s),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'α = ${fmtAzimuth(b.azimuthDeg, secDigits: s.angleSecDigits)}'
+                            '  →  $bearingStr',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _ql(
+                            context,
+                            '教材写法：$bearingStr；象限号 ${b.number}',
+                            'Bearing: $bearingStr; Quadrant ${b.number} ($qName)',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Insets.m),
+                  ResultGrid(
+                    items: [
+                      ResultTile(
+                        label: _ql(context, '方位角 α', 'Azimuth α'),
+                        value: fmtAzimuth(
+                          b.azimuthDeg,
+                          secDigits: s.angleSecDigits,
+                        ),
+                        emphasis: true,
+                        icon: Icons.explore_outlined,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _ql(
-                          context,
-                          '教材写法：$bearingStr；象限号 ${b.number}',
-                          'Bearing: $bearingStr; Quadrant ${b.number} ($qName)',
-                        ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      ResultTile(
+                        label: _ql(context, '象限角 R', 'Quadrant Angle R'),
+                        value: fmtAngle(b.rDeg, secDigits: s.angleSecDigits),
+                        emphasis: true,
+                        icon: Icons.straighten,
+                      ),
+                      ResultTile(
+                        label: _ql(context, '象限', 'Quadrant'),
+                        value: '${b.number} ($qName)',
+                        icon: Icons.grid_view,
+                      ),
+                      ResultTile(
+                        label: _ql(context, '十进制度', 'Decimal Degrees'),
+                        value: fmt(b.azimuthDeg, 6),
+                        unit: '°',
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: Insets.m),
-                ResultGrid(
-                  items: [
-                    ResultTile(
-                      label: _ql(context, '方位角 α', 'Azimuth α'),
-                      value: fmtAzimuth(
-                        b.azimuthDeg,
-                        secDigits: s.angleSecDigits,
-                      ),
-                      emphasis: true,
-                      icon: Icons.explore_outlined,
-                    ),
-                    ResultTile(
-                      label: _ql(context, '象限角 R', 'Quadrant Angle R'),
-                      value: fmtAngle(b.rDeg, secDigits: s.angleSecDigits),
-                      emphasis: true,
-                      icon: Icons.straighten,
-                    ),
-                    ResultTile(
-                      label: _ql(context, '象限', 'Quadrant'),
-                      value: '${b.number} ($qName)',
-                      icon: Icons.grid_view,
-                    ),
-                    ResultTile(
-                      label: _ql(context, '十进制度', 'Decimal Degrees'),
-                      value: fmt(b.azimuthDeg, 6),
-                      unit: '°',
-                    ),
-                  ],
-                ),
+                ],
               ],
             );
             final plot = LivePlot(
               surveyNorthUp: true,
-              points: [
-                const PlotPoint(x: 0, y: 0, label: 'O'),
-                PlotPoint(
-                  x: endX,
-                  y: endY,
-                  label: _ql(context, '方向线', 'Ray'),
-                  emphasis: true,
-                ),
-              ],
-              lines: [
-                PlotLine(
-                  from: const PlotPoint(x: 0, y: 0, label: ''),
-                  to: const PlotPoint(x: 100, y: 0, label: ''),
-                  color: const Color(0xFFFF3B30),
-                  label: _ql(context, '北 N', 'North N'),
-                ),
-                PlotLine(
-                  from: const PlotPoint(x: 0, y: 0, label: 'O'),
-                  to: PlotPoint(
-                    x: endX,
-                    y: endY,
-                    label: _ql(context, '方向', 'Dir'),
-                  ),
-                  label: 'R=${fmtAngle(b.rDeg, secDigits: s.angleSecDigits)}',
-                ),
-              ],
+              points: b == null
+                  ? const []
+                  : [
+                      const PlotPoint(x: 0, y: 0, label: 'O'),
+                      PlotPoint(
+                        x: endX,
+                        y: endY,
+                        label: _ql(context, '方向线', 'Ray'),
+                        emphasis: true,
+                      ),
+                    ],
+              lines: b == null
+                  ? const []
+                  : [
+                      PlotLine(
+                        from: const PlotPoint(x: 0, y: 0, label: ''),
+                        to: const PlotPoint(x: 100, y: 0, label: ''),
+                        color: const Color(0xFFFF3B30),
+                        label: _ql(context, '北 N', 'North N'),
+                      ),
+                      PlotLine(
+                        from: const PlotPoint(x: 0, y: 0, label: 'O'),
+                        to: PlotPoint(
+                          x: endX,
+                          y: endY,
+                          label: _ql(context, '方向', 'Dir'),
+                        ),
+                        label:
+                            'R=${fmtAngle(b.rDeg, secDigits: s.angleSecDigits)}',
+                      ),
+                    ],
               height: wide ? 300 : 240,
               unit: 'm',
               emptyHint: _ql(
@@ -523,7 +568,7 @@ class _QuadrantPageState extends State<QuadrantPage> {
             ],
             rows: _ruleRows(context),
             columnWidths: const [56, 72, 140, 120],
-            highlightRows: {b.number - 1},
+            highlightRows: b == null ? const <int>{} : {b.number - 1},
           ),
         ),
       ],

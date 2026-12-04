@@ -178,6 +178,7 @@ void main() {
     testWidgets('坐标反算：切换 cm 与互换 A↔B 按钮正确响应', (tester) async {
       final settings = AppSettings();
       await _pump(tester, const InversePage(), settings: settings);
+      await loadPageSample(tester);
 
       await tester
           .tap(find.byKey(const ValueKey('measurement-length-segment')));
@@ -195,6 +196,7 @@ void main() {
     testWidgets('水准平差：切换 mm 单位 + 规范限差预设一键填充', (tester) async {
       final settings = AppSettings();
       await _pump(tester, const LevelingPage(), settings: settings);
+      await loadPageSample(tester);
 
       final lengthSegment =
           find.byKey(const ValueKey('measurement-length-segment'));

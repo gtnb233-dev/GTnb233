@@ -33,7 +33,7 @@ String _clipboardText() {
   return '';
 }
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {bool loadSample = true}) async {
   tester.view.physicalSize = const Size(420, 950) * 3;
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
@@ -47,6 +47,9 @@ Future<void> _pump(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
+  if (loadSample) {
+    await loadPageSample(tester);
+  }
 }
 
 void main() {

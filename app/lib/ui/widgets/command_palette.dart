@@ -4,42 +4,74 @@ import 'package:survey_core/survey_core.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../nav/tools.dart';
+import '../../state/control_points.dart';
 import '../../theme/tokens.dart';
 import '../pages/tools_page.dart' show FormulaDetailPage;
 import '../tool_router.dart';
 import 'outline_symbol.dart';
 
-/// 弹出全局快捷命令面板（工具与公式模糊搜索、`↑/↓` 选择、`Enter` 跳转）。
+/// 弹出全局快捷命令面板（工具、控制点与公式模糊搜索、`↑/↓` 选择、`Enter` 跳转）。
 Future<void> showCommandPalette(BuildContext context,
-    {String initialQuery = ''}) {
+    {String initialQuery = ''}) async {
   final workspace = Navigator.of(context);
+  final pointStore = ControlPointScope.maybeRead(context);
+  if (pointStore != null && !pointStore.loaded) {
+    await pointStore.load();
+  }
+  if (!context.mounted) return;
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (_) =>
-        _CommandPaletteDialog(initialQuery: initialQuery, workspace: workspace),
+    builder: (_) => _CommandPaletteDialog(
+      initialQuery: initialQuery,
+      workspace: workspace,
+      points: pointStore?.points ?? const <ControlPoint>[],
+    ),
   );
 }
 
 class _PaletteEntry {
-  const _PaletteEntry.tool(this.tool) : formula = null;
-  const _PaletteEntry.formula(this.formula) : tool = null;
+  const _PaletteEntry.tool(this.tool)
+      : formula = null,
+        point = null;
+  const _PaletteEntry.formula(this.formula)
+      : tool = null,
+        point = null;
+  const _PaletteEntry.point(this.point)
+      : tool = null,
+        formula = null;
 
   final ToolDef? tool;
   final FormulaDef? formula;
+  final ControlPoint? point;
 
-  String get title => tool?.title ?? formula!.name;
-  String get subtitle =>
-      tool?.subtitle ?? '${formula!.category} · ${formula!.expression}';
-  IconData get icon => tool?.icon ?? Icons.functions;
-  String get badge => tool?.group.label ?? '公式';
+  String get title => tool?.title ?? point?.name ?? formula!.name;
+  String get subtitle {
+    if (tool != null) return tool!.subtitle;
+    if (point != null) {
+      final p = point!;
+      final hText = p.h == null ? '' : '  H=${p.h!.toStringAsFixed(3)}';
+      return 'X=${p.x.toStringAsFixed(3)}  Y=${p.y.toStringAsFixed(3)}$hText';
+    }
+    return '${formula!.category} · ${formula!.expression}';
+  }
+
+  IconData get icon =>
+      tool?.icon ??
+      (point != null ? Icons.location_on_outlined : Icons.functions);
+  String get badge =>
+      tool?.group.label ?? (point != null ? '控制点库' : '公式');
 }
 
 class _CommandPaletteDialog extends StatefulWidget {
-  const _CommandPaletteDialog(
-      {required this.initialQuery, required this.workspace});
+  const _CommandPaletteDialog({
+    required this.initialQuery,
+    required this.workspace,
+    required this.points,
+  });
   final String initialQuery;
   final NavigatorState workspace;
+  final List<ControlPoint> points;
 
   @override
   State<_CommandPaletteDialog> createState() => _CommandPaletteDialogState();
@@ -59,28 +91,31 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
   }
 
   List<_PaletteEntry> get _matches {
-    final q = _query.text.trim().toLowerCase();
+    final raw = _query.text;
+    final tokens = tokenizeSearchQuery(raw);
     final strings = SurveyStrings.of(context);
-    final tools = searchTools(q, strings: strings).map(_PaletteEntry.tool);
-    final formulas = q.isEmpty
+    final tools = searchTools(raw, strings: strings).map(_PaletteEntry.tool);
+    final points = searchControlPoints(raw, widget.points)
+        .take(6)
+        .map(_PaletteEntry.point);
+    final formulas = tokens.isEmpty
         ? kFormulaLibrary.take(4).map(_PaletteEntry.formula)
-        : kFormulaLibrary
-            .where(
-              (f) =>
-                  strings.translate(f.name).toLowerCase().contains(q) ||
-                  f.name.toLowerCase().contains(q) ||
-                  strings.translate(f.category).toLowerCase().contains(q) ||
-                  f.category.toLowerCase().contains(q) ||
-                  (f.description != null &&
-                      (strings
-                              .translate(f.description!)
-                              .toLowerCase()
-                              .contains(q) ||
-                          f.description!.toLowerCase().contains(q))) ||
-                  f.expression.toLowerCase().contains(q),
-            )
-            .map(_PaletteEntry.formula);
-    return [...tools, ...formulas].take(12).toList(growable: false);
+        : kFormulaLibrary.where((f) {
+            final fields = <String>[
+              strings.translate(f.name).toLowerCase(),
+              f.name.toLowerCase(),
+              strings.translate(f.category).toLowerCase(),
+              f.category.toLowerCase(),
+              if (f.description != null)
+                strings.translate(f.description!).toLowerCase(),
+              if (f.description != null) f.description!.toLowerCase(),
+              f.expression.toLowerCase(),
+            ];
+            return tokens.every(
+              (token) => fields.any((field) => field.contains(token)),
+            );
+          }).map(_PaletteEntry.formula);
+    return [...tools, ...points, ...formulas].take(16).toList(growable: false);
   }
 
   void _activate(_PaletteEntry entry) {
@@ -89,6 +124,9 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
     if (!nav.mounted) return;
     if (entry.tool != null) {
       openTool(nav.context, entry.tool!);
+    } else if (entry.point != null) {
+      final cpTool = toolById('control_points');
+      if (cpTool != null) openTool(nav.context, cpTool);
     } else if (entry.formula != null) {
       openWorkspacePage(
         nav.context,
@@ -233,7 +271,9 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      context.tr(entry.title),
+                                      entry.point != null
+                                          ? entry.title
+                                          : context.tr(entry.title),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -247,7 +287,9 @@ class _CommandPaletteDialogState extends State<_CommandPaletteDialog> {
                                     Text(
                                       entry.tool != null
                                           ? context.tr(entry.subtitle)
-                                          : '${context.tr(entry.formula!.category)} · ${entry.formula!.expression}',
+                                          : entry.point != null
+                                              ? entry.subtitle
+                                              : '${context.tr(entry.formula!.category)} · ${entry.formula!.expression}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

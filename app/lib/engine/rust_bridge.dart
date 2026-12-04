@@ -274,16 +274,28 @@ class SurveyHybridEngine {
     required double distanceLimit,
     required double sightLimit,
     required double heightLimit,
+    double constantToleranceMm = kDoubleStaffConstantToleranceMm,
+    double cumulativeToleranceM = kDoubleStaffCumulativeToleranceM,
     double minSightHeightMm = kDoubleStaffMinSightHeightMm,
   }) {
     final check = _levelingCheck;
-    if (check == null || _nativeAbiVersion < 5 || observations.isEmpty) {
-      return doubleStaffLeveling(observations,
-              distanceDiffToleranceM: distanceLimit,
-              sightLimitM: sightLimit,
-              minSightHeightMm: minSightHeightMm,
-              heightDifferenceLimitMm: heightLimit)
-          .stations;
+    // Rust C-ABI v5 固定按 3.0 mm / 10.0 m 检核；三等或自定义限差安全回退 Dart survey_core。
+    final needsDartFallback =
+        (constantToleranceMm - kDoubleStaffConstantToleranceMm).abs() > 1e-9 ||
+        (cumulativeToleranceM - kDoubleStaffCumulativeToleranceM).abs() > 1e-9;
+    if (check == null ||
+        _nativeAbiVersion < 5 ||
+        observations.isEmpty ||
+        needsDartFallback) {
+      return doubleStaffLeveling(
+        observations,
+        constantToleranceMm: constantToleranceMm,
+        distanceDiffToleranceM: distanceLimit,
+        cumulativeToleranceM: cumulativeToleranceM,
+        sightLimitM: sightLimit,
+        minSightHeightMm: minSightHeightMm,
+        heightDifferenceLimitMm: heightLimit,
+      ).stations;
     }
     const stride = 14;
     final input = calloc<ffi.Double>(observations.length * stride);

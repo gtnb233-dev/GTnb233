@@ -20,6 +20,7 @@ import 'pages/tools_page.dart';
 import 'tool_router.dart';
 import 'widgets/command_palette.dart';
 import 'widgets/glass_nav.dart';
+import 'widgets/input_focus_traversal.dart';
 import 'widgets/liquid_glass.dart';
 import 'widgets/outline_symbol.dart';
 import 'widgets/overlays.dart';
@@ -185,20 +186,22 @@ class _AppShellState extends State<AppShell> {
       body: pages,
       bottomNavigationBar: workspaceUsesCompactLayout(context) &&
               SettingsScope.of(context).portraitGlassNav
-          ? SafeArea(
-              top: false,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: RepaintBoundary(
-                    child: GlassNavBar(
-                      key: const ValueKey('android-portrait-bottom-nav'),
-                      index: _androidTabs.indexOf(_index).clamp(0, 3),
-                      items: _androidGlassItems,
-                      onSelect: (tab) => _go(_androidTabs[tab]),
-                      blurSigma: 0,
+          ? SkipFocusTraversal(
+              child: SafeArea(
+                top: false,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: RepaintBoundary(
+                      child: GlassNavBar(
+                        key: const ValueKey('android-portrait-bottom-nav'),
+                        index: _androidTabs.indexOf(_index).clamp(0, 3),
+                        items: _androidGlassItems,
+                        onSelect: (tab) => _go(_androidTabs[tab]),
+                        blurSigma: 0,
+                      ),
                     ),
                   ),
                 ),
@@ -263,6 +266,9 @@ class _AppShellState extends State<AppShell> {
           child: Focus(
             autofocus: true,
             child: Scaffold(
+              backgroundColor: !overlay && open
+                  ? Theme.of(context).colorScheme.surfaceContainerLowest
+                  : Theme.of(context).scaffoldBackgroundColor,
               body: SafeArea(
                 top: android && !compact,
                 bottom: false,
@@ -421,8 +427,33 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
                                     child: ExcludeFocus(
                                       excluding: visible && overlay,
                                       child: IgnorePointer(
-                                          ignoring: visible && overlay,
-                                          child: child),
+                                        ignoring: visible && overlay,
+                                        child: !overlay && visible
+                                            ? Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                        3, 0, 6, 6),
+                                                child: Container(
+                                                  key: const ValueKey(
+                                                      'workspace-framed-canvas'),
+                                                  clipBehavior: Clip.antiAlias,
+                                                  decoration: BoxDecoration(
+                                                    color: Theme.of(context)
+                                                        .scaffoldBackgroundColor,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            12),
+                                                    border: Border.all(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .outlineVariant,
+                                                    ),
+                                                  ),
+                                                  child: child,
+                                                ),
+                                              )
+                                            : child,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -458,11 +489,13 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
                             ),
                             child: ClipRect(
                               key: const ValueKey('workspace-sidebar'),
-                              child: IgnorePointer(
-                                ignoring: !widget.open,
-                                child: ExcludeFocus(
-                                  excluding: !widget.open,
-                                  child: RepaintBoundary(child: widget.sidebar),
+                              child: SkipFocusTraversal(
+                                child: IgnorePointer(
+                                  ignoring: !widget.open,
+                                  child: ExcludeFocus(
+                                    excluding: !widget.open,
+                                    child: RepaintBoundary(child: widget.sidebar),
+                                  ),
                                 ),
                               ),
                             )),
@@ -637,9 +670,7 @@ class _WorkspaceSidebarState extends State<_WorkspaceSidebar> {
         });
 
     return Material(
-      color: colors.brightness == Brightness.dark
-          ? IosColors.darkSidebarBg
-          : IosColors.lightFill,
+      color: colors.surfaceContainerLowest,
       child: SafeArea(
         right: false,
         left: false,

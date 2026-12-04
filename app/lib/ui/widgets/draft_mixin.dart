@@ -44,9 +44,14 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     final rev = store.restoreRevision(draftPageId);
     if (rev != _lastRestoreRevision) {
       _lastRestoreRevision = rev;
-      _applySnapshot(store.read(draftPageId));
+      final snapshot = store.read(draftPageId);
+      _applySnapshot(snapshot);
+      onDraftRestored(snapshot);
     }
   }
+
+  /// 子类可覆写，在外部快照恢复或智能导入写回草稿后同步刷新动态行与计算结果。
+  void onDraftRestored(Map<String, String> snapshot) {}
 
   /// 供页面在导出/清空前取用。
   DraftStore get drafts => _store ?? DraftScope.read(context);
@@ -154,7 +159,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     });
   }
 
-  /// 清空草稿：先同步恢复初值（屏蔽监听避免回写），再异步删掉已存草稿。
+  /// 清空草稿：先同步恢复空白/初值（屏蔽监听避免回写），再异步删掉已存草稿。
   Future<void> clearDraft() async {
     _undoStack.add(Map<String, String>.from(_captureSnapshot()));
     if (_undoStack.length > _maxHistory) {
@@ -164,8 +169,8 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     _suppressDraft = true;
     try {
       draftFields.forEach((field, controller) {
-        final d = draftDefaults[field];
-        if (d != null && controller.text != d) {
+        final d = draftDefaults[field] ?? '';
+        if (controller.text != d) {
           controller.text = d;
         }
       });

@@ -31,15 +31,11 @@ class BatchStakeoutPage extends StatefulWidget {
 
 class _BatchStakeoutPageState extends State<BatchStakeoutPage>
     with DraftMixin<BatchStakeoutPage> {
-  final _sx = TextEditingController(text: '1000.000');
-  final _sy = TextEditingController(text: '2000.000');
-  final _bx = TextEditingController(text: '1080.000');
-  final _by = TextEditingController(text: '2000.000');
-  final _targets = TextEditingController(
-    text: 'P1, 1040.000, 2030.000\n'
-        'P2, 1060.000, 2045.000\n'
-        'P3, 1010.000, 2055.000',
-  );
+  final _sx = TextEditingController();
+  final _sy = TextEditingController();
+  final _bx = TextEditingController();
+  final _by = TextEditingController();
+  final _targets = TextEditingController();
 
   /// 每个目标点的放样成果；与目标点列表一一对应。
   List<_StakeRow> _rows = const [];
@@ -101,6 +97,19 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
   void _calc({bool notify = false}) {
     if (!mounted) return;
     final u = SettingsScope.read(context).lengthUnit;
+    final allBlank = _sx.text.trim().isEmpty &&
+        _sy.text.trim().isEmpty &&
+        _bx.text.trim().isEmpty &&
+        _by.text.trim().isEmpty &&
+        _targets.text.trim().isEmpty;
+    if (allBlank) {
+      setState(() {
+        _rows = const [];
+        _selectedRow = null;
+        _error = null;
+      });
+      return;
+    }
     final sx = _num(_sx), sy = _num(_sy);
     final bx = _num(_bx), by = _num(_by);
     if (sx == null || sy == null || bx == null || by == null) {
@@ -238,15 +247,7 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'sx': '1000.000',
-        'sy': '2000.000',
-        'bx': '1080.000',
-        'by': '2000.000',
-        'targets': 'P1, 1040.000, 2030.000\n'
-            'P2, 1060.000, 2045.000\n'
-            'P3, 1010.000, 2055.000',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：逐点放样清单（点名/水平角/平距/方位角/X/Y）。
   SheetTable _exportTable() {
@@ -401,6 +402,7 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
         onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _selectedRow = null;
@@ -409,7 +411,7 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
       ),
       reserveSideVisual: true,
       sideVisual: !hasStation
-          ? null
+          ? EmptyResultCard(onLoadSample: _loadSample)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

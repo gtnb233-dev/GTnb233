@@ -34,17 +34,7 @@ class AreaPage extends StatefulWidget {
 }
 
 class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
-  final _points = _ctrl(
-    'A, 1000.000, 2000.000\n'
-    'B, 1080.000, 2000.000\n'
-    'C, 1080.000, 2060.000\n'
-    'D, 1000.000, 2060.000',
-  );
-
-  static const String _pointsDefault = 'A, 1000.000, 2000.000\n'
-      'B, 1080.000, 2000.000\n'
-      'C, 1080.000, 2060.000\n'
-      'D, 1000.000, 2060.000';
+  final _points = _ctrl('');
 
   @override
   String get draftPageId => 'area';
@@ -53,7 +43,7 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
   Map<String, TextEditingController> get draftFields => {'points': _points};
 
   @override
-  Map<String, String> get draftDefaults => const {'points': _pointsDefault};
+  Map<String, String> get draftDefaults => const {};
 
   /// 导出：顶点表 + 面积/周长/亩（附注里再列边长与方位角）。
   SheetTable _exportTable() {
@@ -193,6 +183,16 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
+    if (_points.text.trim().isEmpty) {
+      setState(() {
+        _pts = const [];
+        _error = null;
+        _area = 0;
+        _perimeter = 0;
+        _centroid = null;
+      });
+      return;
+    }
     final u = SettingsScope.read(context).lengthUnit;
     final rawPts = parsePoints(_points.text);
     final pts = <ParsedPoint>[
@@ -495,6 +495,7 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadRectSample,
         onClear: () {
           clearDraft();
           _calc();
@@ -636,14 +637,10 @@ class EarthworkPage extends StatefulWidget {
 
 class _EarthworkPageState extends State<EarthworkPage>
     with DraftMixin<EarthworkPage> {
-  final _areas = _ctrl('12.5\n18.3\n22.0\n15.6');
-  final _spacings = _ctrl('20\n20\n20');
-  final _cell = _ctrl('10');
-  final _heights = _ctrl(
-    '+0.35  +0.62  +0.18\n'
-    '+0.05  -0.22  -0.48\n'
-    '-0.60  -0.75  -0.31',
-  );
+  final _areas = _ctrl('');
+  final _spacings = _ctrl('');
+  final _cell = _ctrl('');
+  final _heights = _ctrl('');
   final TinWorkspaceController _tin = TinWorkspaceController();
   int _mode = 0;
   SectionVolumeResult? _sec;
@@ -672,15 +669,7 @@ class _EarthworkPageState extends State<EarthworkPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {
-        'areas': _areasDefault,
-        'spacings': _spacingsDefault,
-        'cell': '10',
-        'heights': _heightsDefault,
-        'tinPoints': TinWorkspaceController.pointsDefault,
-        'tinTriangles': TinWorkspaceController.trianglesDefault,
-        'tinHeight': TinWorkspaceController.heightDefault,
-      };
+  Map<String, String> get draftDefaults => const {};
 
   void _loadSample() {
     if (_mode == 0) {
@@ -772,6 +761,13 @@ class _EarthworkPageState extends State<EarthworkPage>
     final kLen = u.toMeters(1);
     final kArea = kLen * kLen;
     if (_mode == 0) {
+      if (_areas.text.trim().isEmpty && _spacings.text.trim().isEmpty) {
+        setState(() {
+          _sec = null;
+          _error = null;
+        });
+        return;
+      }
       final aRaw = parseNumberList(_areas.text);
       final dRaw = parseNumberList(_spacings.text);
       if (aRaw.length < 2 || dRaw.isEmpty || aRaw.length != dRaw.length + 1) {
@@ -822,6 +818,13 @@ class _EarthworkPageState extends State<EarthworkPage>
         );
       }
     } else {
+      if (_cell.text.trim().isEmpty && _heights.text.trim().isEmpty) {
+        setState(() {
+          _grid = null;
+          _error = null;
+        });
+        return;
+      }
       final cellRaw = _num(_cell);
       final hRaw = parseNumberMatrix(_heights.text);
       if (cellRaw == null ||
@@ -1112,6 +1115,7 @@ class _EarthworkPageState extends State<EarthworkPage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calc();

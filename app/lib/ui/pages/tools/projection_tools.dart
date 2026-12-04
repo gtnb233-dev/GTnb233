@@ -181,29 +181,24 @@ class ProjectionPage extends StatefulWidget {
 
 class _ProjectionPageState extends State<ProjectionPage>
     with DraftMixin<ProjectionPage> {
-  // 高斯正算（大地坐标，十进制度）
-  final _lat = _ctrl('39.9');
-  final _lon = _ctrl('116.4');
-  final _fe = _ctrl('500000');
+  // 高斯正算（大地坐标，十进制度；默认空白）
+  final _lat = _ctrl('');
+  final _lon = _ctrl('');
+  final _fe = _ctrl('');
   late int _zoneWidth = _workspacePreset.zoneWidth;
 
-  // 高斯反算（平面坐标）
-  final _invX = _ctrl('4418598.001');
-  final _invY = _ctrl('448688.856');
-  final _l0 = _ctrl('117');
-  final _zone = _ctrl('39');
+  // 高斯反算（平面坐标；默认空白）
+  final _invX = _ctrl('');
+  final _invY = _ctrl('');
+  final _l0 = _ctrl('');
+  final _zone = _ctrl('');
   late int _inverseZoneWidth = _workspacePreset.zoneWidth;
   bool _byZone = false;
 
-  // 四参数
-  final _pairs = _ctrl(
-    'A, 1000.000, 2000.000, 2217.197, -336.781\n'
-    'B, 1500.000, 2000.000, 2717.239, -332.417\n'
-    'C, 1500.000, 2500.000, 2712.875, 167.626\n'
-    'D, 1000.000, 2500.000, 2212.833, 163.262',
-  );
-  final _applyX = _ctrl('1000');
-  final _applyY = _ctrl('2000');
+  // 四参数（默认空白）
+  final _pairs = _ctrl('');
+  final _applyX = _ctrl('');
+  final _applyY = _ctrl('');
 
   late WorkspaceCoordinatePreset _workspacePreset =
       SettingsScope.read(context).workspaceCoordinatePreset;
@@ -219,28 +214,23 @@ class _ProjectionPageState extends State<ProjectionPage>
   String? _inverseError;
   String? _fitError;
 
-  // 大地 ↔ 空间直角
-  final _bLat = _ctrl('39.9');
-  final _bLon = _ctrl('116.4');
-  final _bH = _ctrl('50');
-  final _cx = _ctrl('-2178657.083');
-  final _cy = _ctrl('4388876.234');
-  final _cz = _ctrl('4069505.748');
+  // 大地 ↔ 空间直角（默认空白）
+  final _bLat = _ctrl('');
+  final _bLon = _ctrl('');
+  final _bH = _ctrl('');
+  final _cx = _ctrl('');
+  final _cy = _ctrl('');
+  final _cz = _ctrl('');
   int _geodesyDir = 0;
   Cartesian? _cartesian;
   LatLonHeight? _geodeticBack;
   String? _geodesyError;
 
-  // 七参数（布尔莎）
-  final _helmertPts = _ctrl(
-    'P1, 39.900000, 116.400000, 50.000, -2178761.269, 4388816.896, 4069566.887\n'
-    'P2, 31.200000, 121.500000, 20.000, -2853235.744, 4655826.014, 3284943.555\n'
-    'P3, 24.500000, 102.300000, 1800.000, -1237563.505, 5675471.960, 2629596.356\n'
-    'P4, 45.000000, 128.700000, 300.000, -2824822.073, 3525754.754, 4487611.230',
-  );
-  final _hApply0 = _ctrl('39.9');
-  final _hApply1 = _ctrl('116.4');
-  final _hApply2 = _ctrl('50');
+  // 七参数（布尔莎；默认空白）
+  final _helmertPts = _ctrl('');
+  final _hApply0 = _ctrl('');
+  final _hApply1 = _ctrl('');
+  final _hApply2 = _ctrl('');
   bool _helmertFromGeodetic = true;
   bool _blDmsMode = false;
   Helmert7Fit? _helmertFit;
@@ -288,39 +278,41 @@ class _ProjectionPageState extends State<ProjectionPage>
         'hApply2': _hApply2,
       };
 
+  static const Map<String, String> _sampleDefaults = {
+    'lat': '39.9',
+    'lon': '116.4',
+    'fe': '500000',
+    'invX': '4418598.001',
+    'invY': '448688.856',
+    'l0': '117',
+    'zone': '39',
+    'pairs': 'A, 1000.000, 2000.000, 2217.197, -336.781\n'
+        'B, 1500.000, 2000.000, 2717.239, -332.417\n'
+        'C, 1500.000, 2500.000, 2712.875, 167.626\n'
+        'D, 1000.000, 2500.000, 2212.833, 163.262',
+    'applyX': '1000',
+    'applyY': '2000',
+    'bLat': '39.9',
+    'bLon': '116.4',
+    'bH': '50',
+    'cx': '-2178657.083',
+    'cy': '4388876.234',
+    'cz': '4069505.748',
+    'helmertPts': 'P1, 39.900000, 116.400000, 50.000, -2178761.269, '
+        '4388816.896, 4069566.887\n'
+        'P2, 31.200000, 121.500000, 20.000, -2853235.744, 4655826.014, '
+        '3284943.555\n'
+        'P3, 24.500000, 102.300000, 1800.000, -1237563.505, 5675471.960, '
+        '2629596.356\n'
+        'P4, 45.000000, 128.700000, 300.000, -2824822.073, 3525754.754, '
+        '4487611.230',
+    'hApply0': '39.9',
+    'hApply1': '116.4',
+    'hApply2': '50',
+  };
+
   @override
-  Map<String, String> get draftDefaults => const {
-        'lat': '39.9',
-        'lon': '116.4',
-        'fe': '500000',
-        'invX': '4418598.001',
-        'invY': '448688.856',
-        'l0': '117',
-        'zone': '39',
-        'pairs': 'A, 1000.000, 2000.000, 2217.197, -336.781\n'
-            'B, 1500.000, 2000.000, 2717.239, -332.417\n'
-            'C, 1500.000, 2500.000, 2712.875, 167.626\n'
-            'D, 1000.000, 2500.000, 2212.833, 163.262',
-        'applyX': '1000',
-        'applyY': '2000',
-        'bLat': '39.9',
-        'bLon': '116.4',
-        'bH': '50',
-        'cx': '-2178657.083',
-        'cy': '4388876.234',
-        'cz': '4069505.748',
-        'helmertPts': 'P1, 39.900000, 116.400000, 50.000, -2178761.269, '
-            '4388816.896, 4069566.887\n'
-            'P2, 31.200000, 121.500000, 20.000, -2853235.744, 4655826.014, '
-            '3284943.555\n'
-            'P3, 24.500000, 102.300000, 1800.000, -1237563.505, 5675471.960, '
-            '2629596.356\n'
-            'P4, 45.000000, 128.700000, 300.000, -2824822.073, 3525754.754, '
-            '4487611.230',
-        'hApply0': '39.9',
-        'hApply1': '116.4',
-        'hApply2': '50',
-      };
+  Map<String, String> get draftDefaults => const {};
 
   String _blExportText(TextEditingController c, int secDigits) {
     if (!_blDmsMode) return c.text.trim();
@@ -673,7 +665,10 @@ class _ProjectionPageState extends State<ProjectionPage>
   double get _falseEasting => _num(_fe) ?? 500000;
 
   void _loadSample() {
-    clearDraft();
+    draftFields.forEach((key, ctrl) {
+      final sample = _sampleDefaults[key];
+      if (sample != null) ctrl.text = sample;
+    });
     _calcAll();
   }
 
@@ -812,6 +807,13 @@ class _ProjectionPageState extends State<ProjectionPage>
   }
 
   void _calcForward({bool notify = false}) {
+    if (_lat.text.trim().isEmpty && _lon.text.trim().isEmpty) {
+      setState(() {
+        _forward = null;
+        _forwardError = null;
+      });
+      return;
+    }
     final lat = _angleNum(_lat);
     final lon = _angleNum(_lon);
     if (lat == null || lon == null) {
@@ -861,6 +863,16 @@ class _ProjectionPageState extends State<ProjectionPage>
   }
 
   void _calcInverse({bool notify = false}) {
+    if (_invX.text.trim().isEmpty &&
+        _invY.text.trim().isEmpty &&
+        _l0.text.trim().isEmpty &&
+        _zone.text.trim().isEmpty) {
+      setState(() {
+        _inverse = null;
+        _inverseError = null;
+      });
+      return;
+    }
     final x = _num(_invX);
     final y = _num(_invY);
     final l0 = _centralMeridian;
@@ -919,6 +931,14 @@ class _ProjectionPageState extends State<ProjectionPage>
   }
 
   void _calcFit({bool notify = false}) {
+    if (_pairs.text.trim().isEmpty) {
+      setState(() {
+        _fit = null;
+        _fitPoints = const [];
+        _fitError = null;
+      });
+      return;
+    }
     final pts = _parseCommonPoints(_pairs.text);
     if (pts.length < 2) {
       setState(() {
@@ -1011,6 +1031,15 @@ class _ProjectionPageState extends State<ProjectionPage>
 
   void _calcGeodesy({bool notify = false}) {
     if (_geodesyDir == 0) {
+      if (_bLat.text.trim().isEmpty &&
+          _bLon.text.trim().isEmpty &&
+          _bH.text.trim().isEmpty) {
+        setState(() {
+          _cartesian = null;
+          _geodesyError = null;
+        });
+        return;
+      }
       final lat = _angleNum(_bLat);
       final lon = _angleNum(_bLon);
       final h = _num(_bH) ?? 0;
@@ -1050,6 +1079,15 @@ class _ProjectionPageState extends State<ProjectionPage>
           _geodesyError = _geodesyMessage(e);
         });
       }
+      return;
+    }
+    if (_cx.text.trim().isEmpty &&
+        _cy.text.trim().isEmpty &&
+        _cz.text.trim().isEmpty) {
+      setState(() {
+        _geodeticBack = null;
+        _geodesyError = null;
+      });
       return;
     }
     final x = _num(_cx);
@@ -1108,6 +1146,14 @@ class _ProjectionPageState extends State<ProjectionPage>
   }
 
   void _calcHelmert({bool notify = false}) {
+    if (_helmertPts.text.trim().isEmpty) {
+      setState(() {
+        _helmertFit = null;
+        _helmertPoints = const [];
+        _helmertError = null;
+      });
+      return;
+    }
     final pts = _parseHelmertPoints(_helmertPts.text);
     if (pts.length < 3) {
       setState(() {
@@ -2128,6 +2174,7 @@ class _ProjectionPageState extends State<ProjectionPage>
         onRedo: canRedo ? redoDraft : null,
         canUndo: canUndo,
         canRedo: canRedo,
+        onLoadSample: _loadSample,
         onClear: () {
           clearDraft();
           _calcAll();

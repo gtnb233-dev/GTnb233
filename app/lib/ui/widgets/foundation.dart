@@ -61,15 +61,21 @@ class SurfaceCard extends StatelessWidget {
           ? scheme.primaryContainer.withValues(alpha: 0.55)
           : scheme.primaryContainer.withValues(alpha: 0.22),
     };
-    final border = BorderSide(
-      color: IosColors.separator(scheme.brightness),
-      width: 1.0,
-    );
+    final shapeSide = theme.cardTheme.shape is OutlinedBorder
+        ? (theme.cardTheme.shape! as OutlinedBorder).side
+        : BorderSide.none;
+    final border = shapeSide != BorderSide.none
+        ? shapeSide
+        : BorderSide(
+            color: scheme.outlineVariant,
+            width: 1.0,
+          );
     final compact = usesWorkspaceControls(context);
     final decoration = BoxDecoration(
       color: bg,
       borderRadius: BorderRadius.circular(radius),
-      border: compact ? null : Border.fromBorderSide(border),
+      // 桌面端与安卓端统一保留 1px 细线描边，确保深色 Graphite 卡片层次清晰。
+      border: Border.fromBorderSide(border),
       boxShadow: [
         if (isLight && !compact)
           BoxShadow(

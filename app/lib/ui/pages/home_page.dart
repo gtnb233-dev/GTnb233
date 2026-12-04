@@ -8,7 +8,9 @@ import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import '../page_scaffold.dart';
 import '../tool_router.dart';
+import '../widgets/command_palette.dart';
 import '../widgets/outline_symbol.dart';
+import '../widgets/smart_import.dart';
 import '../widgets/widgets.dart';
 import '../widgets/workspace_commands.dart';
 
@@ -42,9 +44,17 @@ class HomePage extends StatelessWidget {
     final saved = draftId == null ? null : drafts?.savedAt(draftId);
     final station =
         draftId == null ? null : drafts?.value(draftId, 'lastStation');
-    final tools =
-        settings.pinnedTools.map(toolById).whereType<ToolDef>().toList();
+    final elevationTool = toolById('elevation_calc');
+    final tools = <ToolDef>[
+      if (elevationTool != null) elevationTool,
+      for (final id in settings.pinnedTools)
+        if (id != 'elevation_calc')
+          if (toolById(id) case final tool?) tool,
+    ];
     Widget toolTile(ToolDef tool) => ListTile(
+          key: tool.id == 'elevation_calc'
+              ? const ValueKey('home-elevation-calc')
+              : ValueKey('home-tool-${tool.id}'),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           leading: OutlineSymbol(tool.icon, color: theme.colorScheme.primary),
@@ -57,6 +67,18 @@ class HomePage extends StatelessWidget {
     return PageScaffold(
       title: kAppName,
       trailing: [
+        IconButton(
+          key: const ValueKey('android-home-search'),
+          tooltip: context.tr('搜索工具或控制点'),
+          onPressed: () => showCommandPalette(context),
+          icon: const OutlineSymbol(Icons.search),
+        ),
+        IconButton(
+          key: const ValueKey('android-home-import'),
+          tooltip: context.tr('数据导入'),
+          onPressed: () => showSmartImportFlow(context),
+          icon: const OutlineSymbol(Icons.file_upload_outlined),
+        ),
         if (onLivePlot != null)
           IconButton(
             key: const ValueKey('workspace-liveplot-toggle'),

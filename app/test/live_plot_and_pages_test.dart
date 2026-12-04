@@ -348,6 +348,7 @@ void main() {
   group('1.2.0 新页面', () {
     testWidgets('交会页：教材表格逐格显示 Xp=869.198 / Yp=735.228', (tester) async {
       await _pump(tester, const IntersectionPage());
+      await loadPageSample(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('教材表格'), findsOneWidget);
       expect(find.text('869.198'), findsWidgets);
@@ -359,6 +360,7 @@ void main() {
 
     testWidgets('导线页：判定条 + 12 列成果表 + 图形', (tester) async {
       await _pump(tester, const TraversePage());
+      await loadPageSample(tester);
       expect(tester.takeException(), isNull);
       expect(find.textContaining('判定：内角和'), findsOneWidget);
       expect(find.text('改正数 vΔx/vΔy'), findsOneWidget);
@@ -409,6 +411,7 @@ void main() {
       await _pump(tester, const LevelingPage());
       await tester.tap(find.text('四等双面尺记录'));
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('K+黑−红(后/前)'), findsOneWidget);
       expect(find.text('高差中数'), findsOneWidget);
@@ -422,6 +425,8 @@ void main() {
       await _pump(tester, const LevelingPage());
       await tester.tap(find.text('四等双面尺记录'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('文本'));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).last,
         '1462 1090 1729 1356 1282 5969 1549 6256',
@@ -433,12 +438,14 @@ void main() {
 
     testWidgets('象限角页：α=123°45′30″ → R=56°14′30″ 南东', (tester) async {
       await _pump(tester, const QuadrantPage());
+      await loadPageSample(tester);
       expect(tester.takeException(), isNull);
       expect(find.textContaining('南东'), findsWidgets);
       expect(find.textContaining('56°14′30'), findsWidgets);
       expect(find.text('四象限关系（§4.4）'), findsOneWidget);
       await tester.tap(find.text('象限角 → 方位角'));
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
       expect(tester.takeException(), isNull);
       expect(find.text('Ⅱ'), findsWidgets);
     });
@@ -559,6 +566,7 @@ void main() {
   group('实时计算与测量坐标系（上北右东 + 导线可选角/正北红线）', () {
     testWidgets('PolarPage 首帧自动计算且 LivePlot 启用上北右东', (tester) async {
       await _pump(tester, const PolarPage(), size: const Size(1280, 900));
+      await loadPageSample(tester);
       expect(find.text('推算点位'), findsOneWidget);
       final plot = tester.widget<LivePlot>(find.byType(LivePlot));
       expect(plot.surveyNorthUp, isTrue);
@@ -572,6 +580,7 @@ void main() {
         const IntersectionPage(),
         size: const Size(1280, 900),
       );
+      await loadPageSample(tester);
       await tester.tap(find.text('距离交会'));
       await tester.pumpAndSettle();
 
@@ -590,6 +599,30 @@ void main() {
 
     testWidgets('TraversePage 起点红线朝正北且支持可选角条件与方位角预设', (tester) async {
       await _pump(tester, const TraversePage(), size: const Size(1280, 900));
+      final toText = find.text('文本');
+      await tester.ensureVisible(toText);
+      await tester.pumpAndSettle();
+      await tester.tap(toText);
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), '1000');
+      await tester.enterText(fields.at(1), '2000');
+      await tester.enterText(fields.at(2), '90');
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(FieldShell, '转折角（每行一个）'),
+          matching: find.byType(TextField),
+        ),
+        '90\n90\n90\n90',
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(FieldShell, '边长（每行一个，m）'),
+          matching: find.byType(TextField),
+        ),
+        '100\n100\n100\n100',
+      );
+      await tester.pumpAndSettle();
 
       final plot = tester.widget<LivePlot>(find.byType(LivePlot));
       expect(plot.surveyNorthUp, isTrue);

@@ -560,32 +560,75 @@ class ExportService {
   /// 生成纯文本完整报告（供「复制全文」与 `.txt` 导出共用）。
   static String buildTxtReport(SheetTable table) => toText(table);
 
-  /// 纯文本：等宽对齐（中日韩字符按 2 列宽算），适合直接贴进记事本/聊天窗。
+  /// 纯文本：按区段独立计算等宽列宽（单列标题/说明行不参与表格列宽，CJK 字符按 2 列宽算），
+  /// 适合直接贴进记事本/聊天窗。
   static String toText(SheetTable t) {
-    final widths = <int, int>{};
-    for (final row in t.rows) {
-      for (var c = 0; c < row.length; c++) {
-        final w = _width(row[c]);
-        if ((widths[c] ?? 0) < w) widths[c] = w;
-      }
-    }
     final sb = StringBuffer();
     sb.writeln(t.title);
     sb.writeln('=' * _width(t.title));
-    for (var r = 0; r < t.rows.length; r++) {
-      final row = t.rows[r];
-      final line = StringBuffer();
-      for (var c = 0; c < row.length; c++) {
-        final w = widths[c] ?? 0;
-        line.write(row[c]);
-        if (c != row.length - 1) line.write(' ' * (w - _width(row[c]) + 2));
+
+    bool isBlankRow(List<String> row) =>
+        row.isEmpty || row.every((cell) => cell.trim().isEmpty);
+
+    bool isSingleColumnBanner(List<String> row) {
+      if (row.length <= 1) return true;
+      return row.first.trim().isNotEmpty &&
+          row.skip(1).every((cell) => cell.trim().isEmpty);
+    }
+
+    var idx = 0;
+    while (idx < t.rows.length) {
+      final row = t.rows[idx];
+      if (isBlankRow(row)) {
+        sb.writeln();
+        idx++;
+        continue;
       }
-      sb.writeln(line.toString().trimRight());
-      if (r == 0 && t.rows.length > 1) {
-        final total = widths.values.fold<int>(0, (a, b) => a + b + 2);
-        sb.writeln('-' * total);
+      if (isSingleColumnBanner(row)) {
+        sb.writeln(row.first.trimRight());
+        idx++;
+        continue;
+      }
+      // 同一连续多列表格区段独立计算列宽，避免单列标题行把首列撑宽错位。
+      final blockStart = idx;
+      final widths = <int, int>{};
+      while (idx < t.rows.length &&
+          !isBlankRow(t.rows[idx]) &&
+          !isSingleColumnBanner(t.rows[idx])) {
+        final r = t.rows[idx];
+        for (var c = 0; c < r.length; c++) {
+          final w = _width(r[c]);
+          if ((widths[c] ?? 0) < w) widths[c] = w;
+        }
+        idx++;
+      }
+      final blockCount = idx - blockStart;
+      final colCount = widths.isEmpty
+          ? 0
+          : widths.keys.reduce((a, b) => a > b ? a : b) + 1;
+      for (var r = blockStart; r < idx; r++) {
+        final cells = t.rows[r];
+        final line = StringBuffer();
+        for (var c = 0; c < cells.length; c++) {
+          final w = widths[c] ?? 0;
+          line.write(cells[c]);
+          if (c != cells.length - 1) {
+            final pad = (w - _width(cells[c])).clamp(0, 1000) + 2;
+            line.write(' ' * pad);
+          }
+        }
+        sb.writeln(line.toString().trimRight());
+        if (r == blockStart && blockCount > 1) {
+          var total = 0;
+          for (var c = 0; c < colCount; c++) {
+            total += widths[c] ?? 0;
+            if (c != colCount - 1) total += 2;
+          }
+          sb.writeln('-' * total);
+        }
       }
     }
+
     if (t.notes.isNotEmpty) {
       sb.writeln();
       for (final n in t.notes) {
@@ -598,7 +641,17 @@ class ExportService {
   static int _width(String s) {
     var w = 0;
     for (final rune in s.runes) {
-      w += rune > 0x2E80 ? 2 : 1;
+      if (rune == 0xFEFF) continue;
+      final isWide = (rune >= 0x1100 && rune <= 0x115F) ||
+          (rune >= 0x2E80 && rune <= 0x303E) ||
+          (rune >= 0x3040 && rune <= 0xA4CF) ||
+          (rune >= 0xAC00 && rune <= 0xD7A3) ||
+          (rune >= 0xF900 && rune <= 0xFAFF) ||
+          (rune >= 0xFE10 && rune <= 0xFE6F) ||
+          (rune >= 0xFF00 && rune <= 0xFF60) ||
+          (rune >= 0xFFE0 && rune <= 0xFFE6) ||
+          (rune >= 0x20000 && rune <= 0x2FA1F);
+      w += isWide ? 2 : 1;
     }
     return w;
   }

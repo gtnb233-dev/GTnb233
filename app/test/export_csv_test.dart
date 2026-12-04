@@ -66,6 +66,35 @@ Future<void> _pump(WidgetTester tester, Widget page) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _fillSquareTraverse(WidgetTester tester) async {
+  final textToggle = find.text('文本');
+  if (textToggle.evaluate().isNotEmpty) {
+    await tester.ensureVisible(textToggle.first);
+    await tester.pumpAndSettle();
+    await tester.tap(textToggle.first);
+    await tester.pumpAndSettle();
+  }
+  final fields = find.byType(TextField);
+  await tester.enterText(fields.at(0), '1000');
+  await tester.enterText(fields.at(1), '2000');
+  await tester.enterText(fields.at(2), '90');
+  await tester.enterText(
+    find.descendant(
+      of: find.widgetWithText(FieldShell, '转折角（每行一个）'),
+      matching: find.byType(TextField),
+    ),
+    '90\n90\n90\n90',
+  );
+  await tester.enterText(
+    find.descendant(
+      of: find.widgetWithText(FieldShell, '边长（每行一个，m）'),
+      matching: find.byType(TextField),
+    ),
+    '100\n100\n100\n100',
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapExport(
   WidgetTester tester, {
   int index = 0,
@@ -205,6 +234,7 @@ void main() {
   group('页面「复制 CSV」', () {
     testWidgets('导线页闭合模式写明内角和 (n−2)·180° 检核口径', (tester) async {
       await _pump(tester, const TraversePage());
+      await _fillSquareTraverse(tester);
       expect(find.textContaining('(n−2)·180°'), findsOneWidget);
       expect(find.textContaining('实测外角先按'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -213,6 +243,7 @@ void main() {
     testWidgets('导线平差：列与页面一致，ΔX/ΔY 用平差后增量', (tester) async {
       _installClipboardMock();
       await _pump(tester, const TraversePage());
+      await _fillSquareTraverse(tester);
       await _tapExport(tester, clearSnackBar: false);
 
       expect(tester.takeException(), isNull);
@@ -226,6 +257,7 @@ void main() {
     testWidgets('导线左右角互换：β右 = 360° − β左，改正后坐标一致', (tester) async {
       _installClipboardMock();
       await _pump(tester, const TraversePage());
+      await _fillSquareTraverse(tester);
       await _tapExport(tester);
       final leftPoints = _coordinateRows(_clipboardText());
       expect(leftPoints.length, 5, reason: '起点 + 4 个导线点');
@@ -276,6 +308,7 @@ void main() {
         (tester) async {
       _installClipboardMock();
       await _pump(tester, const TraversePage());
+      await _fillSquareTraverse(tester);
 
       // 切到附合导线（4 个转折角 + 5 条边）；边长取不等值，两个方向的闭合差都不为 0。
       final openSegment = find.descendant(
@@ -285,6 +318,11 @@ void main() {
       await tester.ensureVisible(openSegment);
       await tester.pumpAndSettle();
       await tester.tap(openSegment);
+      await tester.pumpAndSettle();
+      final openFields = find.byType(TextField);
+      await tester.enterText(openFields.at(5), '1000');
+      await tester.enterText(openFields.at(6), '2000');
+      await tester.enterText(openFields.at(7), '90');
       await tester.pumpAndSettle();
       final textToggle = find.text('文本');
       await tester.ensureVisible(textToggle);
@@ -343,6 +381,7 @@ void main() {
     testWidgets('水准平差：改正数按 mm，末行补终点', (tester) async {
       _installClipboardMock();
       await _pump(tester, const LevelingPage());
+      await loadPageSample(tester);
       await _tapExport(tester);
 
       expect(tester.takeException(), isNull);
@@ -360,6 +399,7 @@ void main() {
     testWidgets('面积计算：坐标表与边长方位角表各导出一份', (tester) async {
       _installClipboardMock();
       await _pump(tester, const AreaPage());
+      await loadPageSample(tester);
       expect(find.byType(ExportCsvButton), findsNWidgets(2));
 
       await _tapExport(tester, index: 0);
@@ -379,6 +419,7 @@ void main() {
     testWidgets('土方计算：平均断面法 + 方格网逐格明细', (tester) async {
       _installClipboardMock();
       await _pump(tester, const EarthworkPage());
+      await loadPageSample(tester);
 
       await _tapExport(tester);
       final sections = _clipboardText().split('\r\n');
@@ -392,6 +433,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('方格网法'));
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
       expect(find.text('逐格明细'), findsOneWidget);
       // core 1.0.2：跨零线格按三角形/梯形细分，汇总与逐格数值都变了。
       expect(find.text('其中 3 格跨挖填零线，已按三角形/梯形细分'), findsOneWidget);
@@ -421,6 +463,7 @@ void main() {
     testWidgets('批量放样：复制 CSV（点名/水平角/平距/方位角/X/Y）', (tester) async {
       _installClipboardMock();
       await _pump(tester, const BatchStakeoutPage());
+      await loadPageSample(tester);
       await _tapExport(tester);
 
       expect(tester.takeException(), isNull);

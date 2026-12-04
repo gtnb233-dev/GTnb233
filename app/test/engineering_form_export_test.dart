@@ -580,6 +580,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
 
       final detail = tester.widget<DetailScaffold>(find.byType(DetailScaffold));
       final actions = detail.toolbar! as PageActions;
@@ -605,6 +606,7 @@ void main() {
 
       await tester.tap(find.text('四参数'));
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
 
       final detail = tester.widget<DetailScaffold>(find.byType(DetailScaffold));
       final actions = detail.toolbar! as PageActions;

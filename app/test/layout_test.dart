@@ -105,6 +105,8 @@ void main() {
     await _pumpPage(tester, const EarthworkPage());
     await tester.tap(find.text('方格网法'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('文本'));
     await tester.pumpAndSettle();
     // 6×6 矩阵 → 25 格：明细表必须限高滚动，不能把页面顶破。
@@ -141,6 +143,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '$mode 模式溢出');
     }
+    await loadPageSample(tester);
     expect(find.byType(ResultTile), findsWidgets);
   });
 
@@ -148,12 +151,14 @@ void main() {
     await _pumpPage(tester, const LevelingPage());
     await tester.tap(find.text('四等双面尺记录'));
     await tester.pumpAndSettle();
+    await loadPageSample(tester);
     expect(find.text('K+黑−红(后/前)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('交会页教材表格在 320×640 / 1.3 倍字体下横向滚动不溢出', (tester) async {
     await _pumpPage(tester, const IntersectionPage());
+    await loadPageSample(tester);
     await tester.ensureVisible(find.text('教材表格'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

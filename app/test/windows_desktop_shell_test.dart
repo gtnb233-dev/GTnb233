@@ -284,6 +284,7 @@ void main() {
     expect(t.widget<PopupMenuButton>(k('windows-menu-导出')).enabled, isFalse);
     await t.tap(k('windows-tool-traverse'));
     await t.pumpAndSettle();
+    await loadPageSample(t);
     await t.tap(k('windows-menu-导出'));
     await t.pumpAndSettle();
     expect(find.text('Export as standard DXF'), findsOneWidget);

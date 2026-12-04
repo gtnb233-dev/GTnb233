@@ -151,6 +151,7 @@ void main() {
     testWidgets('批量放样：默认表格含 P1..P3，添加行生成 P4，编辑并与文本模式双向同步',
         (tester) async {
       await _pumpApp(tester, const BatchStakeoutPage());
+      await loadPageSample(tester);
 
       expect(find.byType(TableInputSheet), findsOneWidget);
       expect(find.widgetWithText(TextField, 'P1'), findsOneWidget);
@@ -196,6 +197,7 @@ void main() {
     testWidgets('土方计算：断面表格末行间距置灰并在增行后解锁；方格网支持 + 行 / + 列',
         (tester) async {
       await _pumpApp(tester, const EarthworkPage());
+      await loadPageSample(tester);
 
       // 默认平均断面法：末行间距置灰显示 "—"
       expect(find.text('—'), findsOneWidget);
@@ -214,6 +216,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(gridBtn);
       await tester.pumpAndSettle();
+      await loadPageSample(tester);
       expect(find.byType(MatrixTableInput), findsOneWidget);
       expect(find.text('C1'), findsOneWidget);
       expect(find.text('R1'), findsOneWidget);

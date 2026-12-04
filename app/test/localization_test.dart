@@ -211,12 +211,14 @@ void main() {
     expect(find.text('Closed traverse'), findsOneWidget);
     expect(find.text('Starting data'), findsOneWidget);
     expect(find.text('Observed data'), findsOneWidget);
-    expect(find.text('Accuracy assessment'), findsOneWidget);
     expect(find.byTooltip('Export sheet'), findsOneWidget);
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
     expect(find.text('Load textbook example'), findsOneWidget);
+    await tester.tap(find.text('Load textbook example'));
+    await tester.pumpAndSettle();
     expect(find.text('Clear'), findsOneWidget);
+    expect(find.text('Accuracy assessment'), findsOneWidget);
 
     expect(
       _collectCjkViolations(tester).where((s) => s != 'Text: 中文（简体）').toList(),
@@ -226,9 +228,9 @@ void main() {
   });
 
   group('Zero-CJK regression under Locale(en)', () {
-    testWidgets('all 19 tools in kTools render zero CJK under Locale(en)',
+    testWidgets('all 20 tools in kTools render zero CJK under Locale(en)',
         (tester) async {
-      expect(kTools.length, 19);
+      expect(kTools.length, 20);
       expect(kTools.any((t) => t.id == 'control_points'), isTrue);
 
       tester.view.physicalSize = const Size(1280, 900);

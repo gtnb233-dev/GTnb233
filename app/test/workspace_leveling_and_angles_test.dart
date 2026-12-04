@@ -32,6 +32,7 @@ void main() {
     await tester.tap(find.text('三点后方交会'));
     await tester.pumpAndSettle();
     expect(find.byType(ResectionPage), findsOneWidget);
+    await loadPageSample(tester);
     final p = tester.widget<LivePlot>(find.byType(LivePlot)).points.last;
     expect(p.label, 'P');
     expect(p.x, closeTo(0, 1e-9));

@@ -7,7 +7,7 @@ library;
 const String kAppName = 'Survey GT';
 
 /// 语义版本号，如 `1.0.2`（不含 build number）。
-const String kAppVersion = '1.2.0';
+const String kAppVersion = '1.3.0';
 
 /// 侧栏页脚用的短标签。
 const String kAppVersionLabel = 'v$kAppVersion';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/settings.dart';
 
@@ -26,5 +27,103 @@ class AppScope extends StatelessWidget {
       store: drafts ?? DraftStore(),
       child: SettingsScope(settings: settings, child: child),
     );
+  }
+}
+
+/// 触发当前页面内置的「填入示例 / 载入教材算例」入口（适配全工具默认空白态）。
+Future<void> loadPageSample(WidgetTester tester) async {
+  // 1. 若空态卡中的 load-sample-btn 存在，优先将其滚入视口并点击（不依赖弹窗/MediaQuery 尺寸）。
+  final sampleBtn = find.byKey(const ValueKey('load-sample-btn'));
+  if (sampleBtn.evaluate().isNotEmpty) {
+    final scrollable = Scrollable.maybeOf(sampleBtn.evaluate().first);
+    await tester.ensureVisible(sampleBtn.first);
+    await tester.pumpAndSettle();
+    final hit = sampleBtn.hitTestable();
+    if (hit.evaluate().isNotEmpty) {
+      await tester.tap(hit.first);
+      await tester.pumpAndSettle();
+      if (scrollable != null && scrollable.position.pixels > 0) {
+        scrollable.position.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+      return;
+    }
+  }
+
+  // 2. 通过页面工具栏（detail-action-capsule）的「更多操作 -> 载入教材算例」触发。
+  final moreZh = find.byTooltip('更多操作');
+  final moreEn = find.byTooltip('More actions');
+  final allMore = moreZh.evaluate().isNotEmpty ? moreZh : moreEn;
+  final capsule = find.byKey(const ValueKey('detail-action-capsule'));
+  final capsuleMore = capsule.evaluate().isNotEmpty
+      ? find.descendant(of: capsule, matching: allMore)
+      : allMore;
+  final more = capsuleMore.evaluate().isNotEmpty ? capsuleMore : allMore;
+  if (more.evaluate().isNotEmpty) {
+    await tester.tap(more.last);
+    await tester.pumpAndSettle();
+    final sampleKeyItem = find.byKey(const ValueKey('more-action-sample'));
+    if (sampleKeyItem.evaluate().isNotEmpty) {
+      await tester.ensureVisible(sampleKeyItem.first);
+      await tester.pumpAndSettle();
+      await tester.tap(sampleKeyItem.first);
+      await tester.pumpAndSettle();
+      for (final confirmLabel in const ['载入', 'Load']) {
+        final confirm = find.text(confirmLabel);
+        if (confirm.evaluate().isNotEmpty) {
+          await tester.tap(confirm.first);
+          await tester.pumpAndSettle();
+          break;
+        }
+      }
+      return;
+    }
+    for (final label in const [
+      '载入教材算例',
+      'Load textbook example',
+      '填入示例',
+      'Load Sample',
+    ]) {
+      final item = find.text(label);
+      if (item.evaluate().isNotEmpty) {
+        await tester.ensureVisible(item.first);
+        await tester.pumpAndSettle();
+        await tester.tap(item.first);
+        await tester.pumpAndSettle();
+        for (final confirmLabel in const ['载入', 'Load']) {
+          final confirm = find.text(confirmLabel);
+          if (confirm.evaluate().isNotEmpty) {
+            await tester.tap(confirm.first);
+            await tester.pumpAndSettle();
+            break;
+          }
+        }
+        return;
+      }
+    }
+    // 关闭未命中的菜单
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+  }
+
+  // 3. 回退：将 load-sample-btn 滚入视口并点击。
+  if (sampleBtn.evaluate().isNotEmpty) {
+    await tester.ensureVisible(sampleBtn.first);
+    await tester.pumpAndSettle();
+    await tester.tap(sampleBtn.first);
+    await tester.pumpAndSettle();
+    return;
+  }
+
+  // 4. 回退：按按钮文本查找。
+  for (final label in const ['教材算例', '填入示例', '示例', 'Load Sample', 'Sample']) {
+    final btn = find.text(label);
+    if (btn.evaluate().isNotEmpty) {
+      await tester.ensureVisible(btn.first);
+      await tester.pumpAndSettle();
+      await tester.tap(btn.first);
+      await tester.pumpAndSettle();
+      return;
+    }
   }
 }

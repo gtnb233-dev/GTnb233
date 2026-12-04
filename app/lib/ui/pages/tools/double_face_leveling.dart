@@ -69,16 +69,26 @@ class DoubleFaceLevelingView extends StatefulWidget {
   const DoubleFaceLevelingView({super.key});
 
   @override
-  State<DoubleFaceLevelingView> createState() => _DoubleFaceLevelingViewState();
+  State<DoubleFaceLevelingView> createState() => DoubleFaceLevelingViewState();
 }
 
-class _DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
+class DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
   /// 默认两站示例（K=4687，两站四项检核全过）：
   /// 第 2 站后尺 4687+1282−5969 = 0、前尺 4687+1549−6236 = 0。
   static const String _sample = '1571 1197 1385 998 1384 6071 1211 5898\n'
       '1462 1090 1729 1356 1282 5969 1549 6236';
 
-  final _obs = TextEditingController(text: _sample);
+  void loadSample() {
+    _obs.text = _sample;
+    _calc();
+  }
+
+  void clearToBlank() {
+    _obs.clear();
+    _calc();
+  }
+
+  final _obs = TextEditingController();
   _DoubleFaceKMode _kMode = _DoubleFaceKMode.same4687;
   String _startPoint = 'BM1';
   List<String> _pointNames = <String>['TP1', 'TP2'];
@@ -201,11 +211,7 @@ class _DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
       setState(() {
         _result = null;
         _stationPairs = const <(String, String)>[];
-        _error = _l(
-          context,
-          '请至少输入一站观测数据',
-          'Please enter at least one station observation',
-        );
+        _error = null;
       });
       return;
     }
@@ -522,6 +528,16 @@ class _DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
               tone: AlertTone.error,
               title: '录入格式提示',
               message: _error!,
+            ),
+          )
+        else if (r == null)
+          Padding(
+            padding: const EdgeInsets.only(top: Insets.m),
+            child: EmptyResultCard(
+              onLoadSample: () {
+                _obs.text = _sample;
+                _calc();
+              },
             ),
           ),
         if (r != null) ...[

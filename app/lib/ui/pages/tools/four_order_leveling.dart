@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../../widgets/compact_controls.dart';
-import '../../../theme/workspace_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:survey_core/survey_core.dart';
 
@@ -223,21 +222,27 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
   ];
 
   LevelingGrade _grade = LevelingGrade.fourth;
+  LevelingInstrumentClass _instrument = LevelingInstrumentClass.ds3;
+  LevelingReadingMethod _readingMethod = LevelingReadingMethod.middleWire;
   bool _closed = true;
   bool _byDistance = true;
   bool _cardMode = false;
   bool _mountain = false;
   bool _electronic = false;
-  double get _distanceCoefficient => _mountain && _grade == LevelingGrade.fourth
-      ? 25
-      : _grade.lengthCoefficient;
-  bool _alternateRods = true;
-  double _sightLimit = 80;
+  // 永久启用自动轮换双尺（偶数站后尺/前尺，奇数站前尺/后尺），符合双面尺观测规范。
+  static const bool _alternateRods = true;
   double _stationLimit = kDoubleStaffDistanceDiffToleranceM;
-  // Station checks and workbook exports share the tolerance saved in the draft.
-  double get _distanceLimit => _grade == LevelingGrade.fourth
-      ? _stationLimit
-      : kDoubleStaffDistanceDiffToleranceM;
+
+  // GB/T 12898—2009（表 6 / 表 7 / 表 9）统一限差口径；草稿与导出共享当前配置。
+  LevelingSpec get _spec => levelingSpecFor(
+        grade: _grade,
+        instrument: _instrument,
+        readingMethod: _readingMethod,
+        mountain: _mountain,
+        fourthDistanceDiffLimitM: _stationLimit,
+      );
+
+  double get _distanceCoefficient => _spec.closureLengthCoefficient;
 
   /// 默认后尺 K=4687、前尺 K=4787；可切为对调或同尺 4687。
   _RodKMode _rodMode = _RodKMode.back4687Front4787;
@@ -246,9 +251,9 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
   String _pointPrefix = 'P';
   int _pointStep = 1;
 
-  final _startName = TextEditingController(text: 'BM1');
-  final _startHeight = TextEditingController(text: '50.000');
-  final _endHeight = TextEditingController(text: '50.000');
+  final _startName = TextEditingController();
+  final _startHeight = TextEditingController();
+  final _endHeight = TextEditingController();
 
   final List<LevelingBookRow> _rows = <LevelingBookRow>[];
   final Map<TextEditingController, VoidCallback> _rowListeners =
@@ -421,21 +426,14 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       };
 
   @override
-  Map<String, String> get draftDefaults => const <String, String>{
-        'startName': 'BM1',
-        'startHeight': '50.000',
-        'endHeight': '50.000',
-      };
+  Map<String, String> get draftDefaults => const <String, String>{};
 
   @override
   void initState() {
     super.initState();
-    if (widget.draftId?.contains('/') ?? false) {
-      _rows.add(LevelingBookRow(0));
-      _alternateRods = true;
-    } else {
-      _fillExample();
-    }
+    // 默认初始化为空白态，保留 1 行可编辑空行，避免用户逐行删除旧示例数据。
+    _rows.add(LevelingBookRow(0, name: ''));
+    _bindRows();
     WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
   }
 
@@ -444,6 +442,11 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     super.didChangeDependencies();
     if (_restored) return;
     _restored = true;
+    _restoreRows();
+  }
+
+  @override
+  void onDraftRestored(Map<String, String> snapshot) {
     _restoreRows();
   }
 
@@ -483,26 +486,24 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     // 注意：这里不写 rowCount —— initState 先跑，会把用户草稿的行数覆盖掉。
   }
 
-  /// 一键回填规范算例（并切回 四等 + 闭合环 + 按距离）。
+  /// 一键回填规范算例（并切回 四等 + 闭合环 + 按距离 + 自动轮换双尺）。
   void _loadExample({bool persist = true}) {
     _suppressRowDraft = !persist;
     try {
       setState(() {
         _grade = LevelingGrade.fourth;
+        _instrument = LevelingInstrumentClass.ds3;
+        _readingMethod = LevelingReadingMethod.middleWire;
         _electronic = false;
-        _alternateRods = false;
         _mountain = false;
-        _sightLimit = 80;
         _closed = true;
         _byDistance = true;
         _rodMode = _RodKMode.back4687Front4787;
         _backRodLabel = '';
         _frontRodLabel = '';
-        if (persist) {
-          _startName.text = 'BM1';
-          _startHeight.text = '50.000';
-          _endHeight.text = '50.000';
-        }
+        _startName.text = 'BM1';
+        _startHeight.text = '50.000';
+        _endHeight.text = '50.000';
         _fillExample(bindDraft: false);
         _bindRows();
         if (persist) _persistRowCount();
@@ -511,6 +512,39 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       _suppressRowDraft = false;
     }
     _calc();
+  }
+
+  /// 清空本页为空白态（保留 1 行空白可编辑行，不回填示例）。
+  void _clearToBlank() {
+    _undo.clear();
+    _redo.clear();
+    _ignoredIssues.clear();
+    _suppressRowDraft = true;
+    try {
+      clearDraft();
+      _unbindRows();
+      for (final r in _rows) {
+        r.dispose();
+      }
+      setState(() {
+        _rows
+          ..clear()
+          ..add(LevelingBookRow(0, name: ''));
+        _startName.clear();
+        _startHeight.clear();
+        _endHeight.clear();
+        _backRodLabel = '';
+        _frontRodLabel = '';
+        _route = null;
+        _stationResults = const <DoubleStaffStationResult>[];
+        _completeRows = const <int>[];
+        _error = null;
+        _activeStation = null;
+      });
+      _bindRows();
+    } finally {
+      _suppressRowDraft = false;
+    }
   }
 
   void _addRow() {
@@ -547,14 +581,14 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         'closed': _closed.toString(),
         'byDistance': _byDistance.toString(),
         'grade': _grade.name,
+        'instrument': _instrument.name,
+        'readingMethod': _readingMethod.name,
         'rodMode': _rodMode.name,
         'cardMode': _cardMode.toString(),
         'mountain': _mountain.toString(),
         'electronic': _electronic.toString(),
-        'alternateRods': _alternateRods.toString(),
         'pointPrefix': _pointPrefix,
         'pointStep': _pointStep.toString(),
-        'sightLimit': _sightLimit.toString(),
         'stationLimit': _stationLimit.toString(),
         for (var i = 0; i < _rows.length; i++) ...{
           'r${i}_name': _rows[i].name.text,
@@ -613,70 +647,100 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
   /// 草稿恢复：先按 rowCount 重建行数，再逐格回填。
   void _restoreRows() {
     _unbindRows();
-    final saved = drafts.read(draftPageId);
-    _grade = LevelingGrade.values
-            .where((value) => value.name == saved['grade'])
-            .firstOrNull ??
-        _grade;
-    _rodMode = _RodKMode.values
-            .where((value) => value.name == saved['rodMode'])
-            .firstOrNull ??
-        _rodMode;
-    _closed = saved['closed'] != 'false';
-    _byDistance = saved['byDistance'] != 'false';
-    _cardMode = saved['cardMode'] == 'true';
-    _mountain = saved['mountain'] == 'true';
-    _electronic = saved['electronic'] == 'true';
-    _alternateRods = saved['alternateRods'] == null
-        ? _alternateRods
-        : saved['alternateRods'] == 'true';
-    _sightLimit = saved['sightLimit'] == '100.0' ? 100 : 80;
-    // Use persisted default limit only when the draft has not stored stationLimit yet.
-    final savedLimit = saved['stationLimit'];
-    if (savedLimit != null && savedLimit.isNotEmpty) {
-      _stationLimit =
-          double.tryParse(savedLimit) == kStrictStationDistanceDiffM
-              ? kStrictStationDistanceDiffM
-              : kDoubleStaffDistanceDiffToleranceM;
-    } else {
-      final defaultLimit = context
-          .getInheritedWidgetOfExactType<SettingsScope>()
-          ?.notifier
-          ?.defaultFourOrderDistanceLimitM;
-      _stationLimit = defaultLimit == kStrictStationDistanceDiffM
-          ? kStrictStationDistanceDiffM
-          : kDoubleStaffDistanceDiffToleranceM;
-    }
-    _pointPrefix = saved['pointPrefix']?.trim().isNotEmpty == true
-        ? saved['pointPrefix']!
-        : 'P';
-    _pointStep = (int.tryParse(saved['pointStep'] ?? '') ?? 1).clamp(1, 100000);
-    final br = saved['backRodLabel'];
-    final fr = saved['frontRodLabel'];
-    if (br != null) _backRodLabel = br;
-    if (fr != null) _frontRodLabel = fr;
-    final n = int.tryParse(saved['rowCount'] ?? '');
-    if (n != null && n > 0 && n != _rows.length) {
-      setState(() {
-        while (_rows.length > n) {
-          _rows.removeLast().dispose();
-        }
-        while (_rows.length < n) {
-          _rows.add(LevelingBookRow(_rows.length));
-        }
-      });
-    }
-    for (var i = 0; i < _rows.length; i++) {
-      final row = _rows[i];
-      final name = saved['r${i}_name'];
-      if (name != null && name.isNotEmpty) row.name.text = name;
-      for (final f in row.fields.entries) {
-        final v = saved['r${i}_${f.key}'];
-        if (v != null) f.value.text = v;
+    _suppressRowDraft = true;
+    try {
+      final saved = drafts.read(draftPageId);
+      _grade = LevelingGrade.values
+              .where((value) => value.name == saved['grade'])
+              .firstOrNull ??
+          _grade;
+      _instrument = LevelingInstrumentClass.values
+              .where((value) => value.name == saved['instrument'])
+              .firstOrNull ??
+          _instrument;
+      _readingMethod = LevelingReadingMethod.values
+              .where((value) => value.name == saved['readingMethod'])
+              .firstOrNull ??
+          _readingMethod;
+      _rodMode = _RodKMode.values
+              .where((value) => value.name == saved['rodMode'])
+              .firstOrNull ??
+          _rodMode;
+      _closed = saved['closed'] != 'false';
+      _byDistance = saved['byDistance'] != 'false';
+      _cardMode = saved['cardMode'] == 'true';
+      _mountain = saved['mountain'] == 'true';
+      _electronic = saved['electronic'] == 'true';
+      // Use persisted default limit only when the draft has not stored stationLimit yet.
+      final savedLimit = saved['stationLimit'];
+      if (savedLimit != null && savedLimit.isNotEmpty) {
+        _stationLimit =
+            double.tryParse(savedLimit) == kStrictStationDistanceDiffM
+                ? kStrictStationDistanceDiffM
+                : kDoubleStaffDistanceDiffToleranceM;
+      } else {
+        final defaultLimit = context
+            .getInheritedWidgetOfExactType<SettingsScope>()
+            ?.notifier
+            ?.defaultFourOrderDistanceLimitM;
+        _stationLimit = defaultLimit == kStrictStationDistanceDiffM
+            ? kStrictStationDistanceDiffM
+            : kDoubleStaffDistanceDiffToleranceM;
       }
+      _pointPrefix = saved['pointPrefix']?.trim().isNotEmpty == true
+          ? saved['pointPrefix']!
+          : 'P';
+      _pointStep =
+          (int.tryParse(saved['pointStep'] ?? '') ?? 1).clamp(1, 100000);
+      final br = saved['backRodLabel'];
+      final fr = saved['frontRodLabel'];
+      if (br != null) _backRodLabel = br;
+      if (fr != null) _frontRodLabel = fr;
+      if (saved.containsKey('startName')) {
+        _startName.text = saved['startName']!;
+      }
+      if (saved.containsKey('startHeight')) {
+        _startHeight.text = saved['startHeight']!;
+      }
+      if (saved.containsKey('endHeight')) {
+        _endHeight.text = saved['endHeight']!;
+      }
+      final n = int.tryParse(saved['rowCount'] ?? '');
+      if (n != null && n > 0 && n != _rows.length) {
+        setState(() {
+          while (_rows.length > n) {
+            _rows.removeLast().dispose();
+          }
+          while (_rows.length < n) {
+            _rows.add(LevelingBookRow(_rows.length, name: ''));
+          }
+        });
+      }
+      final hasRowKeys = saved.containsKey('rowCount') ||
+          saved.keys.any((k) => k.startsWith('r0_'));
+      for (var i = 0; i < _rows.length; i++) {
+        final row = _rows[i];
+        final name = saved['r${i}_name'];
+        if (name != null) {
+          row.name.text = name;
+        } else if (hasRowKeys) {
+          row.name.text = '';
+        }
+        for (final f in row.fields.entries) {
+          final v = saved['r${i}_${f.key}'];
+          if (v != null) {
+            f.value.text = v;
+          } else if (hasRowKeys) {
+            f.value.text = '';
+          }
+        }
+      }
+    } finally {
+      _suppressRowDraft = false;
     }
     _bindRows();
     _calc();
+    final saved = drafts.read(draftPageId);
     final station = saved['lastStation'];
     if (station != null && widget.draftId?.contains('/') == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -699,15 +763,25 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     return double.tryParse(t);
   }
 
+  bool get _hasAnyInput {
+    if (_startHeight.text.trim().isNotEmpty) return true;
+    if (!_closed && _endHeight.text.trim().isNotEmpty) return true;
+    for (final r in _rows) {
+      for (final f in r.fields.values) {
+        if (f.text.trim().isNotEmpty) return true;
+      }
+    }
+    return false;
+  }
+
   void _calc() {
     if (!mounted) return;
-    final h0 = _num(_startHeight);
-    if (h0 == null) {
+    if (!_hasAnyInput) {
       setState(() {
         _route = null;
         _stationResults = const <DoubleStaffStationResult>[];
         _completeRows = const <int>[];
-        _error = _l(context, '请填写起点高程', 'Please enter start elevation');
+        _error = null;
       });
       return;
     }
@@ -735,24 +809,37 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       });
       return;
     }
+    final spec = _spec;
+    final perStation = SurveyHybridEngine.instance.checkLeveling(
+      observations,
+      distanceLimit: spec.distanceDiffToleranceM,
+      sightLimit: spec.sightLimitM,
+      heightLimit: spec.heightDifferenceLimitMm,
+      constantToleranceMm: spec.constantToleranceMm,
+      cumulativeToleranceM: spec.cumulativeToleranceM,
+    );
+    final anyBad = perStation.any((s) => !s.ok);
+    final h0 = _num(_startHeight);
+    if (h0 == null) {
+      setState(() {
+        _stationResults = perStation;
+        _completeRows = idx;
+        _route = null;
+        _error = _l(context, '请填写起点高程', 'Please enter start elevation');
+      });
+      return;
+    }
     final hEnd = _closed ? null : _num(_endHeight);
     if (!_closed && hEnd == null) {
       setState(() {
+        _stationResults = perStation;
+        _completeRows = idx;
         _route = null;
-        _stationResults = const <DoubleStaffStationResult>[];
-        _completeRows = const <int>[];
         _error = _l(
             context, '附合路线需填写终点高程', 'Connecting route requires end elevation');
       });
       return;
     }
-    final fourth = _grade == LevelingGrade.fourth;
-    final perStation = SurveyHybridEngine.instance.checkLeveling(
-      observations,
-      distanceLimit: _distanceLimit,
-      sightLimit: fourth ? _sightLimit : double.infinity,
-      heightLimit: fourth ? 5 : double.infinity,
-    );
     final stations = <LevelingRouteStation>[
       for (var k = 0; k < perStation.length; k++)
         LevelingRouteStation(
@@ -769,9 +856,8 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       endHeightM: hEnd,
       stations: stations,
       distributeByDistance: _byDistance,
-      distanceClosureCoefficient: _distanceCoefficient,
+      distanceClosureCoefficient: spec.closureLengthCoefficient,
     );
-    final anyBad = perStation.any((s) => !s.ok);
     setState(() {
       _stationResults = perStation;
       _completeRows = idx;
@@ -875,6 +961,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         ),
       ];
     }
+    final spec = _spec;
     return LevelingHandbookXlsx.buildSheets(
       stations: stations,
       kBack: _kBack,
@@ -885,9 +972,11 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       byDistance: _byDistance,
       backRodLabel: _backRodLabel,
       frontRodLabel: _frontRodLabel,
-      distanceToleranceM: _distanceLimit,
-      sightToleranceM: _grade == LevelingGrade.fourth ? _sightLimit : null,
-      faceToleranceMm: _grade == LevelingGrade.fourth ? 5 : null,
+      distanceToleranceM: spec.distanceDiffToleranceM,
+      cumulativeToleranceM: spec.cumulativeToleranceM,
+      constantToleranceMm: spec.constantToleranceMm,
+      sightToleranceM: spec.sightLimitM,
+      faceToleranceMm: spec.heightDifferenceLimitMm,
       translateNote: strings.languageCode == 'zh' ? null : strings.translate,
     );
   }
@@ -1088,9 +1177,9 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         tr(
             '测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、|K+黑−红| ≤ {constant} mm。',
             {
-              'distance': _distanceLimit.toStringAsFixed(0),
-              'cumulative': kDoubleStaffCumulativeToleranceM.toStringAsFixed(0),
-              'constant': kDoubleStaffConstantToleranceMm.toStringAsFixed(0),
+              'distance': _spec.distanceDiffToleranceM.toStringAsFixed(1),
+              'cumulative': _spec.cumulativeToleranceM.toStringAsFixed(1),
+              'constant': _spec.constantToleranceMm.toStringAsFixed(1),
             }),
         tr(
             _byDistance
@@ -1098,8 +1187,8 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                 : '路线限差：±{coefficient}√n mm（n 为测站数）。',
             {
               'coefficient': (_byDistance
-                      ? _distanceCoefficient
-                      : _grade.stationCoefficient)
+                      ? _spec.closureLengthCoefficient
+                      : _spec.closureStationCoefficient)
                   .toStringAsFixed(0),
             }),
         tr(_byDistance
@@ -1115,7 +1204,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     String t(TextEditingController c) => c.text.trim();
     return <String>[
       '${i + 1}',
-      row.name.text.trim(),
+      row.name.text.trim().isEmpty ? 'P${i + 1}' : row.name.text.trim(),
       _electronic
           ? t(row.backDirect)
           : '${t(row.backUpper)}/${t(row.backLower)}',
@@ -1229,9 +1318,12 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     final res = _resultOf(i);
     String one(double v) => fmt(v, 1);
     return <Widget>[
-      InkWell(
-        onTap: () => _selectStation(i),
-        child: _textCell('${i + 1}', kHandbookWidths[0]),
+      SkipFocusTraversal(
+        child: InkWell(
+          canRequestFocus: false,
+          onTap: () => _selectStation(i),
+          child: _textCell('${i + 1}', kHandbookWidths[0]),
+        ),
       ),
       SizedBox(
         width: kHandbookWidths[1],
@@ -1276,41 +1368,46 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       _textCell(res == null ? '' : one(res.blackDiffMm), kHandbookWidths[14]),
       _textCell(res == null ? '' : one(res.redDiffMm), kHandbookWidths[15]),
       _textCell(res == null ? '' : one(res.meanDiffMm), kHandbookWidths[16]),
-      InkWell(
-        onTap: res != null && !res.ok ? () => _showStationLimits(i) : null,
-        child: _textCell(
-          res == null
-              ? context.tr('未填完')
-              : (!res.ok
-                  ? context.tr('超限')
-                  : res.cumulativeWarning
-                      ? context.tr('预警')
-                      : context.tr('合格')),
-          kHandbookWidths[17],
-          color: res == null
-              ? Theme.of(context).colorScheme.onSurfaceVariant
-              : (res.ok
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.error),
-          bold: true,
+      SkipFocusTraversal(
+        child: InkWell(
+          canRequestFocus: false,
+          onTap: res != null && !res.ok ? () => _showStationLimits(i) : null,
+          child: _textCell(
+            res == null
+                ? context.tr('未填完')
+                : (!res.ok
+                    ? context.tr('超限')
+                    : res.cumulativeWarning
+                        ? context.tr('预警')
+                        : context.tr('合格')),
+            kHandbookWidths[17],
+            color: res == null
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : (res.ok
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error),
+            bold: true,
+          ),
         ),
       ),
       SizedBox(
         width: 40,
-        child: SurveyPopconfirm(
-          enabled: _rows.length > 1,
-          title: _l(context, '删除第 ${i + 1} 站？', 'Delete station ${i + 1}?'),
-          description: '将移除该站观测读数，且不可撤销',
-          confirmLabel: '删除',
-          destructive: true,
-          onConfirm: () => _removeRow(i),
-          builder: (ctx, open) => SurveyTooltip(
-            message: '删除本站',
-            child: IconButton(
-              onPressed: _rows.length <= 1 ? null : open,
-              icon: const Icon(Icons.remove_circle_outline, size: 16),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
+        child: SkipFocusTraversal(
+          child: SurveyPopconfirm(
+            enabled: _rows.length > 1,
+            title: _l(context, '删除第 ${i + 1} 站？', 'Delete station ${i + 1}?'),
+            description: '将移除该站观测读数，且不可撤销',
+            confirmLabel: '删除',
+            destructive: true,
+            onConfirm: () => _removeRow(i),
+            builder: (ctx, open) => SurveyTooltip(
+              message: '删除本站',
+              child: IconButton(
+                onPressed: _rows.length <= 1 ? null : open,
+                icon: const Icon(Icons.remove_circle_outline, size: 16),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+              ),
             ),
           ),
         ),
@@ -1442,163 +1539,206 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         ),
       );
 
+  Widget _settingRow(
+    ColorScheme scheme,
+    List<(String, Widget)> items,
+  ) {
+    return Wrap(
+      spacing: Insets.m,
+      runSpacing: Insets.s,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (label, control) in items)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _label(scheme, label),
+              control,
+            ],
+          ),
+      ],
+    );
+  }
+
   Widget _settingBar(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final compact =
-        workspaceUsesCompactLayout(context) && usesWorkspaceControls(context);
-    final choices = <(String, Widget)>[
-      (
-        '等级',
-        SurveySegmentedControl<LevelingGrade>(
-          alwaysSlide: true,
-          showSelectedIcon: false,
-          segments: [
-            for (final g in LevelingGrade.values)
-              ButtonSegment(value: g, label: LocalText(g.label)),
-          ],
-          selected: {_grade},
-          onSelectionChanged: (v) => setState(() {
-            _grade = v.first;
-            _persistRowCount();
-            _calc();
-          }),
-        )
-      ),
-      (
-        '路线',
-        SurveySegmentedControl<bool>(
-          alwaysSlide: true,
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: true, label: LocalText('闭合环')),
-            ButtonSegment(value: false, label: LocalText('附合')),
-          ],
-          selected: {_closed},
-          onSelectionChanged: (v) => setState(() {
-            _closed = v.first;
-            _persistRowCount();
-            _calc();
-          }),
-        )
-      ),
-      (
-        '分配',
-        SurveySegmentedControl<bool>(
-          alwaysSlide: true,
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: true, label: LocalText('按距离')),
-            ButtonSegment(value: false, label: LocalText('按站数')),
-          ],
-          selected: {_byDistance},
-          onSelectionChanged: (v) => setState(() {
-            _byDistance = v.first;
-            _persistRowCount();
-            _calc();
-          }),
-        )
-      ),
-      (
-        '尺常数 K',
-        SurveySegmentedControl<_RodKMode>(
-          alwaysSlide: true,
-          showSelectedIcon: false,
-          segments: [
-            for (final m in _RodKMode.values)
-              ButtonSegment(
-                value: m,
-                label: Text(
-                  m == _RodKMode.same4687
-                      ? _l(context, '同尺4687', 'Same 4687')
-                      : m.label,
-                ),
-              ),
-          ],
-          selected: {_rodMode},
-          onSelectionChanged: (v) => setState(() {
-            _rodMode = v.first;
-            _persistRowCount();
-            _calc();
-          }),
-        )
-      ),
-    ];
-    // GB 50026-2020 表 4.2.5 / 4.2.6：|K+黑−红| ≤ 3 mm，|d| ≤ 5 m（或 3 m），
-    // |Σd| ≤ 10 m（±7 m 预警），视线高 > 0.2 m；档位改变触发重算，草稿与导出共享所选限差。
-    return WideParamSurface(
-      breakpoint: 840,
-      cardPadding: const EdgeInsets.all(Insets.m),
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: Insets.s,
-              runSpacing: Insets.s,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _label(scheme, '视图'),
-                SurveySegmentedControl<bool>(
-                  alwaysSlide: true,
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: false, label: LocalText('手簿表')),
-                    ButtonSegment(value: true, label: LocalText('逐站卡片')),
-                  ],
-                  selected: {_cardMode},
-                  onSelectionChanged: (v) => setState(() {
-                    _cardMode = v.first;
-                    _persistRowCount();
-                  }),
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.s),
-            if (compact)
-              Wrap(
-                spacing: Insets.m,
-                runSpacing: Insets.s,
-                children: [
-                  for (final (label, control) in choices)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _label(scheme, label),
-                        Flexible(child: control),
-                      ],
-                    ),
-                ],
-              )
-            else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final (label, control) in choices) ...[
-                      _label(scheme, label),
-                      control,
-                      const SizedBox(width: Insets.m),
+    final spec = _spec;
+    final mountainLabel = _grade == LevelingGrade.third
+        ? '山地 ±15√L'
+        : '山地 ±25√L';
+    final sightChipLabel = _instrument == LevelingInstrumentClass.ds3
+        ? 'DS3 ≤${spec.sightLimitM.toStringAsFixed(0)} m'
+        : 'DS1/DS05 ≤${spec.sightLimitM.toStringAsFixed(0)} m';
+
+    // GB/T 12898—2009 表 6 / 表 7 / 表 9：
+    // 三等：DS3≤75m(DS1/DS05≤100m)、|d|≤2.0m、|Σd|≤5.0m、中丝|K+黑-红|≤2.0mm/高差差≤3.0mm（测微1.0/1.5mm）、闭合差±12/±15√L；
+    // 四等：DS3≤100m(DS1/DS05≤150m)、|d|≤5.0m(可选3.0m)、|Σd|≤10.0m、|K+黑-红|≤3.0mm/高差差≤5.0mm、闭合差±20/±25√L。
+    return SkipFocusTraversal(
+      child: WideParamSurface(
+        key: const ValueKey('leveling4-setting-bar'),
+        breakpoint: 840,
+        cardPadding: const EdgeInsets.all(Insets.m),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 第 1 行：视图
+              _settingRow(scheme, [
+                (
+                  '视图',
+                  SurveySegmentedControl<bool>(
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: LocalText('手簿表')),
+                      ButtonSegment(value: true, label: LocalText('逐站卡片')),
                     ],
-                  ],
+                    selected: {_cardMode},
+                    onSelectionChanged: (v) => setState(() {
+                      _cardMode = v.first;
+                      _persistRowCount();
+                    }),
+                  ),
                 ),
-              ),
-            const SizedBox(height: Insets.s),
-            Wrap(
-              spacing: 8,
-              children: [
+              ]),
+              const SizedBox(height: Insets.s),
+              // 第 2 行：等级 / 路线
+              _settingRow(scheme, [
+                (
+                  '等级',
+                  SurveySegmentedControl<LevelingGrade>(
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final g in LevelingGrade.values)
+                        ButtonSegment(value: g, label: LocalText(g.label)),
+                    ],
+                    selected: {_grade},
+                    onSelectionChanged: (v) => setState(() {
+                      _grade = v.first;
+                      _ignoredIssues.clear();
+                      _persistRowCount();
+                      _calc();
+                    }),
+                  ),
+                ),
+                (
+                  '路线',
+                  SurveySegmentedControl<bool>(
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: true, label: LocalText('闭合环')),
+                      ButtonSegment(value: false, label: LocalText('附合')),
+                    ],
+                    selected: {_closed},
+                    onSelectionChanged: (v) => setState(() {
+                      _closed = v.first;
+                      _persistRowCount();
+                      _calc();
+                    }),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: Insets.s),
+              // 第 3 行：分配 / 地形与仪器
+              _settingRow(scheme, [
+                (
+                  '分配',
+                  SurveySegmentedControl<bool>(
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: true, label: LocalText('按距离')),
+                      ButtonSegment(value: false, label: LocalText('按站数')),
+                    ],
+                    selected: {_byDistance},
+                    onSelectionChanged: (v) => setState(() {
+                      _byDistance = v.first;
+                      _persistRowCount();
+                      _calc();
+                    }),
+                  ),
+                ),
+                (
+                  '地形与仪器',
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      FilterChip(
+                        label: LocalText(mountainLabel),
+                        selected: _mountain,
+                        onSelected: (v) {
+                          setState(() => _mountain = v);
+                          _persistRowCount();
+                          _calc();
+                        },
+                      ),
+                      FilterChip(
+                        label: LocalText(_electronic ? '电子直读' : '光学三丝'),
+                        selected: _electronic,
+                        onSelected: (v) {
+                          setState(() => _electronic = v);
+                          _persistRowCount();
+                          _calc();
+                        },
+                      ),
+                      FilterChip(
+                        label: Text(sightChipLabel),
+                        selected:
+                            _instrument == LevelingInstrumentClass.ds1OrDs05,
+                        onSelected: (v) {
+                          setState(() {
+                            _instrument = v
+                                ? LevelingInstrumentClass.ds1OrDs05
+                                : LevelingInstrumentClass.ds3;
+                            _ignoredIssues.clear();
+                          });
+                          _persistRowCount();
+                          _calc();
+                        },
+                      ),
+                      if (_grade == LevelingGrade.third)
+                        FilterChip(
+                          label: LocalText(_readingMethod.label),
+                          selected: _readingMethod ==
+                              LevelingReadingMethod.opticalMicrometer,
+                          onSelected: (v) {
+                            setState(() {
+                              _readingMethod = v
+                                  ? LevelingReadingMethod.opticalMicrometer
+                                  : LevelingReadingMethod.middleWire;
+                              _ignoredIssues.clear();
+                            });
+                            _persistRowCount();
+                            _calc();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ]),
+              const SizedBox(height: Insets.s),
+              // 第 4 行：视距差限差 / 尺常数 K
+              _settingRow(scheme, [
                 if (_grade == LevelingGrade.fourth)
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const LocalText('单站视距差限差'),
+                  (
+                    '单站视距差限差',
                     SurveySegmentedControl<double>(
                       alwaysSlide: true,
                       showSelectedIcon: false,
                       segments: const [
                         ButtonSegment(
-                            value: kDoubleStaffDistanceDiffToleranceM,
-                            label: LocalText('5 m')),
+                          value: kDoubleStaffDistanceDiffToleranceM,
+                          label: LocalText('5 m'),
+                        ),
                         ButtonSegment(
-                            value: kStrictStationDistanceDiffM,
-                            label: LocalText('3 m')),
+                          value: kStrictStationDistanceDiffM,
+                          label: LocalText('3 m'),
+                        ),
                       ],
                       selected: {_stationLimit},
                       onSelectionChanged: (values) {
@@ -1610,44 +1750,44 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                         _calc();
                       },
                     ),
-                  ]),
-                FilterChip(
-                    label: LocalText(_electronic ? '电子直读' : '光学三丝'),
-                    selected: _electronic,
-                    onSelected: (v) {
-                      setState(() => _electronic = v);
+                  )
+                else
+                  (
+                    '单站视距差限差',
+                    const Pill(
+                      label: '≤ 2.0 m / Σd ≤ 5.0 m',
+                      tone: PillTone.neutral,
+                    ),
+                  ),
+                (
+                  '尺常数 K',
+                  SurveySegmentedControl<_RodKMode>(
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final m in _RodKMode.values)
+                        ButtonSegment(
+                          value: m,
+                          label: Text(
+                            m == _RodKMode.same4687
+                                ? _l(context, '同尺4687', 'Same 4687')
+                                : m.label,
+                          ),
+                        ),
+                    ],
+                    selected: {_rodMode},
+                    onSelectionChanged: (v) => setState(() {
+                      _rodMode = v.first;
                       _persistRowCount();
                       _calc();
                     }),
-                FilterChip(
-                    label: const LocalText('山地 ±25√L'),
-                    selected: _mountain,
-                    onSelected: (v) {
-                      setState(() => _mountain = v);
-                      _persistRowCount();
-                      _calc();
-                    }),
-                FilterChip(
-                    label: LocalText(_sightLimit == 80 ? '视线 80 m' : '视线 100 m'),
-                    selected: _sightLimit == 100,
-                    onSelected: (v) {
-                      setState(() => _sightLimit = v ? 100 : 80);
-                      _persistRowCount();
-                      _calc();
-                    }),
-                FilterChip(
-                    label: const LocalText('自动轮换双尺'),
-                    selected: _alternateRods,
-                    onSelected: (v) {
-                      setState(() => _alternateRods = v);
-                      _persistRowCount();
-                      _calc();
-                    }),
-              ],
-            ),
-          ],
-        ),
-      ],
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -2003,7 +2143,13 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         profile,
-        if (route != null) ...[
+        if (route == null) ...[
+          const SizedBox(height: Insets.m),
+          EmptyResultCard(
+            message: '填满一站 8 个读数后显示路线成果',
+            onLoadSample: () => _loadExample(),
+          ),
+        ] else ...[
           const SizedBox(height: Insets.m),
           _routeSummary(context, route, selected),
         ],
@@ -2051,8 +2197,8 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                   child: Text(
                     _l(
                       context,
-                      '累计视距差 |Σd| 已超过 7.0 m 预警阈值（限差 ±10.0 m），请注意平衡前后视距。',
-                      'Cumulative stadia difference |Σd| exceeds 7.0 m warning threshold (limit ±10.0 m). Balance BS/FS distances.',
+                      '累计视距差 |Σd| 已超过 ${(_spec.cumulativeToleranceM * 0.7).toStringAsFixed(1)} m 预警阈值（限差 ±${_spec.cumulativeToleranceM.toStringAsFixed(1)} m），请注意平衡前后视距。',
+                      'Cumulative stadia difference |Σd| exceeds ${(_spec.cumulativeToleranceM * 0.7).toStringAsFixed(1)} m warning threshold (limit ±${_spec.cumulativeToleranceM.toStringAsFixed(1)} m). Balance BS/FS distances.',
                     ),
                     style: TextStyle(
                       fontSize: 12,
@@ -2228,10 +2374,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
             tone: PillTone.neutral,
           ),
         ],
-        onClear: () {
-          clearDraft();
-          _loadExample(persist: false);
-        },
+        onClear: _clearToBlank,
       ),
       children: [
         PageTutorial(

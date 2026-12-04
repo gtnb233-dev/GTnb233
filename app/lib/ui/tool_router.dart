@@ -17,6 +17,7 @@ import 'pages/tools/convert_tools.dart';
 import 'pages/tools/coord_tools.dart';
 import 'pages/tools/four_order_leveling.dart';
 import 'pages/tools/curve_tools.dart';
+import 'pages/tools/elevation_calc_page.dart';
 import 'pages/tools/projection_tools.dart';
 import 'pages/tools/quadrant_tools.dart';
 import 'pages/tools/resection_page.dart';
@@ -161,6 +162,7 @@ Widget toolPage(ToolDef tool, {String? draftId}) {
         ? const ResectionPage()
         : const IntersectionPage(),
     // 控制测量
+    'elevation_calc' => const ElevationCalcPage(),
     'traverse' => const TraversePage(),
     'leveling' => const LevelingPage(),
     'leveling4' => FourOrderLevelingPage(draftId: draftId),

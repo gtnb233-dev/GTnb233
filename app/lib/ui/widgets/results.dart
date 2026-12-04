@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
 import 'foundation.dart';
+import 'input_focus_traversal.dart';
 import 'measurement_columns.dart';
 import 'overlays.dart';
 import 'value_reveal.dart';
@@ -49,18 +50,20 @@ class _ResultTileState extends State<ResultTile> {
         widget.emphasis ? scheme.primary : IosColors.labelPrimary(brightness);
     final copyText =
         widget.unit == null ? widget.value : '${widget.value} ${widget.unit}';
-    final ink = InkWell(
-      borderRadius: BorderRadius.circular(Radii.chip),
-      onTap: widget.copyable
-          ? () {
-              unawaited(Clipboard.setData(ClipboardData(text: copyText)));
-              unawaited(HapticFeedback.selectionClick());
-              SurveyToast.success(
-                context,
-                '${context.tr('已复制')} ${context.tr(widget.label)}',
-              );
-            }
-          : null,
+    final ink = SkipFocusTraversal(
+      child: InkWell(
+        canRequestFocus: false,
+        borderRadius: BorderRadius.circular(Radii.chip),
+        onTap: widget.copyable
+            ? () {
+                unawaited(Clipboard.setData(ClipboardData(text: copyText)));
+                unawaited(HapticFeedback.selectionClick());
+                SurveyToast.success(
+                  context,
+                  '${context.tr('已复制')} ${context.tr(widget.label)}',
+                );
+              }
+            : null,
       child: AnimatedContainer(
         duration: Motion.quick,
         decoration: BoxDecoration(
@@ -179,6 +182,7 @@ class _ResultTileState extends State<ResultTile> {
           ],
         ),
       ),
+    ),
     );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -516,6 +520,62 @@ class _MetricTileState extends State<MetricTile> {
                   fontSize: 11.5,
                   color: IosColors.labelMuted(brightness),
                 ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 空白输入状态下的简洁成果占位卡（不弹红色报错，提供可选「填入示例」入口）。
+class EmptyResultCard extends StatelessWidget {
+  const EmptyResultCard({
+    super.key,
+    this.message = '输入参数后自动计算',
+    this.onLoadSample,
+    this.sampleLabel = '填入示例',
+  });
+
+  final String message;
+  final VoidCallback? onLoadSample;
+  final String sampleLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SkipFocusTraversal(
+      child: SurfaceCard(
+        key: const ValueKey('empty-result-card'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.l,
+          vertical: Insets.xl,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.calculate_outlined,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: Insets.m),
+            Expanded(
+              child: Text(
+                context.tr(message),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            if (onLoadSample != null) ...[
+              const SizedBox(width: Insets.s),
+              TextButton.icon(
+                key: const ValueKey('load-sample-btn'),
+                onPressed: onLoadSample,
+                icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
+                label: Text(context.tr(sampleLabel)),
               ),
             ],
           ],

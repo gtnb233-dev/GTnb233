@@ -13,6 +13,7 @@ import '../../state/drafts.dart';
 import '../../state/settings.dart';
 import '../pages/tools_page.dart';
 import '../tool_router.dart';
+import '../widgets/input_focus_traversal.dart';
 import '../widgets/overlays.dart';
 import '../widgets/page_actions.dart';
 import '../widgets/smart_import.dart';
@@ -484,6 +485,13 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                     icon: const Icon(Icons.add, size: 18),
                     label: const LocalText('新建测量'),
                   ),
+                  if (toolById('elevation_calc') case final elevTool?)
+                    OutlinedButton.icon(
+                      key: const ValueKey('windows-home-elevation-calc'),
+                      onPressed: () => openTool(context, elevTool),
+                      icon: Icon(elevTool.icon, size: 17),
+                      label: LocalText(elevTool.title),
+                    ),
                   OutlinedButton.icon(
                       onPressed: _goTools,
                       icon: const Icon(Icons.grid_view, size: 17),
@@ -665,7 +673,7 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                       child: SafeArea(
                         child: Column(
                           children: [
-                            _topBars(workspace, prefs),
+                            SkipFocusTraversal(child: _topBars(workspace, prefs)),
                             Expanded(
                               child: LayoutBuilder(builder: (context, bounds) {
                                 final width = (prefs.width * prefs.scale).clamp(
@@ -693,12 +701,14 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                                                 alignment: Alignment.centerLeft,
                                                 minWidth: width,
                                                 maxWidth: width,
-                                                child: ExcludeFocus(
-                                                  excluding: !shown,
-                                                  child: ExcludeSemantics(
+                                                child: SkipFocusTraversal(
+                                                  child: ExcludeFocus(
                                                     excluding: !shown,
-                                                    child: _sidebar(workspace,
-                                                        line, prefs),
+                                                    child: ExcludeSemantics(
+                                                      excluding: !shown,
+                                                      child: _sidebar(workspace,
+                                                          line, prefs),
+                                                    ),
                                                   ),
                                                 ),
                                               )
@@ -1115,11 +1125,7 @@ class _WindowsSearchState extends State<_WindowsSearch> {
   Widget build(BuildContext context) {
     final strings = SurveyStrings.of(context);
     final tools = searchTools(_query, strings: strings);
-    final points = _query.isEmpty
-        ? const <ControlPoint>[]
-        : widget.points.where((point) =>
-            point.name.toLowerCase().contains(_query) ||
-            point.group.toLowerCase().contains(_query));
+    final points = searchControlPoints(_query, widget.points);
     final results = <Object>[...tools, ...points];
     return Dialog(
       alignment: Alignment.topCenter,
@@ -1137,8 +1143,7 @@ class _WindowsSearchState extends State<_WindowsSearch> {
                 prefixIcon: const Icon(Icons.search),
                 hintText: context.tr('搜索工具或控制点'),
               ),
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
+              onChanged: (value) => setState(() => _query = value),
               onSubmitted: (_) {
                 if (results.isNotEmpty) Navigator.pop(context, results.first);
               },
@@ -1160,6 +1165,17 @@ class _WindowsSearchState extends State<_WindowsSearch> {
                           title: Text(tool == null
                               ? point!.name
                               : context.tr(tool.title)),
+                          subtitle: tool != null
+                              ? Text(
+                                  context.tr(tool.subtitle),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                )
+                              : Text(
+                                  'X=${point!.x.toStringAsFixed(3)}  Y=${point.y.toStringAsFixed(3)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           trailing:
                               tool == null ? const LocalText('控制点库') : null,
                           onTap: () => Navigator.pop(context, result),

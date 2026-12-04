@@ -37,8 +37,7 @@ class ResectionPage extends StatefulWidget {
 class _ResectionPageState extends State<ResectionPage>
     with DraftMixin<ResectionPage> {
   final _inputs = {
-    for (final entry in _defaults.entries)
-      entry.key: TextEditingController(text: entry.value),
+    for (final key in _defaults.keys) key: TextEditingController(),
   };
   final _ab = GlobalKey<AngleFieldState>();
   final _bc = GlobalKey<AngleFieldState>();
@@ -52,7 +51,9 @@ class _ResectionPageState extends State<ResectionPage>
   Map<String, TextEditingController> get draftFields => _inputs;
 
   @override
-  Map<String, String> get draftDefaults => _defaults;
+  Map<String, String> get draftDefaults => const {};
+
+  bool get _isBlank => _inputs.values.every((c) => c.text.trim().isEmpty);
 
   @override
   void initState() {
@@ -213,14 +214,21 @@ class _ResectionPageState extends State<ResectionPage>
             redoDraft();
             _calculate();
           },
+          onLoadSample: _loadExample,
+          onClear: () {
+            clearDraft();
+            _calculate();
+          },
           onUnitChanged: _calculate),
-      sideVisual: p == null
-          ? const SurveyAlert(
-              tone: AlertTone.warning,
-              title: '无法确定测站',
-              message: '请核对点位和顺时针角度。危险圆或退化几何无法唯一定位。',
-            )
-          : Column(
+      sideVisual: _isBlank
+          ? EmptyResultCard(onLoadSample: _loadExample)
+          : p == null
+              ? const SurveyAlert(
+                  tone: AlertTone.warning,
+                  title: '无法确定测站',
+                  message: '请核对点位和顺时针角度。危险圆或退化几何无法唯一定位。',
+                )
+              : Column(
               children: [
                 LivePlot(
                   points: points,

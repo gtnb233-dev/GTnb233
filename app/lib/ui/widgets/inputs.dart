@@ -1187,8 +1187,8 @@ class AngleFieldState extends State<AngleField> {
     }
   }
 
-  /// 清空输入并通知外层。
-  void clear() {
+  /// 清空输入并按需通知外层。
+  void clear({bool notifyChanged = true}) {
     _syncingExternal = true;
     try {
       _text.clear();
@@ -1200,7 +1200,7 @@ class AngleFieldState extends State<AngleField> {
     _writeRadCell('');
     _radiansValue = null;
     _formatError = null;
-    _scheduleRefresh(notifyChanged: true);
+    _scheduleRefresh(notifyChanged: notifyChanged);
   }
 
   /// 以弧度为单位写入输入框（单一真值来源）。

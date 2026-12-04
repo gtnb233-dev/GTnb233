@@ -447,7 +447,8 @@ DoubleStaffLevelingResult doubleStaffLeveling(
             (o.frontLower > minSightHeightMm &&
                 o.frontUpper > minSightHeightMm));
     final cumulativeOk = cumulative.abs() <= cumulativeToleranceM + 1e-9;
-    final cumStadiaWarning = cumulativeOk && cumulative.abs() > 7.0;
+    final cumStadiaWarning =
+        cumulativeOk && cumulative.abs() > cumulativeToleranceM * 0.7;
     stations.add(DoubleStaffStationResult(
       index: i + 1,
       backDistanceM: backDistance,
@@ -459,8 +460,8 @@ DoubleStaffLevelingResult doubleStaffLeveling(
       blackDiffMm: blackDiff,
       redDiffMm: redDiff,
       meanDiffMm: meanDiff,
-      backConstantOk: backConstant.abs() <= constantToleranceMm,
-      frontConstantOk: frontConstant.abs() <= constantToleranceMm,
+      backConstantOk: backConstant.abs() <= constantToleranceMm + 1e-9,
+      frontConstantOk: frontConstant.abs() <= constantToleranceMm + 1e-9,
       distanceOk: d.abs() <= distanceDiffToleranceM + 1e-9,
       cumulativeOk: cumulativeOk,
       cumStadiaWarning: cumStadiaWarning,
@@ -468,7 +469,7 @@ DoubleStaffLevelingResult doubleStaffLeveling(
           frontDistance <= sightLimitM + 1e-9,
       sightHeightOk: backSightHeightOk && frontSightHeightOk,
       heightDifferenceOk: (blackDiff - redDiff + o.kBack - o.kFront).abs() <=
-          heightDifferenceLimitMm,
+          heightDifferenceLimitMm + 1e-9,
     ));
   }
   return DoubleStaffLevelingResult(
@@ -721,5 +722,306 @@ LevelingRouteResult levelingRoute({
     isClosed: isClosed,
     startHeightM: startHeightM,
     endHeightM: isClosed ? startHeightM : endHeightM,
+  );
+}
+
+/// 水准仪精度等级（GB/T 12898—2009 表 6）。
+enum LevelingInstrumentClass {
+  ds3('DS3'),
+  ds1OrDs05('DS1/DS05');
+
+  const LevelingInstrumentClass(this.label);
+  final String label;
+}
+
+/// 三等水准读数方法（GB/T 12898—2009 表 7）。
+enum LevelingReadingMethod {
+  /// 中丝读数法：黑红面读数差 ≤ 2.0 mm，高差之差 ≤ 3.0 mm。
+  middleWire('中丝读数法'),
+
+  /// 光学测微法：黑红面读数差 ≤ 1.0 mm，高差之差 ≤ 1.5 mm。
+  opticalMicrometer('光学测微法');
+
+  const LevelingReadingMethod(this.label);
+  final String label;
+}
+
+/// GB/T 12898—2009（表 6 / 表 7 / 表 9）三、四等水准测量限差集合。
+class LevelingSpec {
+  const LevelingSpec({
+    required this.grade,
+    required this.sightLimitM,
+    required this.distanceDiffToleranceM,
+    required this.cumulativeToleranceM,
+    required this.constantToleranceMm,
+    required this.heightDifferenceLimitMm,
+    required this.closureLengthCoefficient,
+    required this.closureStationCoefficient,
+  });
+
+  final LevelingGrade grade;
+  final double sightLimitM;
+  final double distanceDiffToleranceM;
+  final double cumulativeToleranceM;
+  final double constantToleranceMm;
+  final double heightDifferenceLimitMm;
+  final double closureLengthCoefficient;
+  final double closureStationCoefficient;
+}
+
+/// 按 GB/T 12898—2009（表 6、表 7、表 9）返回三/四等水准限差。
+///
+/// 四等前后视距差默认 5.0 m（兼容 GB 50026-2020），可切换为 3.0 m（GB/T 12898—2009）。
+LevelingSpec levelingSpecFor({
+  required LevelingGrade grade,
+  LevelingInstrumentClass instrument = LevelingInstrumentClass.ds3,
+  LevelingReadingMethod readingMethod = LevelingReadingMethod.middleWire,
+  bool mountain = false,
+  double fourthDistanceDiffLimitM = kDoubleStaffDistanceDiffToleranceM,
+}) {
+  if (grade == LevelingGrade.third) {
+    final micrometer = readingMethod == LevelingReadingMethod.opticalMicrometer;
+    return LevelingSpec(
+      grade: grade,
+      sightLimitM:
+          instrument == LevelingInstrumentClass.ds1OrDs05 ? 100.0 : 75.0,
+      distanceDiffToleranceM: 2.0,
+      cumulativeToleranceM: 5.0,
+      constantToleranceMm: micrometer ? 1.0 : 2.0,
+      heightDifferenceLimitMm: micrometer ? 1.5 : 3.0,
+      closureLengthCoefficient: mountain ? 15.0 : 12.0,
+      closureStationCoefficient: 4.0,
+    );
+  }
+  return LevelingSpec(
+    grade: grade,
+    sightLimitM:
+        instrument == LevelingInstrumentClass.ds1OrDs05 ? 150.0 : 100.0,
+    distanceDiffToleranceM:
+        (fourthDistanceDiffLimitM - kStrictStationDistanceDiffM).abs() < 1e-9
+            ? kStrictStationDistanceDiffM
+            : kDoubleStaffDistanceDiffToleranceM,
+    cumulativeToleranceM: kDoubleStaffCumulativeToleranceM,
+    constantToleranceMm: kDoubleStaffConstantToleranceMm,
+    heightDifferenceLimitMm: 5.0,
+    closureLengthCoefficient: mountain ? 25.0 : 20.0,
+    closureStationCoefficient: 6.0,
+  );
+}
+
+/// 水准高程单站/连续推算输入（支持后视 a + 前视 b，或直接输入高差 h）。
+class LevelingElevationInput {
+  const LevelingElevationInput({
+    required this.pointName,
+    this.backSightM,
+    this.foreSightM,
+    this.directDiffM,
+  });
+
+  final String pointName;
+  final double? backSightM;
+  final double? foreSightM;
+  final double? directDiffM;
+}
+
+/// 水准高程连续推算单站成果。
+class LevelingElevationStep {
+  const LevelingElevationStep({
+    required this.index,
+    required this.pointName,
+    required this.sightHeightM,
+    required this.heightDiffM,
+    required this.elevationM,
+  });
+
+  final int index;
+  final String pointName;
+
+  /// 视线高 H_i = H_A + a（直接输入高差模式时为 null）。
+  final double? sightHeightM;
+
+  /// 本站高差 h = a - b（或直接输入高差）。
+  final double heightDiffM;
+
+  /// 前视/待定点高程 H_B = H_A + h。
+  final double elevationM;
+}
+
+/// 水准高程连续推算总成果。
+class LevelingElevationChainResult {
+  const LevelingElevationChainResult({
+    required this.startElevationM,
+    required this.steps,
+    required this.totalDiffM,
+    required this.finalElevationM,
+  });
+
+  final double startElevationM;
+  final List<LevelingElevationStep> steps;
+  final double totalDiffM;
+  final double finalElevationM;
+}
+
+/// 水准高程单站/连续推算：
+/// 给定起点高程 H_A 与逐站读数 (a, b) 或直接高差 h，计算每站视线高 H_i = H_prev + a、
+/// 高差 h = a - b 与前视高程 H_B = H_i - b。
+LevelingElevationChainResult levelingElevationChain({
+  required double startElevationM,
+  required List<LevelingElevationInput> inputs,
+}) {
+  if (!startElevationM.isFinite) {
+    throw ArgumentError.value(startElevationM, 'startElevationM', '起点高程必须是有限数');
+  }
+  final steps = <LevelingElevationStep>[];
+  var currentH = startElevationM;
+  var totalDiff = 0.0;
+  for (var i = 0; i < inputs.length; i++) {
+    final item = inputs[i];
+    double? sightHeight;
+    final double diff;
+    if (item.backSightM != null && item.foreSightM != null) {
+      if (!item.backSightM!.isFinite || !item.foreSightM!.isFinite) {
+        throw ArgumentError('后视/前视读数必须是有限数');
+      }
+      sightHeight = currentH + item.backSightM!;
+      diff = item.backSightM! - item.foreSightM!;
+      currentH = sightHeight - item.foreSightM!;
+    } else if (item.directDiffM != null) {
+      if (!item.directDiffM!.isFinite) {
+        throw ArgumentError('直接高差必须是有限数');
+      }
+      diff = item.directDiffM!;
+      currentH += diff;
+    } else {
+      throw ArgumentError('每站必须提供后视与前视读数，或提供直接高差');
+    }
+    totalDiff += diff;
+    steps.add(LevelingElevationStep(
+      index: i + 1,
+      pointName: item.pointName,
+      sightHeightM: sightHeight,
+      heightDiffM: diff,
+      elevationM: currentH,
+    ));
+  }
+  return LevelingElevationChainResult(
+    startElevationM: startElevationM,
+    steps: steps,
+    totalDiffM: totalDiff,
+    finalElevationM: currentH,
+  );
+}
+
+/// 三角高程测量计算结果。
+class TrigElevationResult {
+  const TrigElevationResult({
+    required this.horizontalDistanceM,
+    required this.slopeDistanceM,
+    required this.verticalAngleRad,
+    required this.rawDiffM,
+    required this.curvatureRefractionM,
+    required this.heightDiffM,
+    required this.targetElevationM,
+  });
+
+  final double horizontalDistanceM;
+  final double slopeDistanceM;
+  final double verticalAngleRad;
+
+  /// 初算高差 h_0 = D·tan(α) 或 S·sin(α)。
+  final double rawDiffM;
+
+  /// 球气差改正 f = (1 - k) / (2R) · D^2。
+  final double curvatureRefractionM;
+
+  /// 总高差 h = h_0 + i - v + f。
+  final double heightDiffM;
+
+  /// 待定点高程 H_B = H_A + h。
+  final double targetElevationM;
+}
+
+/// 三角高程测量计算（支持斜距 S 或平距 D、竖直角 α 或天顶距 Z、球气差改正）。
+///
+/// 公式：
+/// - 若输入天顶距 Z，则 α = π/2 - Z；
+/// - 若输入斜距 S：D = S·cos(α)，h_0 = S·sin(α)；
+/// - 若输入平距 D：h_0 = D·tan(α)，S = D / cos(α)；
+/// - 球气差改正 f = (1 - k) / (2R) · D^2（默认 k = 0.14, R = 6371000 m）；
+/// - h = h_0 + i - v + f，H_B = H_A + h。
+TrigElevationResult trigElevation({
+  required double startElevationM,
+  double? slopeDistanceM,
+  double? horizontalDistanceM,
+  double? verticalAngleRad,
+  double? zenithAngleRad,
+  double instrumentHeightM = 0.0,
+  double targetHeightM = 0.0,
+  bool applyCurvatureRefraction = true,
+  double refractionK = 0.14,
+  double earthRadiusM = 6371000.0,
+}) {
+  if (!startElevationM.isFinite ||
+      !instrumentHeightM.isFinite ||
+      !targetHeightM.isFinite ||
+      !refractionK.isFinite ||
+      !earthRadiusM.isFinite ||
+      earthRadiusM <= 0) {
+    throw ArgumentError('三角高程参数必须为有效有限数且地球半径大于 0');
+  }
+  final double alpha;
+  if (verticalAngleRad != null) {
+    if (!verticalAngleRad.isFinite) {
+      throw ArgumentError.value(verticalAngleRad, 'verticalAngleRad', '竖直角无效');
+    }
+    alpha = verticalAngleRad;
+  } else if (zenithAngleRad != null) {
+    if (!zenithAngleRad.isFinite) {
+      throw ArgumentError.value(zenithAngleRad, 'zenithAngleRad', '天顶距无效');
+    }
+    alpha = math.pi / 2 - zenithAngleRad;
+  } else {
+    throw ArgumentError('必须提供竖直角 α 或天顶距 Z');
+  }
+
+  final cosA = math.cos(alpha);
+  final sinA = math.sin(alpha);
+  final double d;
+  final double s;
+  final double rawDiff;
+  if (slopeDistanceM != null) {
+    if (!slopeDistanceM.isFinite || slopeDistanceM < 0) {
+      throw ArgumentError.value(slopeDistanceM, 'slopeDistanceM', '斜距必须为非负有限数');
+    }
+    s = slopeDistanceM;
+    d = s * cosA;
+    rawDiff = s * sinA;
+  } else if (horizontalDistanceM != null) {
+    if (!horizontalDistanceM.isFinite || horizontalDistanceM < 0) {
+      throw ArgumentError.value(
+          horizontalDistanceM, 'horizontalDistanceM', '平距必须为非负有限数');
+    }
+    if (cosA.abs() < 1e-12) {
+      throw ArgumentError('竖直角接近 ±90°，无法由平距计算三角高程');
+    }
+    d = horizontalDistanceM;
+    s = d / cosA;
+    rawDiff = d * math.tan(alpha);
+  } else {
+    throw ArgumentError('必须提供斜距 S 或平距 D');
+  }
+
+  final curvatureRefraction = applyCurvatureRefraction
+      ? ((1.0 - refractionK) / (2.0 * earthRadiusM)) * d * d
+      : 0.0;
+  final diff = rawDiff + instrumentHeightM - targetHeightM + curvatureRefraction;
+  return TrigElevationResult(
+    horizontalDistanceM: d,
+    slopeDistanceM: s,
+    verticalAngleRad: alpha,
+    rawDiffM: rawDiff,
+    curvatureRefractionM: curvatureRefraction,
+    heightDiffM: diff,
+    targetElevationM: startElevationM + diff,
   );
 }
