@@ -492,9 +492,8 @@ class FormulaPage extends StatefulWidget {
 
 class _FormulaPageState extends State<FormulaPage> {
   FormulaInputMode _mode = FormulaInputMode.diagram;
-  final _expr = TextEditingController(text: 'sqrt((x2-x1)^2 + (y2-y1)^2)');
-  final _vars =
-      TextEditingController(text: 'x1=1000, y1=2000, x2=1100, y2=2050');
+  final _expr = TextEditingController();
+  final _vars = TextEditingController();
   String? _result;
   String? _error;
 
@@ -520,7 +519,7 @@ class _FormulaPageState extends State<FormulaPage> {
   }
 
   void _compute({bool notify = false}) {
-    if (!mounted) return;
+    if (!mounted || _expr.text.trim().isEmpty) return;
     final settings = SettingsScope.read(context);
     try {
       final v = ExpressionEvaluator.evaluate(
@@ -580,6 +579,18 @@ class _FormulaPageState extends State<FormulaPage> {
       else if (_mode == FormulaInputMode.blocks)
         const FormulaBlockBuilderView()
       else ...[
+        Wrap(children: [
+          for (final sample in [true, false])
+            TextButton(
+                child: LocalText(sample ? '填入示例' : '清空'),
+                onPressed: () => setState(() {
+                      _expr.text = sample ? 'sqrt((x2-x1)^2 + (y2-y1)^2)' : '';
+                      _vars.text =
+                          sample ? 'x1=1000, y1=2000, x2=1100, y2=2050' : '';
+                      _result = _error = null;
+                      if (sample) _compute();
+                    }))
+        ]),
         InputCard(
           title: '表达式计算',
           caption: '支持 + − × ÷ ^ 与 sqrt、sin、cos、tan、atan2、abs、ln 等函数；'
@@ -736,10 +747,7 @@ class _FormulaDetailPageState extends State<FormulaDetailPage> {
   void initState() {
     super.initState();
     _controllers = {
-      for (final v in widget.formula.variables)
-        v.key: TextEditingController(
-          text: v.defaultValue == null ? '' : _trim(v.defaultValue!),
-        ),
+      for (final v in widget.formula.variables) v.key: TextEditingController(),
     };
     WidgetsBinding.instance.addPostFrameCallback((_) => _compute());
   }
@@ -767,6 +775,12 @@ class _FormulaDetailPageState extends State<FormulaDetailPage> {
       if (t.isEmpty || t == '-' || t == '.') continue;
       final v = double.tryParse(t);
       if (v != null) vars[e.key] = v;
+    }
+    if (vars.length != _controllers.length) {
+      setState(() {
+        _result = _error = null;
+      });
+      return;
     }
     try {
       final v = ExpressionEvaluator.evaluate(
@@ -822,6 +836,19 @@ class _FormulaDetailPageState extends State<FormulaDetailPage> {
           ),
         ),
         const SizedBox(height: Insets.l),
+        Wrap(children: [
+          for (final sample in [true, false])
+            TextButton(
+                onPressed: () {
+                  for (final v in f.variables) {
+                    _controllers[v.key]!.text = sample && v.defaultValue != null
+                        ? _trim(v.defaultValue!)
+                        : '';
+                  }
+                  _compute();
+                },
+                child: LocalText(sample ? '填入示例' : '清空'))
+        ]),
         for (final v in f.variables) ...[
           FieldShell(
             label: v.label,

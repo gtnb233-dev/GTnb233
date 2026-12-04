@@ -543,7 +543,7 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
               label: _el(context, '顶点坐标表', 'Vertex Coordinate Table'),
               unit: u.symbol,
               addLabel: _el(context, '添加顶点', 'Add Vertex'),
-              minRows: 3,
+              minRows: 1,
               showRowIndex: false,
               syncKey: u,
               controllers: [_points],
@@ -568,14 +568,12 @@ class _AreaPageState extends State<AreaPage> with DraftMixin<AreaPage> {
                   kind: TableCellKind.number,
                   width: 112,
                   flex: 6,
-                  hint: '1000.000',
                 ),
                 TableInputColumn(
                   title: 'Y (${u.symbol})',
                   kind: TableCellKind.number,
                   width: 112,
                   flex: 6,
-                  hint: '2000.000',
                 ),
               ],
               parseRows: (texts) =>
@@ -1192,7 +1190,7 @@ class _EarthworkPageState extends State<EarthworkPage>
                   'Enter in chainage order; last row spacing is disabled',
                 ),
                 addLabel: _el(context, '添加断面', 'Add Section'),
-                minRows: 2,
+                minRows: 1,
                 syncKey: u,
                 controllers: [_areas, _spacings],
                 countLabelBuilder: () => _el(
@@ -1212,7 +1210,6 @@ class _EarthworkPageState extends State<EarthworkPage>
                     kind: TableCellKind.number,
                     width: 118,
                     flex: 5,
-                    hint: '12.5',
                   ),
                   TableInputColumn(
                     title: _el(
@@ -1223,7 +1220,6 @@ class _EarthworkPageState extends State<EarthworkPage>
                     kind: TableCellKind.number,
                     width: 130,
                     flex: 5,
-                    hint: u == LengthUnit.meter ? '20.0' : '2000',
                     isCellEnabled: (row, count) => row < count - 1,
                   ),
                 ],

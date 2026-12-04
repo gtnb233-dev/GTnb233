@@ -89,7 +89,11 @@ class _ConvertPageState extends State<ConvertPage>
   }
 
   void _loadSample() {
-    _deg.text = _sampleDefaults['deg']!;
+    final mode = SettingsScope.read(context).angleMode;
+    const sampleDeg = 123 + 45 / 60 + 30 / 3600;
+    _deg.text = mode == AngleInputMode.dmsCompact
+        ? _sampleDefaults['deg']!
+        : mode.encodeDegrees(sampleDeg);
     _slope.text = _sampleDefaults['slope']!;
     _length.text = _sampleDefaults['length']!;
     setState(() {
@@ -147,17 +151,22 @@ class _ConvertPageState extends State<ConvertPage>
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
     final slopeValue = _slopeMode == 1
-        ? (_parseAngleOpt(_slope.text, s.angleMode) ?? 0)
-        : (_num(_slope) ?? 0);
-    final slopeAngleDeg = switch (_slopeMode) {
-      0 => math.atan(slopeValue / 100) * 180 / math.pi,
-      1 => slopeValue,
-      _ => math.atan(slopeValue / 1000) * 180 / math.pi,
-    };
-    final percent = math.tan(slopeAngleDeg * math.pi / 180) * 100;
+        ? _parseAngleOpt(_slope.text, s.angleMode)
+        : _num(_slope);
+    final slopeAngleDeg = slopeValue == null
+        ? null
+        : switch (_slopeMode) {
+            0 => math.atan(slopeValue / 100) * 180 / math.pi,
+            1 => slopeValue,
+            _ => math.atan(slopeValue / 1000) * 180 / math.pi,
+          };
+    final percent = slopeAngleDeg == null
+        ? null
+        : math.tan(slopeAngleDeg * math.pi / 180) * 100;
     const toMeter = [1.0, 1000.0, 0.01, 0.001, 0.3048];
     const unitLabels = ['m', 'km', 'cm', 'mm', 'ft'];
-    final meters = (_num(_length) ?? 0) * toMeter[_lengthUnit];
+    final lengthRaw = _num(_length);
+    final meters = lengthRaw == null ? null : lengthRaw * toMeter[_lengthUnit];
     return SheetTable(
       title: isZh ? '单位换算' : 'Unit & Angle Conversion',
       rows: <List<String>>[
@@ -205,37 +214,41 @@ class _ConvertPageState extends State<ConvertPage>
             '',
           ],
         ],
-        <String>[
-          isZh ? '坡度' : 'Slope',
-          isZh ? '坡度角' : 'Slope Angle',
-          fmtAngle(slopeAngleDeg, secDigits: 1),
-          '',
+        if (slopeAngleDeg != null && percent != null) ...<List<String>>[
+          <String>[
+            isZh ? '坡度' : 'Slope',
+            isZh ? '坡度角' : 'Slope Angle',
+            fmtAngle(slopeAngleDeg, secDigits: 1),
+            '',
+          ],
+          <String>[
+            isZh ? '坡度' : 'Slope',
+            isZh ? '百分比坡度' : 'Percent Grade',
+            fmt(percent, 4),
+            '%',
+          ],
+          <String>[
+            isZh ? '坡度' : 'Slope',
+            isZh ? '千分数' : 'Permille Grade',
+            fmt(percent * 10, 3),
+            '‰',
+          ],
         ],
-        <String>[
-          isZh ? '坡度' : 'Slope',
-          isZh ? '百分比坡度' : 'Percent Grade',
-          fmt(percent, 4),
-          '%',
-        ],
-        <String>[
-          isZh ? '坡度' : 'Slope',
-          isZh ? '千分数' : 'Permille Grade',
-          fmt(percent * 10, 3),
-          '‰',
-        ],
-        <String>[
-          isZh ? '长度' : 'Length',
-          isZh ? '输入值' : 'Input',
-          _length.text.trim(),
-          unitLabels[_lengthUnit],
-        ],
-        for (var i = 0; i < toMeter.length; i++)
+        if (meters != null) ...<List<String>>[
           <String>[
             isZh ? '长度' : 'Length',
-            isZh ? '换算为 ${unitLabels[i]}' : 'Convert to ${unitLabels[i]}',
-            fmt(meters / toMeter[i], 6),
-            unitLabels[i]
+            isZh ? '输入值' : 'Input',
+            _length.text.trim(),
+            unitLabels[_lengthUnit],
           ],
+          for (var i = 0; i < toMeter.length; i++)
+            <String>[
+              isZh ? '长度' : 'Length',
+              isZh ? '换算为 ${unitLabels[i]}' : 'Convert to ${unitLabels[i]}',
+              fmt(meters / toMeter[i], 6),
+              unitLabels[i]
+            ],
+        ],
       ],
       notes: isZh
           ? const [
@@ -265,19 +278,25 @@ class _ConvertPageState extends State<ConvertPage>
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
     final dms = deg == null ? null : degToDms(deg, secDigits: s.angleSecDigits);
     final slopeValue = _slopeMode == 1
-        ? (_parseAngleOpt(_slope.text, s.angleMode) ?? 0)
-        : (_num(_slope) ?? 0);
+        ? _parseAngleOpt(_slope.text, s.angleMode)
+        : _num(_slope);
     // 统一换算到「坡度角」
-    final slopeAngleDeg = switch (_slopeMode) {
-      0 => math.atan(slopeValue / 100) * 180 / math.pi,
-      1 => slopeValue,
-      _ => math.atan(slopeValue / 1000) * 180 / math.pi,
-    };
-    final percent = math.tan(slopeAngleDeg * math.pi / 180) * 100;
-    final permille = percent * 10;
+    final slopeAngleDeg = slopeValue == null
+        ? null
+        : switch (_slopeMode) {
+            0 => math.atan(slopeValue / 100) * 180 / math.pi,
+            1 => slopeValue,
+            _ => math.atan(slopeValue / 1000) * 180 / math.pi,
+          };
+    final percent = slopeAngleDeg == null
+        ? null
+        : math.tan(slopeAngleDeg * math.pi / 180) * 100;
+    final permille = percent == null ? null : percent * 10;
     const toMeter = [1.0, 1000.0, 0.01, 0.001, 0.3048];
     const unitLabels = ['m', 'km', 'cm', 'mm', 'ft'];
-    final meters = (_num(_length) ?? 0) * toMeter[_lengthUnit];
+    final lengthRaw = _num(_length);
+    final meters = lengthRaw == null ? null : lengthRaw * toMeter[_lengthUnit];
+    final allBlank = deg == null && slopeValue == null && lengthRaw == null;
 
     return DetailScaffold(
       title: _cl(context, '单位换算', 'Unit & Angle Conversion'),
@@ -308,9 +327,10 @@ class _ConvertPageState extends State<ConvertPage>
           liveCalcBuilder: (ctx) => [
             if (deg != null)
               '${fmt(deg, 6)}° × π ÷ 180 = ${fmt(degToRad(deg), 9)} rad',
-            'i = tan(${fmt(slopeAngleDeg, 6)}°) × 100 = ${fmt(percent, 4)}%',
-            if (_num(_length) case final length?)
-              '${fmt(length, 6)} × ${toMeter[_lengthUnit]} = ${fmt(meters, 6)} m',
+            if (slopeAngleDeg != null && percent != null)
+              'i = tan(${fmt(slopeAngleDeg, 6)}°) × 100 = ${fmt(percent, 4)}%',
+            if (lengthRaw != null && meters != null)
+              '${fmt(lengthRaw, 6)} × ${toMeter[_lengthUnit]} = ${fmt(meters, 6)} m',
           ],
         ),
         InputCard(
@@ -435,33 +455,34 @@ class _ConvertPageState extends State<ConvertPage>
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: Insets.s),
-          child: ResultGrid(
-            items: [
-              ResultTile(
-                label: _cl(context, '坡度角', 'Slope Angle'),
-                value: fmtAngle(slopeAngleDeg, secDigits: s.angleSecDigits),
-                emphasis: true,
-                copyable: true,
-              ),
-              ResultTile(
-                label: _cl(context, '百分比坡度', 'Percent Grade'),
-                value: '${fmt(percent, 4)}%',
-                emphasis: true,
-              ),
-              ResultTile(
-                label: _cl(context, '千分数', 'Permille Grade'),
-                value: '${fmt(permille, 3)}‰',
-              ),
-              ResultTile(
-                label: _cl(context, '每 100m 升降', 'Rise / Run (per 100m)'),
-                value: fmt(percent, 3),
-                unit: 'm',
-              ),
-            ],
+        if (slopeAngleDeg != null && percent != null && permille != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Insets.s),
+            child: ResultGrid(
+              items: [
+                ResultTile(
+                  label: _cl(context, '坡度角', 'Slope Angle'),
+                  value: fmtAngle(slopeAngleDeg, secDigits: s.angleSecDigits),
+                  emphasis: true,
+                  copyable: true,
+                ),
+                ResultTile(
+                  label: _cl(context, '百分比坡度', 'Percent Grade'),
+                  value: '${fmt(percent, 4)}%',
+                  emphasis: true,
+                ),
+                ResultTile(
+                  label: _cl(context, '千分数', 'Permille Grade'),
+                  value: '${fmt(permille, 3)}‰',
+                ),
+                ResultTile(
+                  label: _cl(context, '每 100m 升降', 'Rise / Run (per 100m)'),
+                  value: fmt(percent, 3),
+                  unit: 'm',
+                ),
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: Insets.l),
         InputCard(
           step: 3,
@@ -500,24 +521,29 @@ class _ConvertPageState extends State<ConvertPage>
             ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: Insets.s),
-          child: ResultGrid(
-            items: [
-              for (var i = 0; i < toMeter.length; i++)
-                ResultTile(
-                  label: _cl(
-                    context,
-                    '换算为 ${unitLabels[i]}',
-                    'In ${unitLabels[i]}',
+        if (meters != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Insets.s),
+            child: ResultGrid(
+              items: [
+                for (var i = 0; i < toMeter.length; i++)
+                  ResultTile(
+                    label: _cl(
+                      context,
+                      '换算为 ${unitLabels[i]}',
+                      'In ${unitLabels[i]}',
+                    ),
+                    value: fmt(meters / toMeter[i], 6),
+                    unit: unitLabels[i],
+                    emphasis: i == 0,
                   ),
-                  value: fmt(meters / toMeter[i], 6),
-                  unit: unitLabels[i],
-                  emphasis: i == 0,
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
+        if (allBlank) ...[
+          const SizedBox(height: Insets.m),
+          EmptyResultCard(onLoadSample: _loadSample),
+        ],
         const SizedBox(height: Insets.l),
         // 象限角换算（§4.4）单独立页，入口放在角度换算旁边。
         SurfaceCard(

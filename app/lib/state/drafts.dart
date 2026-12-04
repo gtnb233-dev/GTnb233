@@ -323,13 +323,6 @@ class DraftStore extends ChangeNotifier {
   }
 
   Future<void> clear(String pageId) async {
-    _timers.remove(pageId)?.cancel();
-    final title = _cache[pageId]?['_title'];
-    if (title != null) {
-      _cache[pageId] = {'_title': title, 'rowCount': '1'};
-      await _flush(pageId);
-      return;
-    }
     await _removeDraft(pageId);
   }
 

@@ -1741,7 +1741,7 @@ class _ProjectionPageState extends State<ProjectionPage>
                   ? _pl(context, '每行：点名 / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)', 'Name / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)')
                   : _pl(context, '每行：点名 / X / Y / Z / X′ / Y′ / Z′', 'Name / X / Y / Z / X′ / Y′ / Z′'),
               addLabel: _pl(context, '添加公共点', 'Add Point'),
-              minRows: 3,
+              minRows: 1,
               showRowIndex: false,
               syncKey: _helmertFromGeodetic,
               controllers: [_helmertPts],
@@ -1760,16 +1760,16 @@ class _ProjectionPageState extends State<ProjectionPage>
                         autoName: true,
                         autoNamePrefix: 'P',
                       ),
-                      const TableInputColumn(title: 'B (°)', width: 92, hint: '39.9'),
+                      const TableInputColumn(title: 'B (°)', width: 92),
                       const TableInputColumn(
-                          title: 'L (°)', width: 96, hint: '116.4'),
-                      const TableInputColumn(title: 'H (m)', width: 78, hint: '50.0'),
+                          title: 'L (°)', width: 96),
+                      const TableInputColumn(title: 'H (m)', width: 78),
                       const TableInputColumn(
-                          title: 'X (m)', width: 108, hint: '-2178647'),
+                          title: 'X (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Y (m)', width: 108, hint: '4388877'),
+                          title: 'Y (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Z (m)', width: 108, hint: '4069526'),
+                          title: 'Z (m)', width: 108),
                     ]
                   : [
                       TableInputColumn(
@@ -1781,17 +1781,17 @@ class _ProjectionPageState extends State<ProjectionPage>
                         autoNamePrefix: 'P',
                       ),
                       const TableInputColumn(
-                          title: 'X (m)', width: 108, hint: '-2178657'),
+                          title: 'X (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Y (m)', width: 108, hint: '4388876'),
+                          title: 'Y (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Z (m)', width: 108, hint: '4069505'),
+                          title: 'Z (m)', width: 108),
                       const TableInputColumn(
-                          title: 'X′ (m)', width: 108, hint: '-2178647'),
+                          title: 'X′ (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Y′ (m)', width: 108, hint: '4388877'),
+                          title: 'Y′ (m)', width: 108),
                       const TableInputColumn(
-                          title: 'Z′ (m)', width: 108, hint: '4069526'),
+                          title: 'Z′ (m)', width: 108),
                     ],
               parseRows: (texts) => _parseNamedTupleRows(texts[0], 6),
               serializeRows: (rows) => [_serializeNamedTupleRows(rows, 6)],
@@ -2524,7 +2524,7 @@ class _ProjectionPageState extends State<ProjectionPage>
               'Enter source X/Y and target X′/Y′ pairs',
             ),
             addLabel: _pl(context, '添加公共点', 'Add Point'),
-            minRows: 2,
+            minRows: 1,
             showRowIndex: false,
             controllers: [_pairs],
             countLabelBuilder: () => _pl(
@@ -2542,10 +2542,10 @@ class _ProjectionPageState extends State<ProjectionPage>
                 autoNamePrefix: 'P',
                 autoNameSingleLetter: true,
               ),
-              const TableInputColumn(title: 'X (m)', width: 100, hint: '1000.000'),
-              const TableInputColumn(title: 'Y (m)', width: 100, hint: '2000.000'),
-              const TableInputColumn(title: 'X′ (m)', width: 100, hint: '2217.197'),
-              const TableInputColumn(title: 'Y′ (m)', width: 100, hint: '-336.781'),
+              const TableInputColumn(title: 'X (m)', width: 100),
+              const TableInputColumn(title: 'Y (m)', width: 100),
+              const TableInputColumn(title: 'X′ (m)', width: 100),
+              const TableInputColumn(title: 'Y′ (m)', width: 100),
             ],
             parseRows: (texts) => _parseNamedTupleRows(texts[0], 4),
             serializeRows: (rows) => [_serializeNamedTupleRows(rows, 4)],

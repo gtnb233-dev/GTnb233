@@ -411,7 +411,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
       out.add(fixed);
     }
     while (out.length < widget.minRows) {
-      out.add(_makeBlankRowValues(out));
+      out.add(List.filled(colCount, ''));
     }
     return out;
   }
@@ -539,9 +539,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
     if (index < 0 || index >= _rows.length) return;
     if (_rows.length <= widget.minRows) {
       for (var c = 0; c < widget.columns.length; c++) {
-        if (!widget.columns[c].autoName) {
-          _rows[index].cells[c].clear();
-        }
+        _rows[index].cells[c].clear();
       }
       _syncToControllers(notify: true);
       setState(() {});
@@ -1143,7 +1141,7 @@ class MatrixTableInput extends StatefulWidget {
     this.unit,
     this.helper,
     this.countLabel,
-    this.minRows = 2,
+    this.minRows = 1,
     this.minCols = 2,
     this.cellWidth = 76,
     this.textFallbackBuilder,
@@ -1662,7 +1660,6 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
                                           onChanged: (_) =>
                                               _syncOut(notify: true),
                                           decoration: InputDecoration(
-                                            hintText: '0.0',
                                             hintStyle: TextStyle(
                                               fontSize: 12.5,
                                               color: scheme.onSurfaceVariant

@@ -130,6 +130,14 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
+        if (elevationTool != null)
+          Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                  key: const ValueKey('android-quick-elevation'),
+                  onPressed: () => openTool(context, elevationTool),
+                  icon: Icon(elevationTool.icon),
+                  label: LocalText(elevationTool.title))),
         if (tools.isNotEmpty) const SectionHeader(title: '常用工具'),
         if (tools.isNotEmpty)
           SurfaceCard(

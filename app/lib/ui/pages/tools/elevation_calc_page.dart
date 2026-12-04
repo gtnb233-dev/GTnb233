@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'elevation_pad.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -75,6 +76,10 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   _TrigAngleMode _angleMode = _TrigAngleMode.vertical;
   bool _applyCurvatureRefraction = true;
 
+  final _padData = TextEditingController();
+  ElevationPad _pad = ElevationPad();
+  void _savePad() => setState(() => _padData.text = _pad.save());
+
   // 水准高程输入（默认空白）
   final _levStartName = TextEditingController();
   final _levStartH = TextEditingController();
@@ -107,6 +112,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
 
   @override
   Map<String, TextEditingController> get draftFields => {
+        'keypad': _padData,
         'mode': _modeCtrl,
         'distMode': _distModeCtrl,
         'angleMode': _angleModeCtrl,
@@ -150,6 +156,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   }
 
   void _restoreFromControllers() {
+    _pad = ElevationPad.restore(_padData.text);
     if (_modeCtrl.text == 'trig') {
       _mode = _ElevationCalcMode.trig;
     } else if (_modeCtrl.text == 'leveling') {
@@ -225,9 +232,8 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     _syncingRows = true;
     try {
       final hasAny = _rows.any((r) => !r.isBlank);
-      _levRowsJson.text = hasAny
-          ? json.encode([for (final r in _rows) r.toJson()])
-          : '';
+      _levRowsJson.text =
+          hasAny ? json.encode([for (final r in _rows) r.toJson()]) : '';
     } finally {
       _syncingRows = false;
     }
@@ -238,6 +244,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     for (final r in _rows) {
       r.dispose();
     }
+    _padData.dispose();
     _levStartName.dispose();
     _levStartH.dispose();
     _levRowsJson.dispose();
@@ -258,7 +265,16 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   double? _parseNum(TextEditingController c) {
     final t = c.text.trim();
     if (t.isEmpty) return null;
-    return double.tryParse(t);
+    final v = double.tryParse(t);
+    return (v != null && v.isFinite) ? v : null;
+  }
+
+  /// 可选数字字段：留空取 [fallback]，若非空但格式非法（如孤立 `-`/`.`）则返回 null 以阻断静默误算。
+  double? _parseOptionalNum(TextEditingController c, double fallback) {
+    final t = c.text.trim();
+    if (t.isEmpty) return fallback;
+    final v = double.tryParse(t);
+    return (v != null && v.isFinite) ? v : null;
   }
 
   double? _parseAngleDeg(String text, AngleInputMode mode) {
@@ -286,7 +302,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   void _calc() {
     if (!mounted) return;
     final settings = SettingsScope.read(context);
-    final u = settings.lengthUnit;
+    const u = LengthUnit.meter;
     if (_mode == _ElevationCalcMode.leveling) {
       if (_isLevelingBlank) {
         setState(() {
@@ -310,9 +326,18 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
         final a = _parseNum(r.backSight);
         final b = _parseNum(r.foreSight);
         final h = _parseNum(r.directDiff);
-        final ptName = r.name.text.trim().isEmpty
-            ? 'TP${i + 1}'
-            : r.name.text.trim();
+        final ptName =
+            r.name.text.trim().isEmpty ? 'TP${i + 1}' : r.name.text.trim();
+        final hasBadA = r.backSight.text.trim().isNotEmpty && a == null;
+        final hasBadB = r.foreSight.text.trim().isNotEmpty && b == null;
+        final hasBadH = r.directDiff.text.trim().isNotEmpty && h == null;
+        if (hasBadA || hasBadB || hasBadH) {
+          setState(() {
+            _levResult = null;
+            _error = '请输入有效数值';
+          });
+          return;
+        }
         if (a != null && b != null) {
           inputs.add(LevelingElevationInput(
             pointName: ptName,
@@ -373,10 +398,17 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
         return;
       }
       final angleRad = degToRad(degVal);
-      final instH = _parseNum(_trigInstrumentH) ?? 0.0;
-      final targH = _parseNum(_trigTargetH) ?? 0.0;
-      final kVal = _parseNum(_trigK) ?? 0.14;
-      final rVal = _parseNum(_trigRadius) ?? 6371000.0;
+      final instH = _parseOptionalNum(_trigInstrumentH, 0.0);
+      final targH = _parseOptionalNum(_trigTargetH, 0.0);
+      final kVal = _parseOptionalNum(_trigK, 0.14);
+      final rVal = _parseOptionalNum(_trigRadius, 6371000.0);
+      if (instH == null || targH == null || kVal == null || rVal == null) {
+        setState(() {
+          _trigResult = null;
+          _error = '请输入有效数值';
+        });
+        return;
+      }
       if (dist < 0 || rVal <= 0) {
         setState(() {
           _trigResult = null;
@@ -387,8 +419,9 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
       try {
         final res = trigElevation(
           startElevationM: u.toMeters(hA),
-          slopeDistanceM:
-              _distanceMode == _TrigDistanceMode.slope ? u.toMeters(dist) : null,
+          slopeDistanceM: _distanceMode == _TrigDistanceMode.slope
+              ? u.toMeters(dist)
+              : null,
           horizontalDistanceM: _distanceMode == _TrigDistanceMode.horizontal
               ? u.toMeters(dist)
               : null,
@@ -434,15 +467,10 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
 
   void _loadSample() {
     if (_mode == _ElevationCalcMode.leveling) {
-      _levStartName.text = 'BM1';
-      _levStartH.text = '50.000';
-      setState(() {
-        _replaceRows([
-          _LevelingStationRow(name: 'TP1', backSight: '1.542', foreSight: '1.128'),
-          _LevelingStationRow(name: 'B', backSight: '1.635', foreSight: '1.210'),
-        ]);
-      });
-      _serializeRows();
+      _pad.inputs.setAll(0, ['50.000', '1.571', '1.385']);
+      _pad.recordStation();
+      _pad.recall(_pad.end!);
+      _savePad();
     } else {
       final mode = SettingsScope.read(context).angleMode;
       final sampleDeg = _angleMode == _TrigAngleMode.vertical ? 5.5 : 84.5;
@@ -462,6 +490,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   }
 
   void _clear() {
+    _pad = ElevationPad();
     clearDraft();
     setState(() {
       _levStartName.clear();
@@ -485,17 +514,23 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     final strings = SurveyStrings.of(context);
     final tr = strings.translate;
     final settings = SettingsScope.read(context);
-    final u = settings.lengthUnit;
+    const u = LengthUnit.meter;
     final digits = u.displayDigits(settings.coordDigits);
     final unit = u.symbol;
     if (_mode == _ElevationCalcMode.leveling) {
+      if (_pad.records.isNotEmpty || _isLevelingBlank) {
+        return SheetTable(title: tr('高程测量计算器'), rows: [
+          [tr('表达式'), '${tr('结果')} (m)'],
+          for (final item in _pad.records)
+            [item.expression, fmt(item.value, digits)]
+        ]);
+      }
       final res = _levResult;
       if (res == null) {
         return SheetTable(title: tr('高程测量计算器'), rows: const []);
       }
-      final startName = _levStartName.text.trim().isEmpty
-          ? 'BM1'
-          : _levStartName.text.trim();
+      final startName =
+          _levStartName.text.trim().isEmpty ? 'BM1' : _levStartName.text.trim();
       return SheetTable(
         title: tr('高程测量计算器'),
         rows: [
@@ -555,7 +590,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   @override
   Widget build(BuildContext context) {
     final settings = SettingsScope.of(context);
-    final u = settings.lengthUnit;
+    const u = LengthUnit.meter;
     final digits = u.displayDigits(settings.coordDigits);
     final unit = u.symbol;
     final scheme = Theme.of(context).colorScheme;
@@ -565,7 +600,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
       toolbar: PageActions(
         pageId: draftPageId,
         buildTable: _buildTable,
-        showUnitSelector: true,
+        showUnitSelector: false,
         onUnitChanged: _calc,
         showAngleSelector: _mode == _ElevationCalcMode.trig,
         onAngleModeChanged: _calc,
@@ -581,7 +616,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
             segments: const [
               ButtonSegment(
                 value: _ElevationCalcMode.leveling,
-                label: LocalText('水准高程'),
+                label: LocalText('高程计算器'),
               ),
               ButtonSegment(
                 value: _ElevationCalcMode.trig,
@@ -599,9 +634,18 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
             },
           ),
         ),
-        if (_mode == _ElevationCalcMode.leveling)
-          ..._buildLevelingSection(context, u, digits, unit, scheme)
-        else
+        if (_mode == _ElevationCalcMode.leveling) ...[
+          ElevationKeypad(pad: _pad, onChanged: _savePad, digits: digits),
+          if (!_isLevelingBlank)
+            ExpansionTile(
+                title: const LocalText('水准高程'),
+                children:
+                    _buildLevelingSection(context, u, digits, unit, scheme)),
+          TextButton(
+              key: const ValueKey('load-sample-btn'),
+              onPressed: _loadSample,
+              child: const LocalText('填入示例')),
+        ] else
           ..._buildTrigSection(context, settings, u, digits, unit, scheme),
       ],
     );
@@ -644,7 +688,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     label: '已知高程 H_A',
                     controller: _levStartH,
                     unit: unit,
-                    hint: '0.000',
                     onChanged: (_) => _calc(),
                   ),
                 ),
@@ -677,21 +720,18 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     label: '后视 a',
                     controller: _rows[i].backSight,
                     unit: unit,
-                    hint: '0.000',
                   );
                   final foreField = NumberField(
                     key: ValueKey('elev-lev-row-$i-b'),
                     label: '前视 b',
                     controller: _rows[i].foreSight,
                     unit: unit,
-                    hint: '0.000',
                   );
                   final diffField = NumberField(
                     key: ValueKey('elev-lev-row-$i-h'),
                     label: '或直接高差 h',
                     controller: _rows[i].directDiff,
                     unit: unit,
-                    hint: '0.000',
                   );
                   final removeBtn = SkipFocusTraversal(
                     child: IconButton(
@@ -785,7 +825,8 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
               if (res.steps.length == 1 && res.steps.first.sightHeightM != null)
                 ResultTile(
                   label: '视线高 H_i',
-                  value: fmt(u.fromMeters(res.steps.first.sightHeightM!), digits),
+                  value:
+                      fmt(u.fromMeters(res.steps.first.sightHeightM!), digits),
                   unit: unit,
                 ),
             ],
@@ -915,7 +956,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     label: '已知点高程 H_A',
                     controller: _trigStartH,
                     unit: unit,
-                    hint: '0.000',
                     onChanged: (_) => _calc(),
                   ),
                 ),
@@ -929,7 +969,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     controller: _trigDistance,
                     unit: unit,
                     allowNegative: false,
-                    hint: '0.000',
                     onChanged: (_) => _calc(),
                   ),
                 ),
@@ -938,8 +977,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
             const SizedBox(height: Insets.m),
             AngleField(
               key: const ValueKey('elev-trig-angle'),
-              label:
-                  _angleMode == _TrigAngleMode.vertical ? '竖直角 α' : '天顶距 Z',
+              label: _angleMode == _TrigAngleMode.vertical ? '竖直角 α' : '天顶距 Z',
               controller: _trigAngle,
               mode: settings.angleMode,
               secDigits: settings.angleSecDigits,
@@ -954,7 +992,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     label: '仪器高 i',
                     controller: _trigInstrumentH,
                     unit: unit,
-                    hint: '0.000',
                     onChanged: (_) => _calc(),
                   ),
                 ),
@@ -965,7 +1002,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     label: '目标高 v',
                     controller: _trigTargetH,
                     unit: unit,
-                    hint: '0.000',
                     onChanged: (_) => _calc(),
                   ),
                 ),

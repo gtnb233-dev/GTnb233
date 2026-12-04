@@ -498,7 +498,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
 
   /// 方位角文本也交给草稿：AngleField(controller:) 直接读写它。
   final _azCtrl = TextEditingController();
-  double _az = 0;
+  double? _az;
   Point2? _p;
 
   @override
@@ -540,7 +540,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
         ['量', '值', '单位'],
         ['起点 X', _x.text.trim(), u.symbol],
         ['起点 Y', _y.text.trim(), u.symbol],
-        ['方位角 α', fmtAzimuth(_az, secDigits: sd), ''],
+        ['方位角 α', _az == null ? '' : fmtAzimuth(_az!, secDigits: sd), ''],
         ['水平距离 D', _dist.text.trim(), u.symbol],
         [
           '待定点 X',
@@ -605,7 +605,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
 
   @override
   void dispose() {
-    for (final c in [_x, _y, _dist]) {
+    for (final c in [_x, _y, _dist, _azCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -722,6 +722,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
         buildTable: _exportTable,
         onLoadSample: _loadSample,
         onClear: () {
+          _az = null;
           clearDraft();
           _calc();
         },
@@ -804,9 +805,9 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
           id: 'polar',
           onLoadSample: _loadSample,
           liveCalcBuilder: (ctx) => [
-            if (p != null) ...[
-              'Xₚ = X₀ + D cos(${fmtAngle(_az)}) = ${fmt(p.x, 3)} m',
-              'Yₚ = Y₀ + D sin(${fmtAngle(_az)}) = ${fmt(p.y, 3)} m',
+            if (p != null && _az != null) ...[
+              'Xₚ = X₀ + D cos(${fmtAngle(_az!)}) = ${fmt(p.x, 3)} m',
+              'Yₚ = Y₀ + D sin(${fmtAngle(_az!)}) = ${fmt(p.y, 3)} m',
             ],
           ],
         ),
@@ -863,9 +864,8 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
               mode: s.angleMode,
               secDigits: s.angleSecDigits,
               controller: _azCtrl,
-              initialDegrees: _az,
               onChanged: (v) {
-                _az = v ?? _az;
+                _az = v;
                 _calc();
               },
             ),

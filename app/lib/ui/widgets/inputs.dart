@@ -525,12 +525,6 @@ class _NumberFieldState extends State<NumberField> {
       );
     }
 
-    final defaultHint = switch (widget.lengthUnit) {
-      LengthUnit.centimeter => '0.00',
-      LengthUnit.millimeter => '0.0',
-      _ => '0.000',
-    };
-
     final field = TextField(
       controller: widget.controller,
       focusNode: _focus,
@@ -555,7 +549,7 @@ class _NumberFieldState extends State<NumberField> {
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       decoration: InputDecoration(
-        hintText: widget.hint ?? defaultHint,
+        hintText: widget.hint,
         errorText: invalid ? context.tr('请输入有效数值') : null,
         prefixIcon: prefix,
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 28),

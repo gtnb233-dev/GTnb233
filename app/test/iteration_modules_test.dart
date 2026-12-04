@@ -18,15 +18,12 @@ import 'package:survey_pro/theme/compact_workspace_theme.dart';
 import 'package:survey_pro/theme/ui_style.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/home_page.dart';
-import 'package:survey_pro/ui/pages/tools/batch_tools.dart';
-import 'package:survey_pro/ui/pages/tools/control_tools.dart';
+import 'package:survey_pro/ui/tool_router.dart';
+import 'package:survey_pro/ui/pages/tools/convert_tools.dart';
 import 'package:survey_pro/ui/pages/tools/coord_tools.dart';
-import 'package:survey_pro/ui/pages/tools/earthwork_tools.dart';
 import 'package:survey_pro/ui/pages/tools/elevation_calc_page.dart';
 import 'package:survey_pro/ui/pages/tools/four_order_leveling.dart';
-import 'package:survey_pro/ui/pages/tools/projection_tools.dart';
 import 'package:survey_pro/ui/pages/tools/quadrant_tools.dart';
-import 'package:survey_pro/ui/pages/tools/resection_page.dart';
 import 'package:survey_pro/ui/widgets/input_focus_traversal.dart';
 import 'package:survey_pro/ui/widgets/overlays.dart';
 import 'package:survey_pro/ui/widgets/results.dart';
@@ -134,8 +131,7 @@ void main() {
       expect(cpMatches.single.name, 'BM1');
     });
 
-    testWidgets('高程测量计算器：水准连续推算、三角高程球气差与清空回空白正常工作',
-        (tester) async {
+    testWidgets('高程测量计算器：水准连续推算、三角高程球气差与清空回空白正常工作', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -159,7 +155,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 默认空白态：无红色报错，展示空态卡
-      expect(find.byKey(const ValueKey('empty-result-card')), findsOneWidget);
+      expect(find.text('0 m'), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (w) => w is SurveyAlert && w.tone == AlertTone.error,
@@ -170,13 +166,19 @@ void main() {
       // 载入水准高程示例：BM1(50.000) + 两站连续推算 -> 50.839
       await loadPageSample(tester);
       expect(find.byKey(const ValueKey('empty-result-card')), findsNothing);
-      expect(find.text('50.839'), findsWidgets);
+      expect(find.text('50.186 m'), findsWidgets);
 
       // 切换到三角高程模式并载入示例，切换球气差开关后结果变化
+      await settings.setLengthUnit(LengthUnit.millimeter);
       await tester.tap(find.text('三角高程'));
       await tester.pumpAndSettle();
       await loadPageSample(tester);
       expect(find.textContaining('球气差改正'), findsWidgets);
+      final height = tester
+          .widgetList<ResultTile>(find.byType(ResultTile))
+          .singleWhere((t) => t.label == '待定点高程 H_B');
+      expect(height.unit, 'm');
+      expect(double.parse(height.value), closeTo(123.885, 0.02));
       final tilesBefore = tester
           .widgetList<ResultTile>(find.byType(ResultTile))
           .map((t) => '${t.label}:${t.value}')
@@ -218,6 +220,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-elevation-calc')), findsOneWidget);
 
+      await tester.tap(find.byKey(const ValueKey('android-quick-elevation')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ElevationCalcPage), findsOneWidget);
       // 2) Windows 桌面首页
       await tester.pumpWidget(
         AppScope(
@@ -264,6 +269,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('三角高程'));
+      await tester.pumpAndSettle();
       final textFields = find.byType(TextField);
       final count = textFields.evaluate().length;
       expect(count, greaterThanOrEqualTo(4));
@@ -315,16 +322,16 @@ void main() {
         isTrue,
       );
 
-      // 非输入按钮的鼠标/触摸点击保持正常（例如「添加转点」）
-      final beforeAddCount = find.byType(TextField).evaluate().length;
-      await tester.tap(find.text('添加转点'));
+      final beforeCount = find.byType(TextField).evaluate().length;
+      await tester
+          .ensureVisible(find.byKey(const ValueKey('elev-trig-cr-switch')));
+      await tester.tap(find.byKey(const ValueKey('elev-trig-cr-switch')));
       await tester.pumpAndSettle();
-      expect(find.byType(TextField).evaluate().length, greaterThan(beforeAddCount));
+      expect(find.byType(TextField).evaluate().length, lessThan(beforeCount));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('多页面独立 FocusScope 严格隔离，Tab 绝不串跳到其他页面或侧栏',
-        (tester) async {
+    testWidgets('多页面独立 FocusScope 严格隔离，Tab 绝不串跳到其他页面或侧栏', (tester) async {
       final pageA1 = TextEditingController();
       final pageA2 = TextEditingController();
       final pageB1 = TextEditingController();
@@ -439,7 +446,9 @@ void main() {
       final horizScroll = find.descendant(
         of: settingBar,
         matching: find.byWidgetPredicate(
-          (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
         ),
       );
       expect(horizScroll, findsNothing);
@@ -601,8 +610,7 @@ P2  50.000  -2.0  0.0
       expect(parsedJson.levelingData!.resultPoints.single.isStart, isFalse);
     });
 
-    testWidgets('可勾选导入预览：逐行取消勾选 + 仅勾选选中项回填四等水准页并立刻重算',
-        (tester) async {
+    testWidgets('可勾选导入预览：逐行取消勾选 + 仅勾选选中项回填四等水准页并立刻重算', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -659,14 +667,17 @@ P2  50.000  -2.0  0.0
       await tester.pumpAndSettle();
 
       // 预览弹窗展示区块勾选、全选/反选与已选数量
-      expect(find.byKey(const ValueKey('smart-import-opt-obs')), findsOneWidget);
-      expect(find.byKey(const ValueKey('smart-import-opt-start')), findsOneWidget);
-      expect(find.byKey(const ValueKey('smart-import-opt-params')), findsOneWidget);
-      expect(find.byKey(const ValueKey('smart-import-opt-cp-elev')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('smart-import-opt-obs')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('smart-import-opt-start')), findsOneWidget);
+      expect(find.byKey(const ValueKey('smart-import-opt-params')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('smart-import-opt-cp-elev')),
+          findsOneWidget);
       expect(find.byKey(const ValueKey('smart-import-select-all')),
           findsOneWidget);
-      expect(find.byKey(const ValueKey('smart-import-invert')),
-          findsOneWidget);
+      expect(find.byKey(const ValueKey('smart-import-invert')), findsOneWidget);
 
       // 取消勾选第 2 站（只导入第 1 站 P1）
       final row1Check = find.byKey(const ValueKey('smart-import-row-1'));
@@ -691,8 +702,7 @@ P2  50.000  -2.0  0.0
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('坐标点可勾选导入：反选/取消行与不勾选高程 Z 时严格不写入未勾选项',
-        (tester) async {
+    testWidgets('坐标点可勾选导入：反选/取消行与不勾选高程 Z 时严格不写入未勾选项', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -705,7 +715,8 @@ P2  50.000  -2.0  0.0
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.getData') {
           return <String, dynamic>{
-            'text': 'P1,100.0,200.0,10.5\nP2,110.0,210.0,11.5\nP3,120.0,220.0,12.5',
+            'text':
+                'P1,100.0,200.0,10.5\nP2,110.0,210.0,11.5\nP3,120.0,220.0,12.5',
           };
         }
         return null;
@@ -763,8 +774,7 @@ P2  50.000  -2.0  0.0
   });
 
   group('模块五：所有功能页面默认初始化为空白数据', () {
-    testWidgets('核心工具页首次打开均为空白无报错，填入示例后出成果，清空后恢复空白',
-        (tester) async {
+    testWidgets('核心工具页首次打开均为空白无报错，填入示例后出成果，清空后恢复空白', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -773,21 +783,8 @@ P2  50.000  -2.0  0.0
       await settings.load();
       await settings.setLanguage(AppLanguage.chinese);
 
-      final pages = <Widget>[
-        const InversePage(),
-        const PolarPage(),
-        const TraversePage(),
-        const LevelingPage(),
-        const FourOrderLevelingPage(),
-        const ElevationCalcPage(),
-        const AreaPage(),
-        const EarthworkPage(),
-        const ProjectionPage(),
-        const QuadrantPage(),
-        const ResectionPage(),
-        const BatchStakeoutPage(),
-      ];
-
+      final pages = kTools.map((tool) => toolPage(tool));
+      final violations = <String>[];
       for (final page in pages) {
         final drafts = DraftStore();
         await tester.pumpWidget(
@@ -808,9 +805,19 @@ P2  50.000  -2.0  0.0
           findsNothing,
           reason: '${page.runtimeType} 默认空白态不应弹出红色报错',
         );
+        final values = tester
+            .widgetList<EditableText>(find.byType(EditableText))
+            .where((e) => !e.readOnly)
+            .map((e) => e.controller.text)
+            .where((v) => v.isNotEmpty);
+        if (values.isNotEmpty) violations.add('${page.runtimeType}: $values');
+        if (drafts.recentIds.isNotEmpty) {
+          violations.add('${page.runtimeType} draft ${drafts.recentIds}');
+        }
         expect(tester.takeException(), isNull);
       }
 
+      expect(violations, isEmpty);
       // 验证坐标反算：填入示例 -> 出结果 -> 清空 -> 恢复空白态且不回填示例
       final drafts = DraftStore();
       await tester.pumpWidget(
@@ -876,8 +883,7 @@ P2  50.000  -2.0  0.0
       expect(miuixResult.colorScheme.surface, baseDark.colorScheme.surface);
     });
 
-    testWidgets('安卓横屏宽屏保留框架圆角画布，竖屏保留底部导航与顶栏搜索/导入入口',
-        (tester) async {
+    testWidgets('安卓横屏宽屏保留框架圆角画布，竖屏保留底部导航与顶栏搜索/导入入口', (tester) async {
       final settings = AppSettings();
       await settings.load();
       await settings.setLanguage(AppLanguage.chinese);
@@ -923,8 +929,7 @@ P2  50.000  -2.0  0.0
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('英文环境下高程测量计算器与三等水准模式无残留中文（Zero-CJK）',
-        (tester) async {
+    testWidgets('英文环境下高程测量计算器与三等水准模式无残留中文（Zero-CJK）', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -1106,6 +1111,194 @@ P2  50.000  -2.0  0.0
           .where((s) => s.isNotEmpty)
           .toList();
       expect(clearedTexts, isEmpty);
+    });
+
+    testWidgets('复核回归：坐标正算与单位换算默认空白无预填且不渲染假成果卡', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+
+      // 1) PolarPage 首次打开所有输入格空白（不再预填 0°00′00″）
+      await tester.pumpWidget(
+        _wrapFullApp(
+          settings: settings,
+          drafts: DraftStore(),
+          controlPoints: ControlPointStore(),
+          livePlot: LivePlotController(),
+          home: const PolarPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final polarNonEmpty = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .map((tf) => tf.controller?.text.trim() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      expect(polarNonEmpty, isEmpty);
+      expect(find.byType(ResultTile), findsNothing);
+
+      // 2) ConvertPage 首次打开无任何默认 0 值 ResultTile，展示空态卡；填入示例后出成果，清空后恢复空态
+      await tester.pumpWidget(
+        _wrapFullApp(
+          settings: settings,
+          drafts: DraftStore(),
+          controlPoints: ControlPointStore(),
+          livePlot: LivePlotController(),
+          home: const ConvertPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ResultTile), findsNothing);
+      expect(find.byKey(const ValueKey('empty-result-card')), findsOneWidget);
+
+      await loadPageSample(tester);
+      expect(find.byType(ResultTile), findsWidgets);
+      expect(find.byKey(const ValueKey('empty-result-card')), findsNothing);
+
+      await tester.tap(find.byTooltip('清空').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(ResultTile), findsNothing);
+      expect(find.byKey(const ValueKey('empty-result-card')), findsOneWidget);
+    });
+
+    testWidgets('复核回归：高程计算器可选参数输入非法字符不静默按默认值误算', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+
+      await tester.pumpWidget(
+        _wrapFullApp(
+          settings: settings,
+          drafts: DraftStore(),
+          controlPoints: ControlPointStore(),
+          livePlot: LivePlotController(),
+          home: const ElevationCalcPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('三角高程'));
+      await tester.pumpAndSettle();
+      await loadPageSample(tester);
+      expect(find.byType(ResultTile), findsWidgets);
+
+      final instField = find.descendant(
+        of: find.byKey(const ValueKey('elev-trig-inst-h')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(instField, '-');
+      await tester.pumpAndSettle();
+      expect(find.byType(ResultTile), findsNothing);
+      expect(find.textContaining('请输入有效数值'), findsOneWidget);
+    });
+
+    testWidgets('复核回归：四等水准逐站卡片模式英文 Zero-CJK 与手簿/卡片双模 Tab 隔离', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.english);
+
+      await tester.pumpWidget(
+        _wrapFullApp(
+          settings: settings,
+          drafts: DraftStore(),
+          controlPoints: ControlPointStore(),
+          livePlot: LivePlotController(),
+          locale: const Locale('en'),
+          home: const FourOrderLevelingPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await loadPageSample(tester);
+      await tester.tap(find.text('Station cards'));
+      await tester.pumpAndSettle();
+
+      final cjk = RegExp(r'[\u4e00-\u9fff]');
+      final violations = <String>[];
+      for (final w in tester.allWidgets) {
+        if (w is Text) {
+          final s = w.data ?? w.textSpan?.toPlainText() ?? '';
+          if (cjk.hasMatch(s)) violations.add('Text:$s');
+        } else if (w is Tooltip && w.message != null) {
+          if (cjk.hasMatch(w.message!)) violations.add('Tooltip:${w.message}');
+        }
+      }
+      expect(violations, isEmpty);
+
+      // 逐站卡片模式下连续 Tab 与 Shift+Tab 严格停留在 EditableText
+      await tester.tap(find.byType(TextField).first);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final f = FocusManager.instance.primaryFocus;
+        final isEditable = f?.context?.widget is EditableText ||
+            f?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+        expect(isEditable, isTrue,
+            reason: 'Card mode Tab #$i left EditableText');
+      }
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        final f = FocusManager.instance.primaryFocus;
+        final isEditable = f?.context?.widget is EditableText ||
+            f?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+        expect(isEditable, isTrue,
+            reason: 'Card mode Shift+Tab #$i left EditableText');
+      }
+    });
+
+    testWidgets('复核回归：Windows 桌面切页后直接按 Tab 进入新页输入框且不串跳侧栏', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+
+      await tester.pumpWidget(
+        AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            builder: (_, child) => WindowsDesktopEnvironment(child: child!),
+            home: const WindowsDesktopShell(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester
+          .tap(find.byKey(const ValueKey('windows-home-elevation-calc')));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
+      await tester.pumpAndSettle();
+      expect(find.text('7 m'), findsOneWidget);
+      await tester.tap(find.text('三角高程'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final focused = FocusManager.instance.primaryFocus;
+      final isEditable = focused?.context?.widget is EditableText ||
+          focused?.context?.findAncestorWidgetOfExactType<EditableText>() !=
+              null;
+      expect(isEditable, isTrue);
     });
   });
 }

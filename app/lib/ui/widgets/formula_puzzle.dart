@@ -292,11 +292,7 @@ class _FormulaDiagramSlotsViewState extends State<FormulaDiagramSlotsView> {
     }
     for (final slot in formula.slots) {
       if (!_controllers.containsKey(slot.key)) {
-        _controllers[slot.key] = TextEditingController(
-          text: slot.defaultValue == null
-              ? ''
-              : _formatDefault(slot.defaultValue!),
-        );
+        _controllers[slot.key] = TextEditingController();
       }
       if (!_focusNodes.containsKey(slot.key)) {
         final node = FocusNode();
@@ -514,12 +510,27 @@ class _FormulaDiagramSlotsViewState extends State<FormulaDiagramSlotsView> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final values = _readValues();
-    final eval = _evaluate(values);
+    final eval = values.values.every((v) => v == null)
+        ? const _DiagramEvalResult(substituted: '—')
+        : _evaluate(values);
     final formula = _formula;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(children: [
+          for (final sample in [true, false])
+            TextButton(
+                onPressed: () => setState(() {
+                      for (final slot in formula.slots) {
+                        _controllers[slot.key]!.text =
+                            sample && slot.defaultValue != null
+                                ? _formatDefault(slot.defaultValue!)
+                                : '';
+                      }
+                    }),
+                child: LocalText(sample ? '填入示例' : '清空'))
+        ]),
         Wrap(
           spacing: Insets.s,
           runSpacing: Insets.s,
@@ -1262,7 +1273,8 @@ class FormulaBlockBuilderView extends StatefulWidget {
 }
 
 class _FormulaBlockBuilderViewState extends State<FormulaBlockBuilderView> {
-  final List<_PuzzleBlock> _tokens = [
+  final List<_PuzzleBlock> _tokens = [];
+  final _sampleTokens = [
     _kVarConstBlocks[0], // S
     _kOperatorBlocks[2], // ×
     const _PuzzleBlock(
@@ -1277,8 +1289,7 @@ class _FormulaBlockBuilderViewState extends State<FormulaBlockBuilderView> {
   late int _cursorIndex = _tokens.length;
 
   final Map<String, TextEditingController> _varControllers = {
-    for (final e in _kDefaultBlockVars.entries)
-      e.key: TextEditingController(text: e.value.toInt().toString()),
+    for (final e in _kDefaultBlockVars.entries) e.key: TextEditingController(),
   };
 
   @override
@@ -1345,6 +1356,9 @@ class _FormulaBlockBuilderViewState extends State<FormulaBlockBuilderView> {
   void _clear() {
     setState(() {
       _tokens.clear();
+      for (final c in _varControllers.values) {
+        c.clear();
+      }
       _cursorIndex = 0;
     });
   }
@@ -1416,6 +1430,19 @@ class _FormulaBlockBuilderViewState extends State<FormulaBlockBuilderView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+                child: const LocalText('填入示例'),
+                onPressed: () => setState(() {
+                      _tokens
+                        ..clear()
+                        ..addAll(_sampleTokens);
+                      _cursorIndex = _tokens.length;
+                      for (final e in _kDefaultBlockVars.entries) {
+                        _varControllers[e.key]!.text = e.value.toString();
+                      }
+                    }))),
         SurfaceCard(
           padding: const EdgeInsets.all(Insets.l),
           child: Column(

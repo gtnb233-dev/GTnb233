@@ -56,7 +56,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FormulaDiagramSlotsView), findsOneWidget);
-    // Default slope-to-horiz formula has S = 100 -> D ≈ 93.969...
+    await tester.tap(find.text('填入示例').first);
+    await tester.pumpAndSettle();
+    // Sample slope-to-horiz formula has S = 100 -> D ≈ 93.969...
     final firstSlot = find
         .descendant(
           of: find.byType(FormulaDiagramSlotsView),
@@ -95,7 +97,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(FormulaBlockBuilderView), findsOneWidget);
 
-    // Default expression: S × cos( α ) with S=100, α=30 -> 86.602540...
+    await tester.tap(find.text('填入示例').first);
+    await tester.pumpAndSettle();
+    // Sample expression: S × cos( α ) with S=100, α=30 -> 86.602540...
     expect(find.textContaining('86.602'), findsWidgets);
 
     // Tap '+' and '1' blocks from the bottom palette to append '+ 1' -> 87.602540...

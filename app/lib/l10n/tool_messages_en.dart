@@ -1517,6 +1517,10 @@ const toolEnglishMessages = <String, String>{
   '已解析 DXF 实体：{count} 个': 'Parsed DXF entities: {count}',
   '仅预览前 100 个点，确认后将全部导入':
       'Showing first 100 points; all points will be imported on confirmation',
+  '高程计算器': 'Leveling calculator',
+  '计算历史': 'Calculation history',
+  '清空历史': 'Clear history',
+  '转点 H_B → H_A': 'Carry H_B → H_A',
   '高程测量计算器': 'Elevation Calculator',
   '水准高程连续推算与三角高程（含球气差改正）':
       'Continuous leveling height & trigonometric elevation',
@@ -1581,4 +1585,5 @@ const toolEnglishMessages = <String, String>{
   '三角高程计算失败，请检查竖直角或距离':
       'Trigonometric elevation failed; check vertical angle or distance',
   '水准成果': 'Leveling Results',
+  '三等水准测量': 'Third-order levelling',
 };

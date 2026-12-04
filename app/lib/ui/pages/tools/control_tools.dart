@@ -1251,7 +1251,7 @@ class _TraversePageState extends State<TraversePage>
                       'Connecting traverse: sides = angles + 1 (last angle disabled)',
                     ),
               addLabel: '添加测站',
-              minRows: 2,
+              minRows: 1,
               syncKey: '$_closed|${s.angleMode.name}|${u.name}',
               controllers: [_angles, _distances],
               countLabelBuilder: () => _l(
@@ -1280,7 +1280,6 @@ class _TraversePageState extends State<TraversePage>
                   kind: TableCellKind.number,
                   width: 112,
                   flex: 5,
-                  hint: u == LengthUnit.meter ? '100.000' : '10000',
                 ),
               ],
               parseRows: (texts) {
@@ -1341,7 +1340,6 @@ class _TraversePageState extends State<TraversePage>
                         'Side lengths (one per line, ${u.symbol})'),
                     unit: u.symbol,
                     formatHint: _closed ? '闭合导线边数 = 转折角数' : '附合导线边数 = 转折角数 + 1',
-                    hint: u == LengthUnit.meter ? '100.000' : '10000',
                     countLabel: (t) => _l(
                       context,
                       '${parseNumberList(t).length} 边',
@@ -2159,14 +2157,12 @@ class _LevelingPageState extends State<LevelingPage>
                   kind: TableCellKind.number,
                   width: 120,
                   flex: 5,
-                  hint: u == LengthUnit.meter ? '1.234' : '123.4',
                 ),
                 TableInputColumn(
                   title: _l(context, '长度 L (km)', 'Length L (km)'),
                   kind: TableCellKind.number,
                   width: 112,
                   flex: 5,
-                  hint: '0.5',
                 ),
               ],
               parseRows: (texts) {
@@ -2458,7 +2454,6 @@ class _PrecisionPageState extends State<PrecisionPage>
                   kind: TableCellKind.number,
                   width: 180,
                   flex: 1,
-                  hint: u == LengthUnit.meter ? '0.002' : '2.0',
                 ),
               ],
               parseRows: (texts) => [

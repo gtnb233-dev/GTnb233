@@ -126,9 +126,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     store.addListener(_onStoreChanged);
     final saved = store.read(draftPageId);
     draftFields.forEach((field, controller) {
-      // 只回填**真的存过**的字段。没有草稿时绝不能用 draftDefaults 覆盖控制器，
-      // 否则构造函数里的示例数据会被 defaults 悄悄顶掉（1.2.0 第一版就这么
-      // 让批量放样与坐标转换的示例数据变小，连带 3 条测试挂掉）。
+      // 仅恢复已存字段；打开空白页和移动光标都不创建草稿。
       final restored = saved[field];
       if (restored != null && controller.text != restored) {
         controller.text = restored;
@@ -136,27 +134,23 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
       void listener() {
         if (!_suppressDraft) {
           final current = _captureSnapshot();
-          if (!_sameSnapshot(current, _lastSnapshot)) {
-            if (_lastSnapshot.isNotEmpty) {
-              _undoStack.add(Map<String, String>.from(_lastSnapshot));
-              if (_undoStack.length > _maxHistory) {
-                _undoStack.removeAt(0);
-              }
-              _redoStack.clear();
+          if (_sameSnapshot(current, _lastSnapshot)) return;
+          if (_lastSnapshot.isNotEmpty) {
+            _undoStack.add(Map<String, String>.from(_lastSnapshot));
+            if (_undoStack.length > _maxHistory) {
+              _undoStack.removeAt(0);
             }
-            _lastSnapshot = current;
+            _redoStack.clear();
           }
+          _lastSnapshot = current;
           store.put(draftPageId, field, draftInputText(controller));
         }
       }
+
       controller.addListener(listener);
       _draftListeners[field] = listener;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _lastSnapshot = _captureSnapshot();
-      }
-    });
+    _lastSnapshot = _captureSnapshot();
   }
 
   /// 清空草稿：先同步恢复空白/初值（屏蔽监听避免回写），再异步删掉已存草稿。

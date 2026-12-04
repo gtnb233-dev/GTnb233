@@ -515,7 +515,7 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                 ],
                 const LocalText('常用工具'),
                 const SizedBox(height: 8),
-                for (final id in SettingsScope.of(context).pinnedTools)
+                for (final id in {'elevation_calc', ...SettingsScope.of(context).pinnedTools})
                   if (toolById(id) case final tool?)
                     ListTile(
                       dense: true,

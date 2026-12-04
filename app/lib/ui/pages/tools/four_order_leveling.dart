@@ -1170,7 +1170,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
       ],
     ];
     return SheetTable(
-      title: '四等水准测量',
+      title: _grade == LevelingGrade.third ? '三等水准测量' : '四等水准测量',
       rows: rows,
       formSheetsBuilder: () => _buildHandbookSheets(strings),
       notes: <String>[
@@ -1260,7 +1260,6 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
         decoration: const InputDecoration(
           isDense: true,
           contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          hintText: '0',
         ),
       ),
     );
@@ -1490,33 +1489,35 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                 ],
                 Padding(
                   padding: const EdgeInsets.only(top: Insets.s),
-                  child: Wrap(
-                    spacing: Insets.s,
-                    runSpacing: Insets.xs,
-                    children: [
-                      TextButton.icon(
-                        onPressed: _addRow,
-                        icon: const Icon(Icons.add_circle_outline, size: 16),
-                        label: const LocalText('添加测站'),
-                      ),
-                      TextButton.icon(
-                        onPressed: _openPointNamesDialog,
-                        icon: const Icon(Icons.edit_note_rounded, size: 16),
-                        label: Text(_l(context, '批量自定义点名', 'Batch Point IDs')),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _exportHandbook(ExportFormat.xlsx),
-                        icon: const Icon(Icons.table_view_rounded, size: 16),
-                        label: Text(_l(
-                            context, '导出标准手簿 Excel', 'Export Handbook Excel')),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _exportHandbook(ExportFormat.png),
-                        icon: const Icon(Icons.image_outlined, size: 16),
-                        label: Text(
-                            _l(context, '导出标准手簿图片', 'Export Handbook Image')),
-                      ),
-                    ],
+                  child: SkipFocusTraversal(
+                    child: Wrap(
+                      spacing: Insets.s,
+                      runSpacing: Insets.xs,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _addRow,
+                          icon: const Icon(Icons.add_circle_outline, size: 16),
+                          label: const LocalText('添加测站'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _openPointNamesDialog,
+                          icon: const Icon(Icons.edit_note_rounded, size: 16),
+                          label: Text(_l(context, '批量自定义点名', 'Batch Point IDs')),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _exportHandbook(ExportFormat.xlsx),
+                          icon: const Icon(Icons.table_view_rounded, size: 16),
+                          label: Text(_l(
+                              context, '导出标准手簿 Excel', 'Export Handbook Excel')),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _exportHandbook(ExportFormat.png),
+                          icon: const Icon(Icons.image_outlined, size: 16),
+                          label: Text(
+                              _l(context, '导出标准手簿图片', 'Export Handbook Image')),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1916,12 +1917,15 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                       runSpacing: Insets.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        InkWell(
-                          onTap: () => _selectStation(i),
-                          child: Pill(
-                            label: _l(
-                                context, '第 ${i + 1} 站', 'Station ${i + 1}'),
-                            tone: PillTone.neutral,
+                        SkipFocusTraversal(
+                          child: InkWell(
+                            canRequestFocus: false,
+                            onTap: () => _selectStation(i),
+                            child: Pill(
+                              label: _l(
+                                  context, '第 ${i + 1} 站', 'Station ${i + 1}'),
+                              tone: PillTone.neutral,
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -1957,23 +1961,25 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                                       ? PillTone.warning
                                       : PillTone.success),
                         ),
-                        SurveyPopconfirm(
-                          enabled: _rows.length > 1,
-                          title: _l(context, '删除第 ${i + 1} 站？',
-                              'Delete station ${i + 1}?'),
-                          description: '将移除该站观测读数，且不可撤销',
-                          confirmLabel: '删除',
-                          destructive: true,
-                          onConfirm: () => _removeRow(i),
-                          builder: (ctx, open) => SurveyTooltip(
-                            message: '删除本站',
-                            child: IconButton(
-                              onPressed: _rows.length <= 1 ? null : open,
-                              icon: const Icon(
-                                Icons.remove_circle_outline,
-                                size: 18,
+                        SkipFocusTraversal(
+                          child: SurveyPopconfirm(
+                            enabled: _rows.length > 1,
+                            title: _l(context, '删除第 ${i + 1} 站？',
+                                'Delete station ${i + 1}?'),
+                            description: '将移除该站观测读数，且不可撤销',
+                            confirmLabel: '删除',
+                            destructive: true,
+                            onConfirm: () => _removeRow(i),
+                            builder: (ctx, open) => SurveyTooltip(
+                              message: '删除本站',
+                              child: IconButton(
+                                onPressed: _rows.length <= 1 ? null : open,
+                                icon: const Icon(
+                                  Icons.remove_circle_outline,
+                                  size: 18,
+                                ),
+                                visualDensity: VisualDensity.compact,
                               ),
-                              visualDensity: VisualDensity.compact,
                             ),
                           ),
                         ),
@@ -1985,7 +1991,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                           row.backDirect, row.backBlack, row.backRed, '后')
                     else
                       rodGroup(
-                        '后尺读数（mm）',
+                        _l(context, '后尺读数（mm）', 'BS Readings (mm)'),
                         row.backUpper,
                         row.backLower,
                         row.backBlack,
@@ -1998,7 +2004,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                           row.frontDirect, row.frontBlack, row.frontRed, '前')
                     else
                       rodGroup(
-                        '前尺读数（mm）',
+                        _l(context, '前尺读数（mm）', 'FS Readings (mm)'),
                         row.frontUpper,
                         row.frontLower,
                         row.frontBlack,
@@ -2069,10 +2075,12 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                           message:
                               '${_l(context, '第 ${i + 1} 站', 'Station ${i + 1}')}: ${_formatStationIssues(context, res)}',
                         ),
-                        TextButton(
-                          onPressed: () => _showStationLimits(i),
-                          child: LocalText(
-                              _ignoredIssues.contains(row) ? '已标记' : '重测本站'),
+                        SkipFocusTraversal(
+                          child: TextButton(
+                            onPressed: () => _showStationLimits(i),
+                            child: LocalText(
+                                _ignoredIssues.contains(row) ? '已标记' : '重测本站'),
+                          ),
                         ),
                       ],
                     ],
@@ -2087,31 +2095,35 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
             horizontal: Insets.m,
             vertical: Insets.s,
           ),
-          child: Wrap(
-            spacing: Insets.s,
-            runSpacing: Insets.xs,
-            children: [
-              TextButton.icon(
-                onPressed: _addRow,
-                icon: const Icon(Icons.add_circle_outline, size: 16),
-                label: const Text('添加测站'),
-              ),
-              TextButton.icon(
-                onPressed: _openPointNamesDialog,
-                icon: const Icon(Icons.edit_note_rounded, size: 16),
-                label: const Text('批量自定义点名'),
-              ),
-              TextButton.icon(
-                onPressed: () => _exportHandbook(ExportFormat.xlsx),
-                icon: const Icon(Icons.table_view_rounded, size: 16),
-                label: const Text('导出标准手簿 Excel'),
-              ),
-              TextButton.icon(
-                onPressed: () => _exportHandbook(ExportFormat.png),
-                icon: const Icon(Icons.image_outlined, size: 16),
-                label: const Text('导出标准手簿图片'),
-              ),
-            ],
+          child: SkipFocusTraversal(
+            child: Wrap(
+              spacing: Insets.s,
+              runSpacing: Insets.xs,
+              children: [
+                TextButton.icon(
+                  onPressed: _addRow,
+                  icon: const Icon(Icons.add_circle_outline, size: 16),
+                  label: const LocalText('添加测站'),
+                ),
+                TextButton.icon(
+                  onPressed: _openPointNamesDialog,
+                  icon: const Icon(Icons.edit_note_rounded, size: 16),
+                  label: Text(_l(context, '批量自定义点名', 'Batch Point IDs')),
+                ),
+                TextButton.icon(
+                  onPressed: () => _exportHandbook(ExportFormat.xlsx),
+                  icon: const Icon(Icons.table_view_rounded, size: 16),
+                  label: Text(_l(
+                      context, '导出标准手簿 Excel', 'Export Handbook Excel')),
+                ),
+                TextButton.icon(
+                  onPressed: () => _exportHandbook(ExportFormat.png),
+                  icon: const Icon(Icons.image_outlined, size: 16),
+                  label: Text(
+                      _l(context, '导出标准手簿图片', 'Export Handbook Image')),
+                ),
+              ],
+            ),
           ),
         ),
       ],
