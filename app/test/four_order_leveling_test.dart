@@ -4,6 +4,7 @@ import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/app_theme.dart';
 import 'package:survey_pro/ui/pages/tools/four_order_leveling.dart';
+import 'package:survey_pro/ui/widgets/survey_charts.dart';
 import 'support/app_scope.dart';
 
 /// 四等水准测量页（整条路线）：规范算例、超限、草稿恢复。
@@ -143,5 +144,141 @@ void main() {
     expect(find.widgetWithText(TextField, 'ZK1'), findsOneWidget);
     expect(find.text('1234'), findsOneWidget);
     expect(find.text('1000'), findsOneWidget);
+  });
+
+  testWidgets('闭合环与附合切换时右侧图表实时联动，且支持切换闭合环示意视图', (tester) async {
+    await _pump(
+      tester,
+      const FourOrderLevelingPage(),
+      size: const Size(1280, 900),
+    );
+    await loadPageSample(tester);
+
+    // 1) 闭合环模式：副标明确显示闭合水准路线（BM1 → … → BM1）
+    final subtitleFinder = find.byKey(const ValueKey('leveling-chart-subtitle'));
+    expect(subtitleFinder, findsOneWidget);
+    final closedSub = tester.widget<Text>(subtitleFinder).data!;
+    expect(closedSub, contains('闭合水准路线'));
+    expect(closedSub, contains('BM1'));
+    expect(closedSub, contains('→ BM1'));
+    // 成果表末行标示闭合回起点
+    expect(find.text('P4 (闭合→BM1)'), findsOneWidget);
+
+    // 2) 一键切换「纵断面」|「闭合环示意」
+    final viewToggle = find.byKey(const ValueKey('leveling-chart-view-mode'));
+    expect(viewToggle, findsOneWidget);
+    expect(find.byKey(const ValueKey('leveling-profile-canvas')), findsOneWidget);
+
+    await tester.tap(find.text('闭合环示意'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('leveling-closed-loop-canvas')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    // 3) 切换为「附合」模式：副标更新为附合水准路线、隐藏闭合环示意切换、同步更新成果表与理论高差
+    await tester.tap(find.text('附合'));
+    await tester.pumpAndSettle();
+    final connectingSub = tester.widget<Text>(subtitleFinder).data!;
+    expect(connectingSub, contains('附合水准路线'));
+    expect(connectingSub, isNot(contains('→ BM1')));
+    expect(viewToggle, findsNothing);
+    expect(find.byKey(const ValueKey('leveling-profile-canvas')), findsOneWidget);
+    expect(find.text('P4 (闭合→BM1)'), findsNothing);
+
+    // 修改终点高程为 50.010 m：理论高差变为 10.0 mm，闭合差 fh 变为 -2.0 mm
+    final endHeightField = find.widgetWithText(TextField, '50.000').last;
+    await tester.enterText(endHeightField, '50.010');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('理论 10.0 mm'), findsOneWidget);
+    expect(find.text('-2.0'), findsWidgets);
+
+    // 4) 切回「闭合环」：副标、闭合差理论值与闭合环示意切换恢复
+    await tester.tap(find.text('闭合环'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(subtitleFinder).data, contains('闭合水准路线'));
+    expect(find.textContaining('理论 0.0 mm'), findsOneWidget);
+    expect(viewToggle, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('闭合环示意支持 2 站弧线防重叠点击选站及窄屏 8 站渲染', (tester) async {
+    int? tapped;
+    await _pump(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: [
+              // 2 站闭合（末站同名 BM1）：上下弧线可分别点击选站
+              LevelingProfileChart(
+                pointNames: const ['BM1', 'P1', 'BM1'],
+                heightsM: const [50.000, 50.100, 50.000],
+                distancesM: const [100, 100],
+                stationDiffsMm: const [102.0, -98.0],
+                correctionsMm: const [-2.0, -2.0],
+                isClosed: true,
+                misclosureMm: 4.0,
+                onStationSelected: (i) => tapped = i,
+              ),
+              const SizedBox(height: 12),
+              // 8 站闭合（窄屏渲染与裁剪保护）
+              LevelingProfileChart(
+                pointNames: const [
+                  'BM1',
+                  'P1',
+                  'P2',
+                  'P3',
+                  'P4',
+                  'P5',
+                  'P6',
+                  'P7',
+                  'P8',
+                ],
+                heightsM: const [
+                  50.0,
+                  50.2,
+                  50.5,
+                  50.3,
+                  50.8,
+                  50.6,
+                  50.4,
+                  50.1,
+                  50.0,
+                ],
+                distancesM: List<double>.filled(8, 100),
+                stationDiffsMm: const [201, 301, -199, 501, -199, -199, -299, -99],
+                correctionsMm: List<double>.filled(8, -1.0),
+                isClosed: true,
+                misclosureMm: 8.0,
+              ),
+            ],
+          ),
+        ),
+      ),
+      size: const Size(320, 900),
+    );
+
+    // 切到闭合环示意（两个图表各切一次）
+    final loopButtons = find.text('闭合环示意');
+    expect(loopButtons, findsNWidgets(2));
+    await tester.tap(loopButtons.first);
+    await tester.pumpAndSettle();
+    await tester.tap(loopButtons.last);
+    await tester.pumpAndSettle();
+
+    final canvas = find.byKey(const ValueKey('leveling-closed-loop-canvas')).first;
+    final rect = tester.getRect(canvas);
+    // 点上弧顶部附近选中第 0 站，点下弧底部附近选中第 1 站
+    await tester.tapAt(Offset(rect.center.dx, rect.center.dy - rect.height * 0.2));
+    await tester.pump();
+    expect(tapped, 0);
+
+    await tester.tapAt(Offset(rect.center.dx, rect.center.dy + rect.height * 0.2));
+    await tester.pump();
+    expect(tapped, 1);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -585,29 +585,40 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                 padding: const EdgeInsets.fromLTRB(0, 0, 10, 12),
                 children: [
                   for (final group in ToolGroup.values)
-                    ExpansionTile(
-                      key: PageStorageKey(group),
-                      initiallyExpanded: group == ToolGroup.coordinates ||
-                          group == ToolGroup.network,
-                      iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                      collapsedIconColor:
-                          Theme.of(context).colorScheme.onSurfaceVariant,
-                      dense: true,
-                      minTileHeight: 34,
-                      visualDensity: VisualDensity.compact,
-                      shape: const Border(),
-                      collapsedShape: const Border(),
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-                      title: LocalText(group.label,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      children: [
-                        for (final tool
-                            in kTools.where((tool) => tool.group == group))
-                          entry(tool.title, tool.icon,
-                              () => openTool(context, tool),
-                              selected: _active.name == 'tool/${tool.id}',
-                              key: ValueKey('windows-tool-${tool.id}')),
-                      ],
+                    ListTileTheme.merge(
+                      minLeadingWidth: 18,
+                      child: ExpansionTile(
+                        key: PageStorageKey(group),
+                        initiallyExpanded: group == ToolGroup.coordinates ||
+                            group == ToolGroup.network,
+                        iconColor:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                        collapsedIconColor:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                        dense: true,
+                        minTileHeight: 34,
+                        visualDensity: VisualDensity.compact,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 9),
+                        childrenPadding: const EdgeInsets.only(left: 12),
+                        leading: Icon(
+                          group.icon,
+                          size: 16,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        title: LocalText(group.label,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        children: [
+                          for (final tool
+                              in kTools.where((tool) => tool.group == group))
+                            entry(tool.title, tool.icon,
+                                () => openTool(context, tool),
+                                selected: _active.name == 'tool/${tool.id}',
+                                key: ValueKey('windows-tool-${tool.id}')),
+                        ],
+                      ),
                     ),
                   const Divider(height: 14),
                   Padding(

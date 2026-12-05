@@ -1628,6 +1628,7 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
                 (
                   '路线',
                   SurveySegmentedControl<bool>(
+                    key: const ValueKey('leveling4-route-mode'),
                     alwaysSlide: true,
                     showSelectedIcon: false,
                     segments: const [
@@ -2136,12 +2137,18 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
     final selected =
         active == null ? -1 : _completeRows.indexOf(_rows.indexOf(active));
     final profile = LevelingProfileChart(
+      key: const ValueKey('leveling4-profile-chart'),
       pointNames: route?.pointNames ?? const [],
       heightsM: route?.heightsM ?? const [],
       distancesM: [
         for (final st in _stationResults) st.backDistanceM + st.frontDistanceM,
       ],
       correctionsMm: route?.correctionsMm ?? const [],
+      stationDiffsMm: [
+        for (final st in _stationResults) st.meanDiffMm,
+      ],
+      isClosed: route?.isClosed ?? _closed,
+      misclosureMm: route?.misclosureMm,
       emptyHint: '填满一站 8 个读数后显示路线成果',
       selectedStation: selected >= 0 ? selected : null,
       onStationSelected: (index) =>
@@ -2314,13 +2321,17 @@ class _FourOrderLevelingPageState extends State<FourOrderLevelingPage>
             rows: <List<String>>[
               for (var i = 0; i < route.pointNames.length; i++)
                 <String>[
-                  route.pointNames[i],
+                  route.isClosed && i == route.pointNames.length - 1 && i > 0
+                      ? (route.pointNames[i] == route.pointNames.first
+                          ? '${route.pointNames[i]} (${context.tr('闭合')})'
+                          : '${route.pointNames[i]} (${context.tr('闭合')}→${route.pointNames.first})')
+                      : route.pointNames[i],
                   fmt(route.heightsM[i], 3),
                   i > 0 ? fmt(route.correctionsMm[i - 1], 1) : '',
                   i > 0 ? fmt(route.correctedDiffsMm[i - 1], 1) : '',
                 ],
             ],
-            columnWidths: const <double>[100, 100, 120, 120],
+            columnWidths: const <double>[136, 92, 116, 116],
             highlightRows: <int>{
               selected >= 0 ? selected + 1 : route.pointNames.length - 1
             },

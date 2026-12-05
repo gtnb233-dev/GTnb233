@@ -154,8 +154,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 默认空白态：无红色报错，展示空态卡
-      expect(find.text('0 m'), findsOneWidget);
+      // 默认空白态：无红色报错，纯科学计算模式不拼接 m
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('elev-display'))).data,
+        '0',
+      );
       expect(
         find.byWidgetPredicate(
           (w) => w is SurveyAlert && w.tone == AlertTone.error,
@@ -1289,7 +1292,10 @@ P2  50.000  -2.0  0.0
 
       await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
       await tester.pumpAndSettle();
-      expect(find.text('7 m'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('elev-display'))).data,
+        '7',
+      );
       await tester.tap(find.text('三角高程'));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);

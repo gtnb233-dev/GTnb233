@@ -379,4 +379,80 @@ void main() {
         findsNothing);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets(
+      'Sidebar renders matching group icons, aligned padding and preserves windows-tool-* keys',
+      (t) async {
+    await mount(t);
+    final sidebar = k('windows-sidebar');
+    final tiles = t
+        .widgetList<ExpansionTile>(
+          find.descendant(of: sidebar, matching: find.byType(ExpansionTile)),
+        )
+        .toList();
+    expect(tiles.length, ToolGroup.values.length);
+
+    for (var i = 0; i < ToolGroup.values.length; i++) {
+      final group = ToolGroup.values[i];
+      final tile = tiles[i];
+      expect(tile.tilePadding, const EdgeInsets.symmetric(horizontal: 9));
+      expect(tile.childrenPadding, const EdgeInsets.only(left: 12));
+      expect(tile.leading, isA<Icon>());
+      final icon = tile.leading! as Icon;
+      expect(icon.icon, group.icon);
+      expect(icon.size, 16);
+    }
+
+    // 展开态分组内工具 Key 完整保留
+    expect(k('windows-tool-inverse'), findsOneWidget);
+    expect(k('windows-tool-elevation_calc'), findsOneWidget);
+    expect(k('windows-tool-leveling4'), findsOneWidget);
+
+    // 图标左对齐（分组图标与底部设置图标对齐，展开子工具向右缩进 12px）
+    final settingsIconRect = t.getRect(
+      find.descendant(
+        of: k('windows-settings'),
+        matching: find.byIcon(Icons.settings_outlined),
+      ),
+    );
+    final firstGroupIconRect = t.getRect(
+      find.descendant(
+        of: sidebar,
+        matching: find.byIcon(ToolGroup.coordinates.icon),
+      ).first,
+    );
+    final childToolIconRect = t.getRect(
+      find.descendant(
+        of: k('windows-tool-inverse'),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect((firstGroupIconRect.left - settingsIconRect.left).abs(), lessThanOrEqualTo(1.0));
+    expect(
+      (childToolIconRect.left - firstGroupIconRect.left - 12.0).abs(),
+      lessThanOrEqualTo(1.0),
+    );
+
+    // 先折叠前两个默认展开分组，再逐一展开其余 3 个分组验证其子项 Key 完整保留
+    for (final group in [ToolGroup.coordinates, ToolGroup.network]) {
+      await t.tap(
+        find.descendant(of: sidebar, matching: find.byIcon(group.icon)).first,
+      );
+      await t.pumpAndSettle();
+    }
+    for (final (group, sampleToolId) in [
+      (ToolGroup.route, 'circular_curve'),
+      (ToolGroup.earthwork, 'area'),
+      (ToolGroup.formula, 'formula'),
+    ]) {
+      final groupIcon =
+          find.descendant(of: sidebar, matching: find.byIcon(group.icon)).first;
+      await t.tap(groupIcon);
+      await t.pumpAndSettle();
+      expect(k('windows-tool-$sampleToolId'), findsOneWidget);
+      await t.tap(groupIcon);
+      await t.pumpAndSettle();
+    }
+    expect(t.takeException(), isNull);
+  });
 }

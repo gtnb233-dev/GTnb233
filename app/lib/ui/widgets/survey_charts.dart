@@ -5,6 +5,7 @@ import 'package:survey_core/survey_core.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
+import 'compact_controls.dart';
 import 'liquid_glass.dart';
 
 bool _chartListEq<T>(List<T> a, List<T> b) {
@@ -897,14 +898,17 @@ class _VerticalCurvePainter extends CustomPainter {
           old.fontFamily != fontFamily);
 }
 
-/// 水准路线高程纵断面图 + 各站改正数分配柱图。
-class LevelingProfileChart extends StatelessWidget {
+/// 水准路线高程纵断面图 + 各站改正数分配柱图（闭合路线支持一键切换「闭合环示意」）。
+class LevelingProfileChart extends StatefulWidget {
   const LevelingProfileChart({
     super.key,
     required this.pointNames,
     required this.heightsM,
     required this.distancesM,
     required this.correctionsMm,
+    this.stationDiffsMm = const <double>[],
+    this.isClosed,
+    this.misclosureMm,
     this.errorStations = const <int>{},
     this.selectedStation,
     this.onStationSelected,
@@ -916,6 +920,9 @@ class LevelingProfileChart extends StatelessWidget {
   final List<double> heightsM;
   final List<double> distancesM;
   final List<double> correctionsMm;
+  final List<double> stationDiffsMm;
+  final bool? isClosed;
+  final double? misclosureMm;
   final Set<int> errorStations;
   final int? selectedStation;
   final ValueChanged<int>? onStationSelected;
@@ -923,18 +930,99 @@ class LevelingProfileChart extends StatelessWidget {
   final String? emptyHint;
 
   @override
+  State<LevelingProfileChart> createState() => _LevelingProfileChartState();
+}
+
+class _LevelingProfileChartState extends State<LevelingProfileChart> {
+  bool _showClosedLoop = false;
+
+  @override
+  void didUpdateWidget(covariant LevelingProfileChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isClosed != true && _showClosedLoop) {
+      _showClosedLoop = false;
+    }
+  }
+
+  String _signedMm(double value) =>
+      value > 0 ? '+${fmt(value, 1)}' : fmt(value, 1);
+
+  String? _routeSubtitle(BuildContext context) {
+    final closed = widget.isClosed;
+    if (closed == null) return null;
+    final names = widget.pointNames;
+    if (closed) {
+      final start = names.isNotEmpty ? names.first : 'BM1';
+      final String path;
+      if (names.length < 2) {
+        path = '$start → … → $start';
+      } else {
+        final last = names.last;
+        if (names.length == 2) {
+          path = last == start ? '$start → … → $start' : '$start → $last → $start';
+        } else if (last == start) {
+          path = '$start → … → $start';
+        } else {
+          path = '$start → … → $last → $start';
+        }
+      }
+      return context.tr('闭合水准路线（{path}）', {'path': path});
+    }
+    final String path;
+    if (names.length < 2) {
+      path = '${context.tr('起点')} → … → ${context.tr('终点')}';
+    } else if (names.length == 2) {
+      path = '${names.first} → ${names.last}';
+    } else {
+      path = '${names.first} → … → ${names.last}';
+    }
+    return context.tr('附合水准路线（{path}）', {'path': path});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasData = heightsM.length >= 2 && correctionsMm.isNotEmpty;
-    if (!hasData && emptyHint == null) {
+    final hasData =
+        widget.heightsM.length >= 2 && widget.correctionsMm.isNotEmpty;
+    if (!hasData && widget.emptyHint == null) {
       return const SizedBox.shrink();
     }
     final chainages = <double>[0];
-    for (var i = 0; i < heightsM.length - 1; i++) {
+    for (var i = 0; i < widget.heightsM.length - 1; i++) {
       final distance =
-          i < distancesM.length && distancesM[i] > 0 ? distancesM[i] : 1.0;
+          i < widget.distancesM.length && widget.distancesM[i] > 0
+              ? widget.distancesM[i]
+              : 1.0;
       chainages.add(chainages.last + distance);
     }
+    final isClosed = widget.isClosed;
+    final subtitle = _routeSubtitle(context);
+    final showLoopView = isClosed == true && _showClosedLoop;
+    final startName =
+        widget.pointNames.isNotEmpty ? widget.pointNames.first : 'BM1';
+    final endName = widget.pointNames.length >= 2
+        ? widget.pointNames.last
+        : context.tr('终点');
+    final startDatumLabel = hasData && isClosed != null
+        ? context.tr('{name} 起算 = {h} m', {
+            'name': startName,
+            'h': fmt(widget.heightsM.first, 3),
+          })
+        : null;
+    final endDatumLabel = hasData && isClosed == false
+        ? context.tr('{name} 终测 = {h} m', {
+            'name': endName,
+            'h': fmt(widget.heightsM.last, 3),
+          })
+        : null;
+    final closureTag =
+        isClosed == true ? '${context.tr('闭合')}→$startName' : null;
+    final closureReturnLabel = isClosed == true
+        ? widget.misclosureMm != null
+            ? '${context.tr('闭合')}→$startName · fh = ${_signedMm(widget.misclosureMm!)} mm'
+            : '${context.tr('闭合')}→$startName'
+        : null;
+
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -947,41 +1035,142 @@ class LevelingProfileChart extends StatelessWidget {
         children: [
           Wrap(
             spacing: 12,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    context.tr(showLoopView
+                        ? '闭合水准路线示意图'
+                        : '水准高程纵断面与改正数分配'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      key: const ValueKey('leveling-chart-subtitle'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: isClosed == true
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (isClosed == true)
+                SurveySegmentedControl<bool>(
+                  key: const ValueKey('leveling-chart-view-mode'),
+                  alwaysSlide: true,
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: LocalText('纵断面')),
+                    ButtonSegment(value: true, label: LocalText('闭合环示意')),
+                  ],
+                  selected: {_showClosedLoop},
+                  onSelectionChanged: (v) =>
+                      setState(() => _showClosedLoop = v.first),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 12,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                context.tr('水准高程纵断面与改正数分配'),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
+              _LegendDot(
+                color: scheme.primary,
+                label: showLoopView ? '测站观测边' : '高程断面 (m)',
               ),
-              _LegendDot(color: scheme.primary, label: '高程断面 (m)'),
-              _LegendDot(color: scheme.tertiary, label: '站改正数 (mm)'),
-              if (errorStations.isNotEmpty)
+              _LegendDot(
+                color: scheme.tertiary,
+                label: showLoopView ? '闭合回起点' : '站改正数 (mm)',
+              ),
+              if (widget.errorStations.isNotEmpty)
                 _LegendDot(color: scheme.error, label: '检核超限站'),
             ],
           ),
           const SizedBox(height: Insets.s),
           SizedBox(
-            height: height,
+            height: showLoopView ? math.max(widget.height, 260) : widget.height,
             child: DeferredTransitionChild(
               fadeIn: true,
               placeholder: const ChartLoadingPlaceholder(),
               child: !hasData
                   ? Center(
-                      child: Text(context.tr(emptyHint!),
+                      child: Text(context.tr(widget.emptyHint!),
                           textAlign: TextAlign.center))
                   : LayoutBuilder(builder: (context, constraints) {
+                      if (showLoopView) {
+                        final loopPainter = _LevelingClosedLoopPainter(
+                          pointNames: widget.pointNames,
+                          heightsM: widget.heightsM,
+                          stationDiffsMm: widget.stationDiffsMm,
+                          correctionsMm: widget.correctionsMm,
+                          misclosureMm: widget.misclosureMm,
+                          errorStations: widget.errorStations,
+                          selectedStation: widget.selectedStation,
+                          centerTitle: context.tr('闭合环'),
+                          stationUnit: context.tr('站'),
+                          closureLabel: closureTag ?? context.tr('闭合'),
+                          scheme: scheme,
+                          fontFamily:
+                              DefaultTextStyle.of(context).style.fontFamily,
+                          fontFamilyFallback: DefaultTextStyle.of(context)
+                              .style
+                              .fontFamilyFallback,
+                        );
+                        return GestureDetector(
+                          key: const ValueKey('leveling-closed-loop-canvas'),
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: widget.onStationSelected == null
+                              ? null
+                              : (event) {
+                                  final hit = loopPainter.stationAt(
+                                    event.localPosition,
+                                    Size(
+                                      constraints.maxWidth,
+                                      constraints.maxHeight,
+                                    ),
+                                  );
+                                  if (hit != null) {
+                                    widget.onStationSelected!(hit);
+                                  }
+                                },
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: loopPainter,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        );
+                      }
                       final painter = _LevelingProfilePainter(
-                        pointNames: pointNames,
-                        heightsM: heightsM,
+                        pointNames: widget.pointNames,
+                        heightsM: widget.heightsM,
                         chainages: chainages,
-                        correctionsMm: correctionsMm,
-                        errorStations: errorStations,
-                        selectedStation: selectedStation,
+                        correctionsMm: widget.correctionsMm,
+                        isClosed: isClosed,
+                        misclosureMm: widget.misclosureMm,
+                        startDatumLabel: startDatumLabel,
+                        endDatumLabel: endDatumLabel,
+                        closedWord: context.tr('闭合'),
+                        closureTag: closureTag,
+                        closureReturnLabel: closureReturnLabel,
+                        errorStations: widget.errorStations,
+                        selectedStation: widget.selectedStation,
                         correctionLabel: context.tr('改正(mm)'),
                         scheme: scheme,
                         fontFamily:
@@ -991,8 +1180,9 @@ class LevelingProfileChart extends StatelessWidget {
                             .fontFamilyFallback,
                       );
                       return GestureDetector(
+                        key: const ValueKey('leveling-profile-canvas'),
                         behavior: HitTestBehavior.opaque,
-                        onTapUp: onStationSelected == null
+                        onTapUp: widget.onStationSelected == null
                             ? null
                             : (event) {
                                 final x = painter.chainageAt(
@@ -1004,7 +1194,7 @@ class LevelingProfileChart extends StatelessWidget {
                                     x > chainages[station + 1]) {
                                   station++;
                                 }
-                                onStationSelected!(station);
+                                widget.onStationSelected!(station);
                               },
                         child: RepaintBoundary(
                           child: CustomPaint(
@@ -1026,6 +1216,13 @@ class _LevelingProfilePainter extends CustomPainter {
     required this.heightsM,
     required this.chainages,
     required this.correctionsMm,
+    required this.isClosed,
+    required this.misclosureMm,
+    required this.startDatumLabel,
+    required this.endDatumLabel,
+    required this.closedWord,
+    required this.closureTag,
+    required this.closureReturnLabel,
     required this.errorStations,
     required this.selectedStation,
     required this.correctionLabel,
@@ -1038,6 +1235,13 @@ class _LevelingProfilePainter extends CustomPainter {
   final List<double> heightsM;
   final List<double> chainages;
   final List<double> correctionsMm;
+  final bool? isClosed;
+  final double? misclosureMm;
+  final String? startDatumLabel;
+  final String? endDatumLabel;
+  final String closedWord;
+  final String? closureTag;
+  final String? closureReturnLabel;
   final Set<int> errorStations;
   final int? selectedStation;
   final String correctionLabel;
@@ -1046,7 +1250,7 @@ class _LevelingProfilePainter extends CustomPainter {
   final List<String>? fontFamilyFallback;
 
   static const _left = 46.0;
-  static const _right = 18.0;
+  static const _right = 22.0;
 
   double? chainageAt(double x, double width) {
     final span = math.max(10.0, width - _left - _right);
@@ -1059,14 +1263,16 @@ class _LevelingProfilePainter extends CustomPainter {
     if (size.isEmpty) return;
     const left = _left;
     const right = _right;
-    const top = 16.0;
+    const top = 20.0;
     const bottom = 22.0;
-    const gap = 20.0;
+    final gap = isClosed == true ? 28.0 : 24.0;
     final plotW = math.max(10.0, size.width - left - right);
     final totalH = math.max(40.0, size.height - top - bottom - gap);
     final profileH = totalH * 0.64;
     final barH = totalH * 0.36;
     final barTop = top + profileH + gap;
+    final canvasBounds = Rect.fromLTWH(2, 2, math.max(4, size.width - 4),
+        math.max(4, size.height - 4));
 
     final xs = chainages;
     final maxX = xs.last;
@@ -1074,8 +1280,8 @@ class _LevelingProfilePainter extends CustomPainter {
     var minH = heightsM.reduce(math.min);
     var maxH = heightsM.reduce(math.max);
     final spanH = math.max(0.05, maxH - minH);
-    minH -= spanH * 0.2;
-    maxH += spanH * 0.2;
+    minH -= spanH * 0.25;
+    maxH += spanH * 0.25;
 
     Offset toPx(int i) => Offset(
           left + (xs[i] / maxX) * plotW,
@@ -1120,13 +1326,72 @@ class _LevelingProfilePainter extends CustomPainter {
       fontFamilyFallback: fontFamilyFallback,
     );
 
+    // 起算高程基准虚线（闭合环 / 附合均绘制）与附合终测高程基准虚线
+    // 基准标注重叠防护：站点名标在点位上方，基准线标注放在虚线下方（贴底时整体上移避让）
+    final startPt = toPx(0);
+    final endPt = toPx(heightsM.length - 1);
+    final startDatumBelow = startPt.dy + 15 <= top + profileH - 2;
+    if (startDatumLabel != null) {
+      final datumPaint = Paint()
+        ..color = scheme.tertiary.withValues(alpha: 0.72)
+        ..strokeWidth = 1.2;
+      _drawDashed(
+        canvas,
+        Offset(left, startPt.dy),
+        Offset(left + plotW, startPt.dy),
+        datumPaint,
+      );
+      final labelY = startDatumBelow ? startPt.dy + 3 : startPt.dy - 11;
+      _paintText(
+        canvas,
+        startDatumLabel!,
+        Offset(left + 4, labelY),
+        scheme.tertiary,
+        fontSize: 8.5,
+        bold: true,
+        clampTo: canvasBounds,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      );
+    }
+    final endDatumBelow = endPt.dy + 15 <= top + profileH - 2;
+    if (isClosed == false && endDatumLabel != null) {
+      final endDatumPaint = Paint()
+        ..color = scheme.secondary.withValues(alpha: 0.72)
+        ..strokeWidth = 1.2;
+      if ((endPt.dy - startPt.dy).abs() > 2.0) {
+        _drawDashed(
+          canvas,
+          Offset(left, endPt.dy),
+          Offset(left + plotW, endPt.dy),
+          endDatumPaint,
+        );
+      }
+      var labelY = endDatumBelow ? endPt.dy + 8 : endPt.dy - 8;
+      if ((endPt.dy - startPt.dy).abs() < 12 && plotW < 210) {
+        labelY += endDatumBelow ? 10 : -10;
+      }
+      _paintText(
+        canvas,
+        endDatumLabel!,
+        Offset(left + plotW - 4, labelY),
+        scheme.secondary,
+        fontSize: 8.5,
+        bold: true,
+        rightAlign: true,
+        clampTo: canvasBounds,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      );
+    }
+
     // 填充折线底色
     final fillPath = Path()..moveTo(left, top + profileH);
     for (var i = 0; i < heightsM.length; i++) {
       final pt = toPx(i);
       fillPath.lineTo(pt.dx, pt.dy);
     }
-    fillPath.lineTo(toPx(heightsM.length - 1).dx, top + profileH);
+    fillPath.lineTo(endPt.dx, top + profileH);
     fillPath.close();
     canvas.drawPath(
       fillPath,
@@ -1156,7 +1421,45 @@ class _LevelingProfilePainter extends CustomPainter {
       );
     }
 
+    // 闭合环模式：从末站绘制闭合回起点的虚线指示与闭合差 fh
+    if (isClosed == true && heightsM.length >= 2) {
+      final returnY = top + profileH - 2;
+      final closePaint = Paint()
+        ..color = scheme.tertiary.withValues(alpha: 0.85)
+        ..strokeWidth = 1.4;
+      _drawDashed(canvas, endPt, Offset(endPt.dx, returnY), closePaint);
+      _drawDashed(
+        canvas,
+        Offset(endPt.dx, returnY),
+        Offset(startPt.dx, returnY),
+        closePaint,
+      );
+      _drawDashed(canvas, Offset(startPt.dx, returnY), startPt, closePaint);
+      // 回到起点的小箭头
+      final arrowTip = startPt + const Offset(0, 5);
+      final arrowPath = Path()
+        ..moveTo(arrowTip.dx, arrowTip.dy)
+        ..lineTo(arrowTip.dx - 3.5, arrowTip.dy + 6)
+        ..lineTo(arrowTip.dx + 3.5, arrowTip.dy + 6)
+        ..close();
+      canvas.drawPath(arrowPath, Paint()..color = scheme.tertiary);
+      if (closureReturnLabel != null) {
+        _paintText(
+          canvas,
+          closureReturnLabel!,
+          Offset(left + plotW / 2, top + profileH + 9),
+          scheme.tertiary,
+          fontSize: 8.5,
+          bold: true,
+          center: true,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+        );
+      }
+    }
+
     // 站点圆点与点号
+    final startPointName = pointNames.isNotEmpty ? pointNames.first : 'BM1';
     for (var i = 0; i < heightsM.length; i++) {
       final pt = toPx(i);
       final isErr =
@@ -1165,14 +1468,39 @@ class _LevelingProfilePainter extends CustomPainter {
       canvas.drawCircle(pt, 4.2, Paint()..color = scheme.surface);
       canvas.drawCircle(pt, 3.0, Paint()..color = dotColor);
       if (heightsM.length <= 12 || i == 0 || i == heightsM.length - 1) {
-        final name = i < pointNames.length ? pointNames[i] : 'P$i';
+        final rawName = i < pointNames.length ? pointNames[i] : 'P$i';
+        final isLastClosed = isClosed == true &&
+            i == heightsM.length - 1 &&
+            i > 0 &&
+            closureTag != null;
+        final label = isLastClosed
+            ? (rawName == startPointName
+                ? '$rawName ($closedWord) (${fmt(heightsM[i], 3)})'
+                : '$rawName ($closureTag) (${fmt(heightsM[i], 3)})')
+            : '$rawName (${fmt(heightsM[i], 3)})';
+        final isLast = i == heightsM.length - 1;
+        final isFirst = i == 0;
+        final startOffsetY = startDatumLabel != null && !startDatumBelow
+            ? -22.0
+            : -14.0;
+        final endOffsetY =
+            isClosed == false && endDatumLabel != null && !endDatumBelow
+                ? -21.0
+                : -13.0;
         _paintText(
           canvas,
-          '$name (${fmt(heightsM[i], 3)})',
-          pt + const Offset(0, -12),
-          scheme.onSurface,
+          label,
+          isLast
+              ? pt + Offset(-4, endOffsetY)
+              : isFirst
+                  ? pt + Offset(4, startOffsetY)
+                  : pt + const Offset(0, -12),
+          isLastClosed ? scheme.tertiary : scheme.onSurface,
           fontSize: 8.5,
-          center: true,
+          bold: isLastClosed || isFirst,
+          center: !isLast && !isFirst,
+          rightAlign: isLast,
+          clampTo: canvasBounds,
           fontFamily: fontFamily,
           fontFamilyFallback: fontFamilyFallback,
         );
@@ -1238,9 +1566,409 @@ class _LevelingProfilePainter extends CustomPainter {
       (!_chartListEq(old.pointNames, pointNames) ||
           !_chartListEq(old.heightsM, heightsM) ||
           !_chartListEq(old.correctionsMm, correctionsMm) ||
+          old.isClosed != isClosed ||
+          old.misclosureMm != misclosureMm ||
+          old.startDatumLabel != startDatumLabel ||
+          old.endDatumLabel != endDatumLabel ||
+          old.closedWord != closedWord ||
+          old.closureTag != closureTag ||
+          old.closureReturnLabel != closureReturnLabel ||
           old.selectedStation != selectedStation ||
           !_chartListEq(old.chainages, chainages) ||
           old.correctionLabel != correctionLabel ||
+          !_chartSetEq(old.errorStations, errorStations) ||
+          old.scheme != scheme ||
+          old.fontFamily != fontFamily);
+}
+
+/// 闭合水准环多边形示意图：绘制 `BM1 → P1 → … → Pn → BM1`，边上标高差与改正数，节点标平差高程。
+class _LevelingClosedLoopPainter extends CustomPainter {
+  _LevelingClosedLoopPainter({
+    required this.pointNames,
+    required this.heightsM,
+    required this.stationDiffsMm,
+    required this.correctionsMm,
+    required this.misclosureMm,
+    required this.errorStations,
+    required this.selectedStation,
+    required this.centerTitle,
+    required this.stationUnit,
+    required this.closureLabel,
+    required this.scheme,
+    this.fontFamily,
+    this.fontFamilyFallback,
+  });
+
+  final List<String> pointNames;
+  final List<double> heightsM;
+  final List<double> stationDiffsMm;
+  final List<double> correctionsMm;
+  final double? misclosureMm;
+  final Set<int> errorStations;
+  final int? selectedStation;
+  final String centerTitle;
+  final String stationUnit;
+  final String closureLabel;
+  final ColorScheme scheme;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
+
+  bool get _lastMatchesStart =>
+      pointNames.length >= 3 && pointNames.last == pointNames.first;
+
+  int get _nodeCount =>
+      _lastMatchesStart ? heightsM.length - 1 : heightsM.length;
+
+  List<Offset> _computeNodes(Size size) {
+    final count = _nodeCount;
+    final center = Offset(size.width / 2, size.height / 2);
+    final rx = math.max(36.0, math.min(size.width * 0.32, size.width / 2 - 58));
+    final ry =
+        math.max(34.0, math.min(size.height * 0.30, size.height / 2 - 36));
+    if (count == 2) {
+      return [
+        Offset(center.dx - rx * 0.85, center.dy),
+        Offset(center.dx + rx * 0.85, center.dy),
+      ];
+    }
+    return [
+      for (var i = 0; i < count; i++)
+        Offset(
+          center.dx + rx * math.cos(-math.pi / 2 + 2 * math.pi * i / count),
+          center.dy + ry * math.sin(-math.pi / 2 + 2 * math.pi * i / count),
+        ),
+    ];
+  }
+
+  double _twoNodeArcOffset(Size size) {
+    final ry =
+        math.max(34.0, math.min(size.height * 0.30, size.height / 2 - 36));
+    return math.max(44.0, ry * 1.15);
+  }
+
+  static Offset _quadPoint(Offset a, Offset ctrl, Offset b, double t) {
+    final u = 1.0 - t;
+    return Offset(
+      u * u * a.dx + 2 * u * t * ctrl.dx + t * t * b.dx,
+      u * u * a.dy + 2 * u * t * ctrl.dy + t * t * b.dy,
+    );
+  }
+
+  static Offset _quadTangent(Offset a, Offset ctrl, Offset b, double t) {
+    return Offset(
+      2 * (1 - t) * (ctrl.dx - a.dx) + 2 * t * (b.dx - ctrl.dx),
+      2 * (1 - t) * (ctrl.dy - a.dy) + 2 * t * (b.dy - ctrl.dy),
+    );
+  }
+
+  static double _pointToQuadDistance(
+      Offset p, Offset a, Offset ctrl, Offset b) {
+    var best = double.infinity;
+    var prev = a;
+    const steps = 10;
+    for (var s = 1; s <= steps; s++) {
+      final cur = _quadPoint(a, ctrl, b, s / steps);
+      final d = _pointToSegmentDistance(p, prev, cur);
+      if (d < best) best = d;
+      prev = cur;
+    }
+    return best;
+  }
+
+  void _drawDashedQuad(
+      Canvas canvas, Offset a, Offset ctrl, Offset b, Paint paint) {
+    const steps = 16;
+    var prev = a;
+    for (var s = 1; s <= steps; s++) {
+      final cur = _quadPoint(a, ctrl, b, s / steps);
+      if (s.isOdd) {
+        canvas.drawLine(prev, cur, paint);
+      }
+      prev = cur;
+    }
+  }
+
+  void _drawArrowAt(Canvas canvas, Offset tip, Offset tangent, Color color) {
+    final len = tangent.distance;
+    if (len < 1e-3) return;
+    final dir = tangent / len;
+    final perp = Offset(-dir.dy, dir.dx);
+    final path = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx - dir.dx * 7 + perp.dx * 3.5,
+          tip.dy - dir.dy * 7 + perp.dy * 3.5)
+      ..lineTo(tip.dx - dir.dx * 7 - perp.dx * 3.5,
+          tip.dy - dir.dy * 7 - perp.dy * 3.5)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  int? stationAt(Offset pos, Size size) {
+    final nodes = _computeNodes(size);
+    final center = Offset(size.width / 2, size.height / 2);
+    final stationCount = heightsM.length - 1;
+    var bestIndex = -1;
+    var bestDist = 26.0;
+    if (nodes.length == 2) {
+      final arcOffset = _twoNodeArcOffset(size);
+      for (var i = 0; i < stationCount; i++) {
+        final a = nodes[i % 2];
+        final b = nodes[(i + 1) % 2];
+        final ctrl = Offset(
+          center.dx,
+          center.dy + (i == 0 ? -arcOffset : arcOffset),
+        );
+        final d = _pointToQuadDistance(pos, a, ctrl, b);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIndex = i;
+        }
+      }
+      return bestIndex >= 0 ? bestIndex : null;
+    }
+    for (var i = 0; i < stationCount; i++) {
+      final a = nodes[i];
+      final b = nodes[(i + 1) % nodes.length];
+      final d = _pointToSegmentDistance(pos, a, b);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIndex = i;
+      }
+    }
+    return bestIndex >= 0 ? bestIndex : null;
+  }
+
+  static double _pointToSegmentDistance(Offset p, Offset a, Offset b) {
+    final ab = b - a;
+    final len2 = ab.dx * ab.dx + ab.dy * ab.dy;
+    if (len2 < 1e-6) return (p - a).distance;
+    final t = (((p - a).dx * ab.dx + (p - a).dy * ab.dy) / len2).clamp(0.0, 1.0);
+    return (p - (a + ab * t)).distance;
+  }
+
+  void _drawArrowHead(Canvas canvas, Offset from, Offset to, Color color) {
+    final vec = to - from;
+    final len = vec.distance;
+    if (len < 16) return;
+    final dir = vec / len;
+    final tip = Offset.lerp(from, to, 0.62)!;
+    final perp = Offset(-dir.dy, dir.dx);
+    final path = Path()
+      ..moveTo(tip.dx, tip.dy)
+      ..lineTo(tip.dx - dir.dx * 7 + perp.dx * 3.5,
+          tip.dy - dir.dy * 7 + perp.dy * 3.5)
+      ..lineTo(tip.dx - dir.dx * 7 - perp.dx * 3.5,
+          tip.dy - dir.dy * 7 - perp.dy * 3.5)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  String _signed(double v) => v > 0 ? '+${fmt(v, 1)}' : fmt(v, 1);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || heightsM.length < 2) return;
+    final nodes = _computeNodes(size);
+    final center = Offset(size.width / 2, size.height / 2);
+    final stationCount = heightsM.length - 1;
+    final bounds = Rect.fromLTWH(
+        4, 4, math.max(8, size.width - 8), math.max(8, size.height - 8));
+    final compactEdges = stationCount >= 7 || size.width < 330;
+    final edgeFontSize = compactEdges ? 7.8 : 8.5;
+    final twoNodeArc = nodes.length == 2 ? _twoNodeArcOffset(size) : 0.0;
+
+    // 1. 绘制各测站有向边（边上标注高差与改正数；2 节点闭环用上下弧线避免共线重叠）
+    for (var i = 0; i < stationCount; i++) {
+      final a = nodes[i % nodes.length];
+      final b = nodes[(i + 1) % nodes.length];
+      final isErr = errorStations.contains(i);
+      final isSel = selectedStation == i;
+      final edgeColor = isErr
+          ? scheme.error
+          : isSel
+              ? scheme.secondary
+              : scheme.primary;
+      final edgePaint = Paint()
+        ..color = edgeColor
+        ..strokeWidth = isSel ? 3.2 : (isErr ? 2.6 : 2.0)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+
+      final Offset labelPos;
+      if (nodes.length == 2) {
+        final ctrl = Offset(
+          center.dx,
+          center.dy + (i == 0 ? -twoNodeArc : twoNodeArc),
+        );
+        final path = Path()
+          ..moveTo(a.dx, a.dy)
+          ..quadraticBezierTo(ctrl.dx, ctrl.dy, b.dx, b.dy);
+        canvas.drawPath(path, edgePaint);
+        _drawArrowAt(
+          canvas,
+          _quadPoint(a, ctrl, b, 0.56),
+          _quadTangent(a, ctrl, b, 0.56),
+          edgeColor,
+        );
+        final apex = _quadPoint(a, ctrl, b, 0.5);
+        labelPos = apex + Offset(0, i == 0 ? -13 : 13);
+      } else {
+        canvas.drawLine(a, b, edgePaint);
+        _drawArrowHead(canvas, a, b, edgeColor);
+        final mid = Offset.lerp(a, b, 0.5)!;
+        final outVec = mid - center;
+        final outLen = outVec.distance;
+        final outDir =
+            outLen > 1 ? outVec / outLen : const Offset(0, -1);
+        labelPos = mid + outDir * (compactEdges ? 11 : 14);
+      }
+
+      final hasDiff = i < stationDiffsMm.length;
+      final hasCorr = i < correctionsMm.length;
+      final edgeText = hasDiff && hasCorr
+          ? (compactEdges
+              ? '${_signed(stationDiffsMm[i])}/${_signed(correctionsMm[i])}'
+              : 'h ${_signed(stationDiffsMm[i])} / v ${_signed(correctionsMm[i])}')
+          : hasCorr
+              ? 'v ${_signed(correctionsMm[i])} mm'
+              : '';
+      if (edgeText.isNotEmpty) {
+        _paintText(
+          canvas,
+          edgeText,
+          labelPos,
+          isErr ? scheme.error : scheme.onSurfaceVariant,
+          fontSize: edgeFontSize,
+          bold: isSel,
+          center: true,
+          clampTo: bounds,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+        );
+      }
+    }
+
+    // 2. 若末站名与起点不同，绘出末站闭合回起点的虚线闭合边
+    if (!_lastMatchesStart && nodes.length >= 2) {
+      final from = nodes.last;
+      final to = nodes.first;
+      final closePaint = Paint()
+        ..color = scheme.tertiary
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round;
+      if (nodes.length == 2) {
+        final ctrl = Offset(center.dx, center.dy + twoNodeArc);
+        _drawDashedQuad(canvas, from, ctrl, to, closePaint);
+        _drawArrowAt(
+          canvas,
+          _quadPoint(from, ctrl, to, 0.56),
+          _quadTangent(from, ctrl, to, 0.56),
+          scheme.tertiary,
+        );
+        final apex = _quadPoint(from, ctrl, to, 0.5);
+        _paintText(
+          canvas,
+          closureLabel,
+          apex + const Offset(0, 13),
+          scheme.tertiary,
+          fontSize: edgeFontSize,
+          bold: true,
+          center: true,
+          clampTo: bounds,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+        );
+      } else {
+        _drawDashed(canvas, from, to, closePaint);
+        _drawArrowHead(canvas, from, to, scheme.tertiary);
+        final mid = Offset.lerp(from, to, 0.5)!;
+        final outVec = mid - center;
+        final outDir = outVec.distance > 1
+            ? outVec / outVec.distance
+            : const Offset(-1, 0);
+        _paintText(
+          canvas,
+          closureLabel,
+          mid + outDir * (compactEdges ? 11 : 14),
+          scheme.tertiary,
+          fontSize: edgeFontSize,
+          bold: true,
+          center: true,
+          clampTo: bounds,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+        );
+      }
+    }
+
+    // 3. 节点圆点 + 点名与平差高程
+    for (var i = 0; i < nodes.length; i++) {
+      final pt = nodes[i];
+      final isStart = i == 0;
+      final isErr =
+          errorStations.contains(i) || (i > 0 && errorStations.contains(i - 1));
+      final dotColor = isStart
+          ? scheme.tertiary
+          : isErr
+              ? scheme.error
+              : scheme.primary;
+      canvas.drawCircle(pt, isStart ? 6.5 : 5.0, Paint()..color = scheme.surface);
+      canvas.drawCircle(pt, isStart ? 4.8 : 3.6, Paint()..color = dotColor);
+
+      final name = i < pointNames.length ? pointNames[i] : 'P$i';
+      final elev = fmt(heightsM[i], 3);
+      final outVec = pt - center;
+      final outDir = outVec.distance > 1
+          ? outVec / outVec.distance
+          : const Offset(0, -1);
+      final labelOffset = nodes.length == 2
+          ? Offset(i == 0 ? -24 : 24, 0)
+          : Offset(outDir.dx * 22, outDir.dy * 18);
+      _paintText(
+        canvas,
+        '$name\n$elev m',
+        pt + labelOffset,
+        isStart ? scheme.tertiary : scheme.onSurface,
+        fontSize: compactEdges ? 8.2 : 8.8,
+        bold: isStart,
+        center: true,
+        clampTo: bounds,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      );
+    }
+
+    // 4. 闭合环中心摘要（路线类型 + 站数 + 闭合差 fh）
+    final summaryLines = <String>[
+      '$centerTitle · $stationCount $stationUnit',
+      if (misclosureMm != null) 'fh = ${_signed(misclosureMm!)} mm',
+    ];
+    _paintText(
+      canvas,
+      summaryLines.join('\n'),
+      center,
+      scheme.onSurface,
+      fontSize: 9.5,
+      bold: true,
+      center: true,
+      clampTo: bounds,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _LevelingClosedLoopPainter old) =>
+      !identical(old, this) &&
+      (!_chartListEq(old.pointNames, pointNames) ||
+          !_chartListEq(old.heightsM, heightsM) ||
+          !_chartListEq(old.stationDiffsMm, stationDiffsMm) ||
+          !_chartListEq(old.correctionsMm, correctionsMm) ||
+          old.misclosureMm != misclosureMm ||
+          old.selectedStation != selectedStation ||
+          old.centerTitle != centerTitle ||
+          old.stationUnit != stationUnit ||
+          old.closureLabel != closureLabel ||
           !_chartSetEq(old.errorStations, errorStations) ||
           old.scheme != scheme ||
           old.fontFamily != fontFamily);
@@ -1323,6 +2051,7 @@ void _paintText(
   bool bold = false,
   bool center = false,
   bool rightAlign = false,
+  Rect? clampTo,
   String? fontFamily,
   List<String>? fontFamilyFallback,
 }) {
@@ -1341,10 +2070,18 @@ void _paintText(
     textDirection: TextDirection.ltr,
     textAlign: center ? TextAlign.center : TextAlign.left,
   )..layout();
-  final origin = center
+  var origin = center
       ? at - Offset(painter.width / 2, painter.height / 2)
       : rightAlign
           ? at - Offset(painter.width, painter.height / 2)
           : at;
+  if (clampTo != null) {
+    final maxX = math.max(clampTo.left, clampTo.right - painter.width);
+    final maxY = math.max(clampTo.top, clampTo.bottom - painter.height);
+    origin = Offset(
+      origin.dx.clamp(clampTo.left, maxX),
+      origin.dy.clamp(clampTo.top, maxY),
+    );
+  }
   painter.paint(canvas, origin);
 }

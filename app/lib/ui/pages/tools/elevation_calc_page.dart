@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'elevation_pad.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -14,6 +12,7 @@ import '../../widgets/compact_controls.dart';
 import '../../widgets/draft_mixin.dart';
 import '../../widgets/page_actions.dart';
 import '../../widgets/widgets.dart';
+import 'elevation_pad.dart';
 
 enum _ElevationCalcMode { leveling, trig }
 
@@ -21,46 +20,9 @@ enum _TrigDistanceMode { slope, horizontal }
 
 enum _TrigAngleMode { vertical, zenith }
 
-class _LevelingStationRow {
-  _LevelingStationRow({
-    String name = '',
-    String backSight = '',
-    String foreSight = '',
-    String directDiff = '',
-  })  : name = TextEditingController(text: name),
-        backSight = TextEditingController(text: backSight),
-        foreSight = TextEditingController(text: foreSight),
-        directDiff = TextEditingController(text: directDiff);
-
-  final TextEditingController name;
-  final TextEditingController backSight;
-  final TextEditingController foreSight;
-  final TextEditingController directDiff;
-
-  bool get isBlank =>
-      name.text.trim().isEmpty &&
-      backSight.text.trim().isEmpty &&
-      foreSight.text.trim().isEmpty &&
-      directDiff.text.trim().isEmpty;
-
-  Map<String, String> toJson() => <String, String>{
-        'name': name.text,
-        'a': backSight.text,
-        'b': foreSight.text,
-        'h': directDiff.text,
-      };
-
-  void dispose() {
-    name.dispose();
-    backSight.dispose();
-    foreSight.dispose();
-    directDiff.dispose();
-  }
-}
-
-/// 高程测量计算器：水准高程单站/连续推算 + 三角高程测量（含球气差改正）。
+/// 高程测量计算器：工程测量科学计算器（含水准高程槽位联动）+ 三角高程测量（含球气差改正）。
 ///
-/// 水准模式：视线高 H_i = H_A + a、高差 h = a - b（或直接输入 h）、H_B = H_i - b；
+/// 科学计算模式支持完整表达式、DEG/DMS/RAD 角度制三角及反三角函数，并可一键填入高程槽位；
 /// 三角高程：h = h_0 + i - v + f，球气差 f = (1 - k) / (2R) · D^2（默认 k = 0.14, R = 6371000 m）。
 class ElevationCalcPage extends StatefulWidget {
   const ElevationCalcPage({super.key});
@@ -80,12 +42,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   ElevationPad _pad = ElevationPad();
   void _savePad() => setState(() => _padData.text = _pad.save());
 
-  // 水准高程输入（默认空白）
-  final _levStartName = TextEditingController();
-  final _levStartH = TextEditingController();
-  final _levRowsJson = TextEditingController();
-  final List<_LevelingStationRow> _rows = <_LevelingStationRow>[];
-
   // 三角高程输入（默认空白）
   final _trigStartH = TextEditingController();
   final _trigDistance = TextEditingController();
@@ -101,10 +57,8 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   final _angleModeCtrl = TextEditingController();
   final _crEnabledCtrl = TextEditingController();
 
-  LevelingElevationChainResult? _levResult;
   TrigElevationResult? _trigResult;
   String? _error;
-  bool _syncingRows = false;
   bool _restored = false;
 
   @override
@@ -117,9 +71,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
         'distMode': _distModeCtrl,
         'angleMode': _angleModeCtrl,
         'crEnabled': _crEnabledCtrl,
-        'levStartName': _levStartName,
-        'levStartH': _levStartH,
-        'levRows': _levRowsJson,
         'trigStartH': _trigStartH,
         'trigDistance': _trigDistance,
         'trigAngle': _trigAngle,
@@ -135,8 +86,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   @override
   void initState() {
     super.initState();
-    _rows.add(_LevelingStationRow());
-    _bindRowListeners(_rows.first);
     WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
   }
 
@@ -177,77 +126,11 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     } else if (_crEnabledCtrl.text == 'true') {
       _applyCurvatureRefraction = true;
     }
-    final rawRows = _levRowsJson.text.trim();
-    if (rawRows.isEmpty) {
-      _replaceRows([_LevelingStationRow()]);
-    } else {
-      try {
-        final decoded = json.decode(rawRows);
-        if (decoded is List && decoded.isNotEmpty) {
-          _replaceRows([
-            for (final item in decoded)
-              if (item is Map)
-                _LevelingStationRow(
-                  name: item['name']?.toString() ?? '',
-                  backSight: item['a']?.toString() ?? '',
-                  foreSight: item['b']?.toString() ?? '',
-                  directDiff: item['h']?.toString() ?? '',
-                ),
-          ]);
-        } else {
-          _replaceRows([_LevelingStationRow()]);
-        }
-      } catch (_) {
-        // 忽略无效草稿行数据
-      }
-    }
-  }
-
-  void _replaceRows(List<_LevelingStationRow> next) {
-    for (final r in _rows) {
-      r.dispose();
-    }
-    _rows
-      ..clear()
-      ..addAll(next.isEmpty ? [_LevelingStationRow()] : next);
-    for (final r in _rows) {
-      _bindRowListeners(r);
-    }
-  }
-
-  void _bindRowListeners(_LevelingStationRow row) {
-    void onChange() {
-      if (_syncingRows) return;
-      _serializeRows();
-      _calc();
-    }
-
-    row.name.addListener(onChange);
-    row.backSight.addListener(onChange);
-    row.foreSight.addListener(onChange);
-    row.directDiff.addListener(onChange);
-  }
-
-  void _serializeRows() {
-    _syncingRows = true;
-    try {
-      final hasAny = _rows.any((r) => !r.isBlank);
-      _levRowsJson.text =
-          hasAny ? json.encode([for (final r in _rows) r.toJson()]) : '';
-    } finally {
-      _syncingRows = false;
-    }
   }
 
   @override
   void dispose() {
-    for (final r in _rows) {
-      r.dispose();
-    }
     _padData.dispose();
-    _levStartName.dispose();
-    _levStartH.dispose();
-    _levRowsJson.dispose();
     _trigStartH.dispose();
     _trigDistance.dispose();
     _trigAngle.dispose();
@@ -287,11 +170,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     }
   }
 
-  bool get _isLevelingBlank =>
-      _levStartH.text.trim().isEmpty &&
-      _levStartName.text.trim().isEmpty &&
-      _rows.every((r) => r.isBlank);
-
   bool get _isTrigBlank =>
       _trigStartH.text.trim().isEmpty &&
       _trigDistance.text.trim().isEmpty &&
@@ -302,174 +180,84 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
   void _calc() {
     if (!mounted) return;
     final settings = SettingsScope.read(context);
+    // 三角高程统一以 m 计算与展示，避免全局单位为 mm 时发生单位错位。
     const u = LengthUnit.meter;
     if (_mode == _ElevationCalcMode.leveling) {
-      if (_isLevelingBlank) {
-        setState(() {
-          _levResult = null;
-          _error = null;
-        });
-        return;
-      }
-      final hA = _parseNum(_levStartH);
-      if (hA == null) {
-        setState(() {
-          _levResult = null;
-          _error = '请填写已知起点高程';
-        });
-        return;
-      }
-      final inputs = <LevelingElevationInput>[];
-      for (var i = 0; i < _rows.length; i++) {
-        final r = _rows[i];
-        if (r.isBlank) continue;
-        final a = _parseNum(r.backSight);
-        final b = _parseNum(r.foreSight);
-        final h = _parseNum(r.directDiff);
-        final ptName =
-            r.name.text.trim().isEmpty ? 'TP${i + 1}' : r.name.text.trim();
-        final hasBadA = r.backSight.text.trim().isNotEmpty && a == null;
-        final hasBadB = r.foreSight.text.trim().isNotEmpty && b == null;
-        final hasBadH = r.directDiff.text.trim().isNotEmpty && h == null;
-        if (hasBadA || hasBadB || hasBadH) {
-          setState(() {
-            _levResult = null;
-            _error = '请输入有效数值';
-          });
-          return;
-        }
-        if (a != null && b != null) {
-          inputs.add(LevelingElevationInput(
-            pointName: ptName,
-            backSightM: u.toMeters(a),
-            foreSightM: u.toMeters(b),
-          ));
-        } else if (h != null) {
-          inputs.add(LevelingElevationInput(
-            pointName: ptName,
-            directDiffM: u.toMeters(h),
-          ));
-        } else {
-          setState(() {
-            _levResult = null;
-            _error = '每站请填写后视与前视读数，或直接填写高差';
-          });
-          return;
-        }
-      }
-      if (inputs.isEmpty) {
-        setState(() {
-          _levResult = null;
-          _error = null;
-        });
-        return;
-      }
-      try {
-        final res = levelingElevationChain(
-          startElevationM: u.toMeters(hA),
-          inputs: inputs,
-        );
-        setState(() {
-          _levResult = res;
-          _error = null;
-        });
-      } catch (_) {
-        setState(() {
-          _levResult = null;
-          _error = '水准高程计算失败，请检查输入数值';
-        });
-      }
-    } else {
-      if (_isTrigBlank) {
-        setState(() {
-          _trigResult = null;
-          _error = null;
-        });
-        return;
-      }
-      final hA = _parseNum(_trigStartH);
-      final dist = _parseNum(_trigDistance);
-      final degVal = _parseAngleDeg(_trigAngle.text, settings.angleMode);
-      if (hA == null || dist == null || degVal == null) {
-        setState(() {
-          _trigResult = null;
-          _error = '请填写已知高程、距离与竖直角/天顶距';
-        });
-        return;
-      }
-      final angleRad = degToRad(degVal);
-      final instH = _parseOptionalNum(_trigInstrumentH, 0.0);
-      final targH = _parseOptionalNum(_trigTargetH, 0.0);
-      final kVal = _parseOptionalNum(_trigK, 0.14);
-      final rVal = _parseOptionalNum(_trigRadius, 6371000.0);
-      if (instH == null || targH == null || kVal == null || rVal == null) {
-        setState(() {
-          _trigResult = null;
-          _error = '请输入有效数值';
-        });
-        return;
-      }
-      if (dist < 0 || rVal <= 0) {
-        setState(() {
-          _trigResult = null;
-          _error = '距离不能为负且地球半径必须大于 0';
-        });
-        return;
-      }
-      try {
-        final res = trigElevation(
-          startElevationM: u.toMeters(hA),
-          slopeDistanceM: _distanceMode == _TrigDistanceMode.slope
-              ? u.toMeters(dist)
-              : null,
-          horizontalDistanceM: _distanceMode == _TrigDistanceMode.horizontal
-              ? u.toMeters(dist)
-              : null,
-          verticalAngleRad:
-              _angleMode == _TrigAngleMode.vertical ? angleRad : null,
-          zenithAngleRad: _angleMode == _TrigAngleMode.zenith ? angleRad : null,
-          instrumentHeightM: u.toMeters(instH),
-          targetHeightM: u.toMeters(targH),
-          applyCurvatureRefraction: _applyCurvatureRefraction,
-          refractionK: kVal,
-          earthRadiusM: rVal,
-        );
-        setState(() {
-          _trigResult = res;
-          _error = null;
-        });
-      } catch (_) {
-        setState(() {
-          _trigResult = null;
-          _error = '三角高程计算失败，请检查竖直角或距离';
-        });
-      }
+      setState(() => _error = null);
+      return;
     }
-  }
-
-  void _addStation() {
-    setState(() {
-      final row = _LevelingStationRow();
-      _rows.add(row);
-      _bindRowListeners(row);
-    });
-    _serializeRows();
-  }
-
-  void _removeStation(int index) {
-    if (_rows.length <= 1) return;
-    setState(() {
-      _rows.removeAt(index).dispose();
-    });
-    _serializeRows();
-    _calc();
+    if (_isTrigBlank) {
+      setState(() {
+        _trigResult = null;
+        _error = null;
+      });
+      return;
+    }
+    final hA = _parseNum(_trigStartH);
+    final dist = _parseNum(_trigDistance);
+    final degVal = _parseAngleDeg(_trigAngle.text, settings.angleMode);
+    if (hA == null || dist == null || degVal == null) {
+      setState(() {
+        _trigResult = null;
+        _error = '请填写已知高程、距离与竖直角/天顶距';
+      });
+      return;
+    }
+    final angleRad = degToRad(degVal);
+    final instH = _parseOptionalNum(_trigInstrumentH, 0.0);
+    final targH = _parseOptionalNum(_trigTargetH, 0.0);
+    final kVal = _parseOptionalNum(_trigK, 0.14);
+    final rVal = _parseOptionalNum(_trigRadius, 6371000.0);
+    if (instH == null || targH == null || kVal == null || rVal == null) {
+      setState(() {
+        _trigResult = null;
+        _error = '请输入有效数值';
+      });
+      return;
+    }
+    if (dist < 0 || rVal <= 0) {
+      setState(() {
+        _trigResult = null;
+        _error = '距离不能为负且地球半径必须大于 0';
+      });
+      return;
+    }
+    try {
+      final res = trigElevation(
+        startElevationM: u.toMeters(hA),
+        slopeDistanceM: _distanceMode == _TrigDistanceMode.slope
+            ? u.toMeters(dist)
+            : null,
+        horizontalDistanceM: _distanceMode == _TrigDistanceMode.horizontal
+            ? u.toMeters(dist)
+            : null,
+        verticalAngleRad:
+            _angleMode == _TrigAngleMode.vertical ? angleRad : null,
+        zenithAngleRad: _angleMode == _TrigAngleMode.zenith ? angleRad : null,
+        instrumentHeightM: u.toMeters(instH),
+        targetHeightM: u.toMeters(targH),
+        applyCurvatureRefraction: _applyCurvatureRefraction,
+        refractionK: kVal,
+        earthRadiusM: rVal,
+      );
+      setState(() {
+        _trigResult = res;
+        _error = null;
+      });
+    } catch (_) {
+      setState(() {
+        _trigResult = null;
+        _error = '三角高程计算失败，请检查竖直角或距离';
+      });
+    }
   }
 
   void _loadSample() {
     if (_mode == _ElevationCalcMode.leveling) {
       _pad.inputs.setAll(0, ['50.000', '1.571', '1.385']);
       _pad.recordStation();
-      _pad.recall(_pad.end!);
+      _pad.recall(_pad.end!, elevation: true);
+      _pad.previous = _pad.station;
       _savePad();
     } else {
       final mode = SettingsScope.read(context).angleMode;
@@ -493,10 +281,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     _pad = ElevationPad();
     clearDraft();
     setState(() {
-      _levStartName.clear();
-      _levStartH.clear();
-      _levRowsJson.clear();
-      _replaceRows([_LevelingStationRow()]);
       _trigStartH.clear();
       _trigDistance.clear();
       _trigAngle.clear();
@@ -504,7 +288,6 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
       _trigTargetH.clear();
       _trigK.clear();
       _trigRadius.clear();
-      _levResult = null;
       _trigResult = null;
       _error = null;
     });
@@ -518,50 +301,17 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
     final digits = u.displayDigits(settings.coordDigits);
     final unit = u.symbol;
     if (_mode == _ElevationCalcMode.leveling) {
-      if (_pad.records.isNotEmpty || _isLevelingBlank) {
-        return SheetTable(title: tr('高程测量计算器'), rows: [
-          [tr('表达式'), '${tr('结果')} (m)'],
-          for (final item in _pad.records)
-            [item.expression, fmt(item.value, digits)]
-        ]);
-      }
-      final res = _levResult;
-      if (res == null) {
-        return SheetTable(title: tr('高程测量计算器'), rows: const []);
-      }
-      final startName =
-          _levStartName.text.trim().isEmpty ? 'BM1' : _levStartName.text.trim();
       return SheetTable(
         title: tr('高程测量计算器'),
         rows: [
-          [
-            tr('测站'),
-            tr('点号'),
-            '${tr('视线高')} ($unit)',
-            '${tr('高差')} ($unit)',
-            '${tr('高程')} ($unit)',
-          ],
-          [
-            tr('起点'),
-            startName,
-            '—',
-            '—',
-            fmt(u.fromMeters(res.startElevationM), digits),
-          ],
-          for (final st in res.steps)
+          [tr('表达式'), tr('结果')],
+          for (final item in _pad.records)
             [
-              '${st.index}',
-              st.pointName,
-              st.sightHeightM == null
-                  ? '—'
-                  : fmt(u.fromMeters(st.sightHeightM!), digits),
-              fmt(u.fromMeters(st.heightDiffM), digits),
-              fmt(u.fromMeters(st.elevationM), digits),
+              item.expression,
+              ElevationPad.isElevationEntry(item)
+                  ? '${fmt(item.value, digits)} m'
+                  : ElevationPad.number(item.value),
             ],
-        ],
-        notes: [
-          '${tr('总高差 Σh')} = ${fmt(u.fromMeters(res.totalDiffM), digits)} $unit',
-          '${tr('终点高程')} = ${fmt(u.fromMeters(res.finalElevationM), digits)} $unit',
         ],
       );
     }
@@ -636,246 +386,18 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
         ),
         if (_mode == _ElevationCalcMode.leveling) ...[
           ElevationKeypad(pad: _pad, onChanged: _savePad, digits: digits),
-          if (!_isLevelingBlank)
-            ExpansionTile(
-                title: const LocalText('水准高程'),
-                children:
-                    _buildLevelingSection(context, u, digits, unit, scheme)),
-          TextButton(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
               key: const ValueKey('load-sample-btn'),
               onPressed: _loadSample,
-              child: const LocalText('填入示例')),
+              child: const LocalText('填入示例'),
+            ),
+          ),
         ] else
           ..._buildTrigSection(context, settings, u, digits, unit, scheme),
       ],
     );
-  }
-
-  List<Widget> _buildLevelingSection(
-    BuildContext context,
-    LengthUnit u,
-    int digits,
-    String unit,
-    ColorScheme scheme,
-  ) {
-    final res = _levResult;
-    return [
-      SurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: FieldShell(
-                    label: '起点点号',
-                    child: TextField(
-                      key: const ValueKey('elev-lev-start-name'),
-                      controller: _levStartName,
-                      onChanged: (_) => _calc(),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: context.tr('BM1'),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: Insets.m),
-                Expanded(
-                  flex: 2,
-                  child: NumberField(
-                    key: const ValueKey('elev-lev-start-h'),
-                    label: '已知高程 H_A',
-                    controller: _levStartH,
-                    unit: unit,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.m),
-            for (var i = 0; i < _rows.length; i++) ...[
-              if (i > 0)
-                Divider(
-                  height: Insets.l,
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
-                ),
-              LayoutBuilder(
-                builder: (context, rowConstraints) {
-                  final nameField = FieldShell(
-                    label: i == 0
-                        ? context.tr('前视点号')
-                        : context.tr('转点 {n}', {'n': '${i + 1}'}),
-                    child: TextField(
-                      key: ValueKey('elev-lev-row-$i-name'),
-                      controller: _rows[i].name,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: 'TP${i + 1}',
-                      ),
-                    ),
-                  );
-                  final backField = NumberField(
-                    key: ValueKey('elev-lev-row-$i-a'),
-                    label: '后视 a',
-                    controller: _rows[i].backSight,
-                    unit: unit,
-                  );
-                  final foreField = NumberField(
-                    key: ValueKey('elev-lev-row-$i-b'),
-                    label: '前视 b',
-                    controller: _rows[i].foreSight,
-                    unit: unit,
-                  );
-                  final diffField = NumberField(
-                    key: ValueKey('elev-lev-row-$i-h'),
-                    label: '或直接高差 h',
-                    controller: _rows[i].directDiff,
-                    unit: unit,
-                  );
-                  final removeBtn = SkipFocusTraversal(
-                    child: IconButton(
-                      tooltip: context.tr('删除转点'),
-                      onPressed:
-                          _rows.length <= 1 ? null : () => _removeStation(i),
-                      icon: const Icon(Icons.remove_circle_outline, size: 18),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  );
-                  if (rowConstraints.maxWidth >= 520) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(flex: 2, child: nameField),
-                        const SizedBox(width: Insets.s),
-                        Expanded(flex: 3, child: backField),
-                        const SizedBox(width: Insets.s),
-                        Expanded(flex: 3, child: foreField),
-                        const SizedBox(width: Insets.s),
-                        Expanded(flex: 3, child: diffField),
-                        const SizedBox(width: 4),
-                        removeBtn,
-                      ],
-                    );
-                  }
-                  // 窄屏分两行排布，保证手机端 320dp 与 1.3x 字号下输入框宽度充足不溢出。
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(flex: 2, child: nameField),
-                          const SizedBox(width: Insets.s),
-                          Expanded(flex: 3, child: diffField),
-                          const SizedBox(width: 4),
-                          removeBtn,
-                        ],
-                      ),
-                      const SizedBox(height: Insets.s),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(child: backField),
-                          const SizedBox(width: Insets.s),
-                          Expanded(child: foreField),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
-            const SizedBox(height: Insets.s),
-            SkipFocusTraversal(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const ValueKey('elev-lev-add-row'),
-                  onPressed: _addStation,
-                  icon: const Icon(Icons.add_circle_outline, size: 16),
-                  label: const LocalText('添加转点'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      if (_error != null)
-        SurveyAlert(tone: AlertTone.error, title: '输入提示', message: _error!)
-      else if (res == null)
-        EmptyResultCard(onLoadSample: _loadSample)
-      else ...[
-        SurfaceCard(
-          tone: CardTone.accent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ResultTile(
-                label: '终点高程 H_B',
-                value: fmt(u.fromMeters(res.finalElevationM), digits),
-                unit: unit,
-                emphasis: true,
-              ),
-              ResultTile(
-                label: '总高差 Σh',
-                value: fmt(u.fromMeters(res.totalDiffM), digits),
-                unit: unit,
-              ),
-              if (res.steps.length == 1 && res.steps.first.sightHeightM != null)
-                ResultTile(
-                  label: '视线高 H_i',
-                  value:
-                      fmt(u.fromMeters(res.steps.first.sightHeightM!), digits),
-                  unit: unit,
-                ),
-            ],
-          ),
-        ),
-        SurfaceCard(
-          padding: const EdgeInsets.all(Insets.m),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowHeight: 36,
-              dataRowMinHeight: 34,
-              dataRowMaxHeight: 40,
-              columnSpacing: 20,
-              columns: [
-                DataColumn(label: Text(context.tr('测站'))),
-                DataColumn(label: Text(context.tr('点号'))),
-                DataColumn(
-                  label: Text('${context.tr('视线高')} ($unit)'),
-                  numeric: true,
-                ),
-                DataColumn(
-                  label: Text('${context.tr('高差')} ($unit)'),
-                  numeric: true,
-                ),
-                DataColumn(
-                  label: Text('${context.tr('高程')} ($unit)'),
-                  numeric: true,
-                ),
-              ],
-              rows: [
-                for (final st in res.steps)
-                  DataRow(
-                    cells: [
-                      DataCell(Text('${st.index}')),
-                      DataCell(Text(st.pointName)),
-                      DataCell(Text(st.sightHeightM == null
-                          ? '—'
-                          : fmt(u.fromMeters(st.sightHeightM!), digits))),
-                      DataCell(Text(fmt(u.fromMeters(st.heightDiffM), digits))),
-                      DataCell(Text(fmt(u.fromMeters(st.elevationM), digits))),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    ];
   }
 
   List<Widget> _buildTrigSection(
