@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 const double kSidebarNavigationMinWidth = 720;
 const double kTopBarTopInset = 12;
@@ -171,19 +172,51 @@ abstract final class IosColors {
       b == Brightness.dark ? darkSeparator : lightSeparator;
 }
 
-/// Unslop 统一平滑减速曲线（cubic-bezier(0.22, 1, 0.36, 1)），无过冲回弹。
+/// 物理临界阻尼弹簧曲线（k = 380, ζ = 1.00，零过冲、收口干脆）。
+class _CriticallyDampedSpringCurve extends Curve {
+  const _CriticallyDampedSpringCurve();
+
+  static final SpringSimulation _sim = SpringSimulation(
+    SpringDescription.withDampingRatio(
+      mass: 1.0,
+      stiffness: 380.0,
+      ratio: 1.0,
+    ),
+    0.0,
+    1.0,
+    0.0,
+  );
+
+  @override
+  double transformInternal(double t) {
+    // 归一化 0..1 映射到 0..0.34s 物理收敛窗口，末端精确锁 1.0。
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return _sim.x(t * 0.34).clamp(0.0, 1.0);
+  }
+}
+
+/// 统一临界阻尼物理动效常量（k = 380, ζ = 1.00，零过冲工具感）。
 abstract final class Motion {
   static const Duration quick = Duration(milliseconds: 140);
-  static const Duration base = Duration(milliseconds: 180);
-  static const Duration slow = Duration(milliseconds: 300);
-  static const Duration enter = Duration(milliseconds: 260);
+  static const Duration base = Duration(milliseconds: 220);
+  static const Duration slow = Duration(milliseconds: 280);
+  static const Duration enter = Duration(milliseconds: 220);
   static const Duration exit = Duration(milliseconds: 140);
-  static const Duration sheetEnter = Duration(milliseconds: 300);
+  static const Duration sheetEnter = Duration(milliseconds: 260);
   static const Duration sheetExit = Duration(milliseconds: 150);
   static const Duration draftToastHold = Duration(milliseconds: 1600);
-  static const Curve ease = Cubic(0.22, 1.0, 0.36, 1.0);
-  static const Curve spring = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve ease = _CriticallyDampedSpringCurve();
+  static const Curve spring = _CriticallyDampedSpringCurve();
   static const Curve exitCurve = Curves.easeOutCubic;
+
+  /// 供原生物理动画控制器直接使用的临界阻尼弹簧参数。
+  static final SpringDescription criticalSpring =
+      SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 380.0,
+    ratio: 1.0,
+  );
 }
 
 const String kSurveyMono = 'JetBrains Mono';

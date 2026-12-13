@@ -38,6 +38,12 @@ class FlutterWindow : public Win32Window {
   // Platform channel for native Win32 open/save file dialogs.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       files_channel_;
+
+  // Last monitor hosting this window, used to detect cross-monitor moves.
+  HMONITOR last_monitor_ = nullptr;
+  double last_refresh_rate_hz_ = 0.0;
+
+  void SyncDisplayRefreshRate(bool force_redraw);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

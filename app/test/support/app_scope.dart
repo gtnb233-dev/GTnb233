@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:survey_pro/state/control_points.dart';
 import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/settings.dart';
+import 'package:survey_pro/ui/pages/tools/earthwork_tools.dart';
+import 'package:survey_pro/ui/pages/tools/tin_workspace.dart';
+import 'package:survey_pro/ui/widgets/results.dart';
 
-/// 测试用：一次挂上 [SettingsScope] 与 [DraftScope]。
+/// 测试用：一次挂上 [SettingsScope]、[DraftScope] 与可选 [ControlPointScope]。
 ///
 /// 1.2.0 起计算页都混入了 DraftMixin（草稿自动保存），裸 pump 计算页时
 /// 没有 DraftScope 会 assert 失败，所以统一用这个外壳。
@@ -13,6 +17,7 @@ class AppScope extends StatelessWidget {
     required this.settings,
     required this.child,
     this.drafts,
+    this.controlPoints,
   });
 
   final AppSettings settings;
@@ -20,18 +25,45 @@ class AppScope extends StatelessWidget {
 
   /// 需要断言草稿内容时传入自己的 store。
   final DraftStore? drafts;
+  final ControlPointStore? controlPoints;
 
   @override
   Widget build(BuildContext context) {
+    Widget inner = SettingsScope(settings: settings, child: child);
+    if (controlPoints != null) {
+      inner = ControlPointScope(store: controlPoints!, child: inner);
+    }
     return DraftScope(
       store: drafts ?? DraftStore(),
-      child: SettingsScope(settings: settings, child: child),
+      child: inner,
     );
   }
 }
 
 /// 触发当前页面内置的「填入示例 / 载入教材算例」入口（适配全工具默认空白态）。
 Future<void> loadPageSample(WidgetTester tester) async {
+  await _tapPageSample(tester);
+  if ([AreaPage, EarthworkPage, TinWorkspacePage, TinWorkspaceView]
+      .any((type) => find.byType(type).evaluate().isNotEmpty)) {
+    await waitForSurveyResults(tester);
+  }
+}
+
+// pumpAndSettle 只等待 Flutter 帧。后台 isolate 的端口需要真实事件循环。
+Future<void> waitForSurveyResults(WidgetTester tester) async {
+  final deadline = Stopwatch()..start();
+  while (find.byType(ResultGrid).evaluate().isEmpty) {
+    if (deadline.elapsed > const Duration(seconds: 5)) {
+      fail('Timed out waiting for the survey calculation');
+    }
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapPageSample(WidgetTester tester) async {
   // 1. 若空态卡中的 load-sample-btn 存在，优先将其滚入视口并点击（不依赖弹窗/MediaQuery 尺寸）。
   final sampleBtn = find.byKey(const ValueKey('load-sample-btn'));
   if (sampleBtn.evaluate().isNotEmpty) {

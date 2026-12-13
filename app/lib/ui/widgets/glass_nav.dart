@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
+import 'haptics.dart';
 import 'liquid_glass.dart';
 import 'outline_symbol.dart';
 import 'sliding_bottom_nav.dart';
@@ -33,17 +34,18 @@ class GlassNavBar extends StatelessWidget {
     this.height = 62,
     this.margin = const EdgeInsets.fromLTRB(14, 0, 14, 12),
     this.blurSigma = defaultBlurSigma,
+    this.liquidGlass = true,
     this.radius = Radii.pill,
   });
 
-  /// 毛玻璃模糊半径（sigma）。
-  static const double defaultBlurSigma = 28;
+  /// 毛玻璃模糊半径（sigma），兼顾清晰磨砂折射感与安卓高刷帧率。
+  static const double defaultBlurSigma = 16;
 
   /// 浅色主题下的玻璃填充不透明度。
-  static const double lightFillAlpha = 0.66;
+  static const double lightFillAlpha = 0.68;
 
   /// 深色主题下的玻璃填充不透明度。
-  static const double darkFillAlpha = 0.58;
+  static const double darkFillAlpha = 0.56;
 
   /// 底部为导航浮动条预留的高度（shell 用它给 body 让位）。
   static const double bottomReserve = 96;
@@ -54,6 +56,7 @@ class GlassNavBar extends StatelessWidget {
   final double height;
   final EdgeInsetsGeometry margin;
   final double blurSigma;
+  final bool liquidGlass;
   final double radius;
 
   @override
@@ -61,27 +64,56 @@ class GlassNavBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final shape = BorderRadius.circular(radius);
-    final suspendBlur = (!kIsWeb && Platform.isAndroid) ||
-        GlassBlurSuspensionScope.isSuspended(context);
+    final suspendBlur = GlassBlurSuspensionScope.isSuspended(context);
+    final glassActive = liquidGlass && blurSigma > 0;
+    final effectiveSigma = (!kIsWeb && Platform.isAndroid)
+        ? blurSigma.clamp(0.0, 16.0)
+        : blurSigma;
+    final useBackdrop = glassActive && !suspendBlur && effectiveSigma > 0;
+    final fillAlpha = glassActive
+        ? (useBackdrop
+            ? (isDark ? darkFillAlpha : lightFillAlpha)
+            : (isDark ? 0.84 : 0.88))
+        : 0.96;
     final tint = isDark
-        ? IosColors.darkCard.withValues(alpha: 0.94)
-        : Colors.white.withValues(alpha: 0.94);
+        ? Color.fromRGBO(28, 30, 36, fillAlpha)
+        : Colors.white.withValues(alpha: fillAlpha);
+    final borderColor = glassActive
+        ? (isDark
+            ? Colors.white.withValues(alpha: useBackdrop ? 0.22 : 0.14)
+            : Colors.white.withValues(alpha: useBackdrop ? 0.88 : 0.65))
+        : IosColors.separator(scheme.brightness);
     final barContent = Container(
       height: height,
       decoration: BoxDecoration(
         color: tint,
         borderRadius: shape,
+        gradient: glassActive
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: isDark ? 0.12 : 0.48),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: isDark ? 0.14 : 0.04),
+                ],
+                stops: const [0.0, 0.40, 1.0],
+              )
+            : null,
         border: Border.all(
-          color: IosColors.separator(scheme.brightness),
+          color: borderColor,
           width: 1,
         ),
       ),
       child: SlidingBottomNav(
         selectedIndex: index,
         itemCount: items.length,
-        onSelect: onSelect,
+        onSelect: (next) {
+          SurveyHaptics.selection(context);
+          onSelect(next);
+        },
         indicatorColor: scheme.secondaryContainer,
-        liquidGlass: true,
+        liquidGlass: glassActive,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -89,7 +121,10 @@ class GlassNavBar extends StatelessWidget {
               _Item(
                 item: items[i],
                 selected: i == index,
-                onTap: () => onSelect(i),
+                onTap: () {
+                  SurveyHaptics.selection(context);
+                  onSelect(i);
+                },
               ),
           ],
         ),
@@ -105,25 +140,37 @@ class GlassNavBar extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: shape,
-            boxShadow: isDark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x0F000000),
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: glassActive
+                      ? (isDark ? 0.34 : 0.12)
+                      : (isDark ? 0.18 : 0.08),
+                ),
+                blurRadius: glassActive ? 20 : 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
           child: ClipRRect(
             borderRadius: shape,
-            child: suspendBlur || blurSigma <= 0
-                ? barContent
-                : BackdropFilter(
-                    filter:
-                        ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                    child: barContent,
-                  ),
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Positioned.fill(
+                  child: useBackdrop
+                      ? BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: effectiveSigma,
+                            sigmaY: effectiveSigma,
+                          ),
+                          child: const ColoredBox(color: Colors.transparent),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                barContent,
+              ],
+            ),
           ),
         ),
       ),
@@ -142,6 +189,7 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final fg = selected ? scheme.onSurface : scheme.onSurfaceVariant;
     return Expanded(
       child: Semantics(
@@ -160,14 +208,20 @@ class _Item extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    OutlineSymbol(
-                      selected ? item.selectedIcon : item.icon,
-                      size: 20,
-                      color: fg,
+                    AnimatedScale(
+                      scale: selected && !reduceMotion ? 1.06 : 1.0,
+                      duration: reduceMotion ? Duration.zero : Motion.quick,
+                      curve: Motion.ease,
+                      child: OutlineSymbol(
+                        selected ? item.selectedIcon : item.icon,
+                        size: 20,
+                        color: fg,
+                      ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      context.tr(item.label),
+                    AnimatedDefaultTextStyle(
+                      duration: reduceMotion ? Duration.zero : Motion.quick,
+                      curve: Motion.ease,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -178,6 +232,7 @@ class _Item extends StatelessWidget {
                             selected ? FontWeight.w600 : FontWeight.w500,
                         color: fg,
                       ),
+                      child: Text(context.tr(item.label)),
                     ),
                   ],
                 ),

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('windows', 'android', 'test')]
     [string]$Target = 'windows'
 )
@@ -50,13 +50,52 @@ try {
         }
     }
     elseif ($Target -eq 'android') {
-        if (-not (Get-Command cargo-ndk -ErrorAction SilentlyContinue)) {
-            throw 'cargo-ndk is required for Android cross-compilation: cargo install cargo-ndk'
-        }
         $JniLibs = Join-Path $Root 'app\android\app\src\main\jniLibs'
-        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o $JniLibs build --release
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        Write-Host "Built Android .so libraries into $JniLibs" -ForegroundColor Green
+        # Android 15-17 强制要求 64 位原生库 16 KB ELF 页对齐（-Wl,-z,max-page-size=16384）。
+        $pageFlag = '-C link-arg=-Wl,-z,max-page-size=16384'
+        $env:CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS = $pageFlag
+        $env:CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS = $pageFlag
+
+        if (Get-Command cargo-ndk -ErrorAction SilentlyContinue) {
+            cargo ndk -p 29 -t arm64-v8a -t armeabi-v7a -t x86_64 -o $JniLibs build --release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } else {
+            $androidHome = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif (Test-Path 'D:\Work\_sdks\asdk') { 'D:\Work\_sdks\asdk' } else { '' }
+            $ndkRoot = if ($androidHome) {
+                Get-ChildItem (Join-Path $androidHome 'ndk') -Directory -ErrorAction SilentlyContinue |
+                    Sort-Object Name -Descending |
+                    Select-Object -First 1 -ExpandProperty FullName
+            } else { '' }
+            if (-not $ndkRoot) {
+                throw 'Android NDK not found under ANDROID_HOME\ndk; install NDK or cargo-ndk.'
+            }
+            $llvmBin = Join-Path $ndkRoot 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+            $arPath = Join-Path $llvmBin 'llvm-ar.exe'
+            $specs = @(
+                @{ Triple = 'aarch64-linux-android'; Abi = 'arm64-v8a'; Linker = 'aarch64-linux-android29-clang.cmd'; EnvKey = 'AARCH64_LINUX_ANDROID' },
+                @{ Triple = 'armv7-linux-androideabi'; Abi = 'armeabi-v7a'; Linker = 'armv7a-linux-androideabi29-clang.cmd'; EnvKey = 'ARMV7_LINUX_ANDROIDEABI' },
+                @{ Triple = 'x86_64-linux-android'; Abi = 'x86_64'; Linker = 'x86_64-linux-android29-clang.cmd'; EnvKey = 'X86_64_LINUX_ANDROID' }
+            )
+            $toolchainArgs = @()
+            $toolchains = (& rustup toolchain list 2>$null)
+            if ($toolchains -match 'stable-x86_64-pc-windows-gnu') {
+                $toolchainArgs = @('+stable-x86_64-pc-windows-gnu')
+            }
+            foreach ($s in $specs) {
+                $linkerPath = Join-Path $llvmBin $s.Linker
+                if (-not (Test-Path $linkerPath)) {
+                    throw "NDK linker missing: $linkerPath"
+                }
+                Set-Item "Env:CARGO_TARGET_$($s.EnvKey)_LINKER" $linkerPath
+                Set-Item "Env:CARGO_TARGET_$($s.EnvKey)_AR" $arPath
+                & cargo @toolchainArgs build --release --target $s.Triple
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                $abiDir = Join-Path $JniLibs $s.Abi
+                New-Item -ItemType Directory -Force -Path $abiDir | Out-Null
+                Copy-Item -Force (Join-Path $CrateDir "target\$($s.Triple)\release\libsurvey_rust_core.so") $abiDir
+            }
+        }
+        Write-Host "Built 16KB-aligned Android .so libraries into $JniLibs" -ForegroundColor Green
     }
 }
 finally {

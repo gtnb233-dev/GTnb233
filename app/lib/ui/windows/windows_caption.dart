@@ -7,9 +7,16 @@ import '../../l10n/survey_strings.dart';
 import '../../platform/native_bridge_contract.dart';
 
 class WindowsCaption extends StatefulWidget {
-  const WindowsCaption({required this.menu, super.key});
+  const WindowsCaption({
+    required this.menu,
+    this.trailing,
+    this.height = 44,
+    super.key,
+  });
 
   final Widget menu;
+  final Widget? trailing;
+  final double height;
 
   @override
   State<WindowsCaption> createState() => _WindowsCaptionState();
@@ -66,13 +73,14 @@ class _WindowsCaptionState extends State<WindowsCaption>
   Widget _button(String id, String label, IconData icon, VoidCallback action,
       {bool close = false}) {
     final colors = Theme.of(context).colorScheme;
+    final h = widget.height;
     return Tooltip(
       message: context.tr(label),
       child: TextButton(
         key: ValueKey('windows-caption-$id'),
         onPressed: action,
         style: ButtonStyle(
-          fixedSize: const WidgetStatePropertyAll(Size(46, 34)),
+          fixedSize: WidgetStatePropertyAll(Size(46, h)),
           minimumSize: const WidgetStatePropertyAll(Size.zero),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -95,38 +103,50 @@ class _WindowsCaptionState extends State<WindowsCaption>
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, bounds) {
-          _sendRegion();
-          return SizedBox(
-            height: 34,
-            child: Row(
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                      maxWidth: (bounds.maxWidth - 150).clamp(0, 620)),
-                  child: widget.menu,
-                ),
-                Expanded(
-                    child: SizedBox(
+  Widget build(BuildContext context) {
+    _sendRegion();
+    return SizedBox(
+      height: widget.height,
+      child: Row(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, leftBounds) {
+                final maxMenu =
+                    (leftBounds.maxWidth - 20).clamp(0.0, 760.0);
+                return Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxMenu),
+                      child: widget.menu,
+                    ),
+                    Expanded(
+                      child: SizedBox(
                         key: _drag,
                         child: const SizedBox.expand(
                           key: ValueKey('windows-caption-drag'),
-                        ))),
-                _button('minimize', '最小化窗口', Icons.remove,
-                    NativeWindowBridge.windowMinimize),
-                _button('maximize', _maximized ? '还原窗口' : '最大化窗口',
-                    _maximized ? Icons.filter_none : Icons.crop_square,
-                    () async {
-                  final value = await NativeWindowBridge.windowMaximizeToggle();
-                  if (mounted) setState(() => _maximized = value);
-                }),
-                _button('close', '关闭窗口', Icons.close,
-                    NativeWindowBridge.windowClose,
-                    close: true),
-              ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-          );
-        },
-      );
+          ),
+          if (widget.trailing != null) widget.trailing!,
+          _button('minimize', '最小化窗口', Icons.remove,
+              NativeWindowBridge.windowMinimize),
+          _button(
+              'maximize',
+              _maximized ? '还原窗口' : '最大化窗口',
+              _maximized ? Icons.filter_none : Icons.crop_square, () async {
+            final value = await NativeWindowBridge.windowMaximizeToggle();
+            if (mounted) setState(() => _maximized = value);
+          }),
+          _button('close', '关闭窗口', Icons.close, NativeWindowBridge.windowClose,
+              close: true),
+        ],
+      ),
+    );
+  }
 }

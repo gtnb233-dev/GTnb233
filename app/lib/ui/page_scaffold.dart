@@ -10,6 +10,7 @@ import '../state/live_plot_controller.dart';
 import '../state/settings.dart';
 import '../theme/tokens.dart';
 import '../theme/workspace_layout.dart';
+import 'widgets/haptics.dart';
 import 'widgets/input_focus_traversal.dart';
 import 'widgets/liquid_glass.dart';
 import 'widgets/measurement_units_button.dart';
@@ -17,6 +18,8 @@ import 'widgets/overlays.dart';
 import 'widgets/page_actions.dart';
 import 'widgets/smart_import.dart';
 import 'widgets/snapshot_diff_sheet.dart';
+import 'widgets/survey_export_header_modal.dart';
+import 'widgets/touch_keypad_bar.dart';
 import 'widgets/tutorial_panel.dart';
 import 'widgets/workspace_commands.dart';
 import 'widgets/workspace_popover.dart';
@@ -32,6 +35,7 @@ class PageScaffold extends StatelessWidget {
     required this.title,
     required this.children,
     this.caption,
+    this.contentSliver,
     this.trailing,
     this.header,
     this.fab,
@@ -42,6 +46,7 @@ class PageScaffold extends StatelessWidget {
 
   final String title;
   final String? caption;
+  final Widget Function(double width)? contentSliver;
   final List<Widget> children;
   final List<Widget>? trailing;
 
@@ -82,12 +87,15 @@ class PageScaffold extends StatelessWidget {
                           key: const ValueKey('workspace-fullscreen-back'),
                           tooltip: context.tr('返回'),
                           icon: const Icon(Icons.arrow_back_rounded),
-                          onPressed: () => Navigator.maybePop(context),
+                          onPressed: () {
+                            SurveyHaptics.selection(context);
+                            Navigator.maybePop(context);
+                          },
                         ),
                       ),
                     ),
                     const SizedBox(width: Insets.s),
-                  ] else if (sidebar != null) ...[
+                  ] else if (sidebar != null && !sidebar.persistentRail) ...[
                     SizedBox(
                       height: kTopBarHeight,
                       child: Center(
@@ -166,37 +174,76 @@ class PageScaffold extends StatelessWidget {
                 ],
               ),
             );
+            final List<Widget> bodyItems = <Widget>[
+              if (!fullscreen) SkipFocusTraversal(child: heading),
+              if (toolbar != null) ...[
+                const SizedBox(height: Insets.m),
+                SkipFocusTraversal(child: toolbar!),
+              ],
+              const SizedBox(height: Insets.xl),
+              if (header != null) ...[
+                header!,
+                const SizedBox(height: Insets.l),
+              ],
+              ..._stack(children),
+            ];
+            final physics = (compact || WorkspaceHost.isAndroid(context))
+                ? const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics())
+                : null;
+            final inset = math.max(pad, (constraints.maxWidth - maxWidth) / 2);
             final scroll = InputOnlyFocusTraversalGroup(
               debugLabel: 'PageScaffold:$title',
-              child: SingleChildScrollView(
-                physics: compact
-                    ? const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics())
-                    : null,
-                padding: EdgeInsets.fromLTRB(
-                    pad, fullscreen ? 0 : kTopBarTopInset, pad, Insets.xl),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxWidth),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!fullscreen) SkipFocusTraversal(child: heading),
-                        if (toolbar != null) ...[
-                          const SizedBox(height: Insets.m),
-                          SkipFocusTraversal(child: toolbar!),
-                        ],
-                        const SizedBox(height: Insets.xl),
-                        if (header != null) ...[
-                          header!,
-                          const SizedBox(height: Insets.l),
-                        ],
-                        ..._stack(children),
+              child: contentSliver != null
+                  ? CustomScrollView(
+                      physics: physics,
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            inset,
+                            fullscreen ? 0 : kTopBarTopInset,
+                            inset,
+                            Insets.m,
+                          ),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: bodyItems,
+                            ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding:
+                              EdgeInsets.fromLTRB(inset, 0, inset, Insets.xl),
+                          sliver:
+                              contentSliver!(constraints.maxWidth - 2 * inset),
+                        ),
                       ],
+                    )
+                  : SingleChildScrollView(
+                      physics: physics,
+                      padding: EdgeInsets.fromLTRB(
+                        pad,
+                        fullscreen ? 0 : kTopBarTopInset,
+                        pad,
+                        Insets.xl,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: maxWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final item in bodyItems)
+                                if (item is SizedBox)
+                                  item
+                                else
+                                  RepaintBoundary(child: item),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
             );
             if (!fullscreen) return scroll;
             return Column(
@@ -225,7 +272,7 @@ class PageScaffold extends StatelessWidget {
 /// 二级页面骨架：返回按钮 + 标题 + 滚动内容。
 ///
 /// 宽屏（≥ 980dp）且提供 [sideVisual] 时自动排成「左输入、右可视化与核心成果、下方宽表」
-/// 双栏工作台，窄屏自动退回单列，始终使用单一垂直滚动容器以保持键盘/定位一致。
+/// 宽屏独立滚动输入与成果。通栏表格保持在输入区下方，窄屏仍按原顺序阅读。
 class DetailScaffold extends StatefulWidget {
   const DetailScaffold({
     super.key,
@@ -242,6 +289,7 @@ class DetailScaffold extends StatefulWidget {
     this.reserveSideVisual = false,
     this.bottomSection,
     this.resultsBesideInputs = false,
+    this.showUnitsButton = false,
     this.maxWidth = 820,
     this.wideMaxWidth = 1160,
   });
@@ -272,6 +320,7 @@ class DetailScaffold extends StatefulWidget {
   /// 双栏下方通栏区（宽表、手簿、教材表格等）。
   final Widget? bottomSection;
   final bool resultsBesideInputs;
+  final bool showUnitsButton;
 
   final double maxWidth;
   final double wideMaxWidth;
@@ -281,13 +330,57 @@ class DetailScaffold extends StatefulWidget {
 }
 
 class _DetailScaffoldState extends State<DetailScaffold> {
-  final ScrollController _scrollCtrl = ScrollController();
+  final _visualSnapshot = SnapshotController();
+  bool _android = false;
+  late final _scrollCtrl = ScrollController(
+    onAttach: (position) =>
+        position.isScrollingNotifier.addListener(_scrollChanged),
+    onDetach: (position) =>
+        position.isScrollingNotifier.removeListener(_scrollChanged),
+  );
 
-  double get _scrollOffset =>
-      _scrollCtrl.positions.length == 1 ? _scrollCtrl.offset : 0;
+  void _scrollChanged() {
+    _visualSnapshot.allowSnapshotting = _scrollCtrl.positions.length == 1 &&
+        _scrollCtrl.position.isScrollingNotifier.value &&
+        _visualCtrl.hasClients &&
+        _android;
+  }
 
-  final GlobalKey _leftKey = GlobalKey();
-  final GlobalKey _rightKey = GlobalKey();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _android = WorkspaceHost.isAndroid(context);
+    _visualSnapshot.allowSnapshotting = false;
+  }
+
+  @override
+  void didUpdateWidget(DetailScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _visualSnapshot.allowSnapshotting = false;
+  }
+
+  final ScrollController _visualCtrl = ScrollController();
+  final FieldEntryController _fieldEntryCtrl = FieldEntryController();
+
+  final _footerKey = GlobalKey();
+  final _visualOffset = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_syncFooter);
+  }
+
+  void _syncFooter() {
+    if (_scrollCtrl.positions.length != 1) return;
+    final footer = _footerKey.currentContext?.findRenderObject() as RenderBox?;
+    final pos = _scrollCtrl.position;
+    if (!pos.hasContentDimensions) return;
+    // 只有通栏表进入视口才推走图形。正常录入滚动不触发右栏构建或绘制。
+    _visualOffset.value = footer != null && footer.hasSize
+        ? math.min(0.0, pos.extentAfter - footer.size.height)
+        : 0.0;
+  }
 
   PageActions? get _pageActions =>
       widget.toolbar is PageActions ? widget.toolbar! as PageActions : null;
@@ -302,6 +395,8 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         'point_names' => context.tr('自定义点名'),
         'sample' => context.tr('载入教材算例'),
         'clear' => context.tr('清空'),
+        'save_snapshot' => context.tr('保存版本快照'),
+        'snapshot_diff' => context.tr('版本快照对比'),
         _ => id,
       };
 
@@ -311,8 +406,20 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         'point_names' => Icons.edit_note_rounded,
         'sample' => Icons.auto_fix_high_outlined,
         'clear' => Icons.restart_alt,
+        'save_snapshot' => Icons.bookmark_add_outlined,
+        'snapshot_diff' => Icons.compare_arrows_rounded,
         _ => Icons.bolt_rounded,
       };
+
+  List<String> _effectivePinnedActions(
+    AppSettings? settings, {
+    required bool desktop,
+  }) =>
+      desktop
+          ? (settings?.desktopPinnedHeaderActions ??
+              AppSettings.kDefaultDesktopPinnedHeaderActions)
+          : (settings?.pinnedHeaderActions ??
+              AppSettings.kDefaultPinnedHeaderActions);
 
   Widget? _buildDraftBadge(BuildContext context) {
     if (widget.draftBadge != null) return widget.draftBadge;
@@ -341,10 +448,13 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             borderRadius: BorderRadius.circular(Radii.concentric(21, 3)),
           ),
         ),
-        onPressed: () => showSmartImportFlow(
-          context,
-          targetPageId: pageActions?.pageId,
-        ),
+        onPressed: () {
+          SurveyHaptics.selection(context);
+          showSmartImportFlow(
+            context,
+            targetPageId: pageActions?.pageId,
+          );
+        },
         icon: const Icon(Icons.file_download_outlined, size: 19),
       ),
     );
@@ -355,8 +465,8 @@ class _DetailScaffoldState extends State<DetailScaffold> {
   ) {
     final desktop = WindowsNavigationScope.read(context) != null;
     final settings = SettingsScope.maybeOf(context);
-    final pinnedIds = settings?.pinnedHeaderActions ??
-        AppSettings.kDefaultPinnedHeaderActions;
+    final drafts = DraftScope.maybeRead(context);
+    final pinnedIds = _effectivePinnedActions(settings, desktop: desktop);
     final pageActions = _pageActions;
     final sampleCb = pageActions?.onLoadSample ?? _tutorial?.onLoadSample;
     final buttons = <Widget>[];
@@ -372,7 +482,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           final buildTable = pageActions?.buildTable;
           if (buildTable == null) continue;
           buttons.add(
-            PopupMenuButton<ExportFormat>(
+            PopupMenuButton<Object>(
               tooltip: context.tr('导出表格'),
               padding: EdgeInsets.zero,
               elevation: 4,
@@ -384,14 +494,49 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 ),
               ),
               icon: const Icon(Icons.ios_share, size: 18),
-              onSelected: (f) => PageActions.runExport(
-                context,
-                buildTable: buildTable,
-                format: f,
-              ),
+              onSelected: (value) {
+                if (value == kExportHeaderMenuValue) {
+                  showSurveyExportHeaderModal(
+                    context,
+                    exporters: {
+                      for (final f in ExportFormat.values)
+                        f: () => PageActions.runExport(
+                              context,
+                              buildTable: buildTable,
+                              format: f,
+                              toolId: pageActions?.pageId,
+                            ),
+                    },
+                  );
+                } else if (value is ExportFormat) {
+                  PageActions.runExport(
+                    context,
+                    buildTable: buildTable,
+                    format: value,
+                    toolId: pageActions?.pageId,
+                  );
+                }
+              },
               itemBuilder: (ctx) => [
+                PopupMenuItem<Object>(
+                  value: kExportHeaderMenuValue,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.assignment_outlined, size: 16),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          ctx.tr('工程表头设置（可选）'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuDivider(height: 8),
                 for (final f in ExportFormat.values)
-                  PopupMenuItem(
+                  PopupMenuItem<Object>(
                     value: f,
                     child: Row(
                       children: [
@@ -424,10 +569,14 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (onPointNames == null) continue;
           buttons.add(
             IconButton(
+              key: const ValueKey('header-action-point_names'),
               tooltip: context.tr('自定义点名'),
               visualDensity: VisualDensity.compact,
               iconSize: 18,
-              onPressed: onPointNames,
+              onPressed: () {
+                SurveyHaptics.selection(context);
+                onPointNames();
+              },
               icon: const Icon(Icons.edit_note_rounded, size: 19),
             ),
           );
@@ -435,10 +584,12 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (sampleCb == null) continue;
           buttons.add(
             IconButton(
+              key: const ValueKey('header-action-sample'),
               tooltip: _headerActionLabel(context, id),
               visualDensity: VisualDensity.compact,
               iconSize: 18,
               onPressed: () {
+                SurveyHaptics.selection(context);
                 sampleCb();
                 LivePlotScope.maybeRead(context)?.revealRoutes();
               },
@@ -450,16 +601,56 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (onClear == null) continue;
           buttons.add(
             IconButton(
+              key: const ValueKey('header-action-clear'),
               tooltip: context.tr('清空'),
               visualDensity: VisualDensity.compact,
               iconSize: 18,
-              onPressed: () => PageActions.runClear(
-                context,
-                pageId: pageActions!.pageId,
-                onClear: onClear,
-                confirmClear: pageActions.confirmClear,
-              ),
+              onPressed: () {
+                SurveyHaptics.medium(context);
+                PageActions.runClear(
+                  context,
+                  pageId: pageActions!.pageId,
+                  onClear: onClear,
+                  confirmClear: pageActions.confirmClear,
+                );
+              },
               icon: const Icon(Icons.restart_alt, size: 19),
+            ),
+          );
+        case 'save_snapshot':
+          final pageId = pageActions?.pageId;
+          if (drafts == null || pageId == null || pageId.isEmpty) continue;
+          buttons.add(
+            IconButton(
+              key: const ValueKey('header-action-save_snapshot'),
+              tooltip: context.tr('保存版本快照'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: () {
+                SurveyHaptics.light(context);
+                unawaited(
+                  PageActions.runSaveSnapshot(context, pageId: pageId),
+                );
+              },
+              icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+            ),
+          );
+        case 'snapshot_diff':
+          final pageId = pageActions?.pageId;
+          if (drafts == null || pageId == null || pageId.isEmpty) continue;
+          buttons.add(
+            IconButton(
+              key: const ValueKey('header-action-snapshot_diff'),
+              tooltip: context.tr('版本快照对比'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: () {
+                SurveyHaptics.selection(context);
+                unawaited(
+                  showSnapshotDiffSheet(context, pageId),
+                );
+              },
+              icon: const Icon(Icons.compare_arrows_rounded, size: 18),
             ),
           );
       }
@@ -473,18 +664,32 @@ class _DetailScaffoldState extends State<DetailScaffold> {
   Future<void> _showPinnedActionsPicker(BuildContext context) async {
     final settings = SettingsScope.maybeOf(context);
     if (settings == null) return;
-    final initial = List<String>.of(settings.pinnedHeaderActions);
+    final desktop = WindowsNavigationScope.read(context) != null;
+    final validActions = desktop
+        ? AppSettings.kDesktopValidHeaderActions
+        : AppSettings.kMobileValidHeaderActions;
+    final defaults = desktop
+        ? AppSettings.kDefaultDesktopPinnedHeaderActions
+        : AppSettings.kDefaultPinnedHeaderActions;
+    final initial = List<String>.of(
+      _effectivePinnedActions(settings, desktop: desktop),
+    );
     final ordered = <String>[
       ...initial,
-      for (final id in AppSettings.kValidHeaderActions)
+      for (final id in validActions)
         if (!initial.contains(id)) id,
     ];
     final selected = initial.toSet();
     void applySelection() {
-      settings.setPinnedHeaderActions([
+      final chosen = <String>[
         for (final id in ordered)
           if (selected.contains(id)) id,
-      ]);
+      ];
+      if (desktop) {
+        unawaited(settings.setDesktopPinnedHeaderActions(chosen));
+      } else {
+        unawaited(settings.setPinnedHeaderActions(chosen));
+      }
     }
 
     await SurveyModal.show<void>(
@@ -496,23 +701,32 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              sheetContext.tr('勾选并拖动排序 1–3 个常用动作固定到顶栏'),
+              sheetContext.tr(
+                desktop
+                    ? '勾选并拖动排序 1–3 个页内快捷动作（导入与导出已在窗口顶栏）'
+                    : '勾选并拖动排序 1–3 个常用动作固定到顶栏',
+              ),
               style: Theme.of(sheetContext).textTheme.bodySmall,
             ),
             const SizedBox(height: Insets.s),
             SizedBox(
-              height: 280,
+              height: (ordered.length * 52.0).clamp(180.0, 300.0),
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
                 primary: false,
-                physics: const NeverScrollableScrollPhysics(),
                 itemCount: ordered.length,
                 onReorder: (oldIndex, newIndex) {
+                  if (selected.length <= 1 ||
+                      !selected.contains(ordered[oldIndex])) {
+                    return;
+                  }
                   setModalState(() {
                     if (newIndex > oldIndex) newIndex -= 1;
                     final item = ordered.removeAt(oldIndex);
                     ordered.insert(
-                        newIndex.clamp(0, selected.length - 1), item);
+                      newIndex.clamp(0, selected.length - 1),
+                      item,
+                    );
                   });
                   applySelection();
                 },
@@ -582,8 +796,8 @@ class _DetailScaffoldState extends State<DetailScaffold> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
+                  key: const ValueKey('pin-actions-reset'),
                   onPressed: () {
-                    final defaults = AppSettings.kDefaultPinnedHeaderActions;
                     setModalState(() {
                       selected
                         ..clear()
@@ -591,8 +805,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                       ordered
                         ..clear()
                         ..addAll(defaults)
-                        ..addAll(AppSettings.kValidHeaderActions
-                            .where((id) => !selected.contains(id)));
+                        ..addAll(
+                          validActions.where((id) => !selected.contains(id)),
+                        );
                     });
                     applySelection();
                   },
@@ -600,6 +815,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 ),
                 const SizedBox(width: Insets.s),
                 FilledButton(
+                  key: const ValueKey('pin-actions-done'),
                   onPressed: () {
                     if (ModalRoute.of(sheetContext)?.isCurrent ?? false) {
                       Navigator.of(sheetContext).pop();
@@ -644,9 +860,14 @@ class _DetailScaffoldState extends State<DetailScaffold> {
       if (sampleCb != null) 'sample',
       if (pageActions?.onClear != null) 'clear',
     ];
-    final pinned = settings?.pinnedHeaderActions ??
-        AppSettings.kDefaultPinnedHeaderActions;
+    final pinned = _effectivePinnedActions(settings, desktop: desktop);
     final unpinned = available.where((id) => !pinned.contains(id));
+    final hasDraftPage =
+        drafts != null && (pageActions?.pageId.isNotEmpty ?? false);
+    final showSaveSnapshot =
+        hasDraftPage && !(desktop && pinned.contains('save_snapshot'));
+    final showSnapshotDiff =
+        hasDraftPage && !(desktop && pinned.contains('snapshot_diff'));
     final canReturn = WorkspaceSidebarScope.maybeOf(context) != null &&
         Navigator.canPop(context);
     final actions = widget.actions
@@ -655,6 +876,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         const <Widget>[];
     Widget menu(BuildContext sheetContext) {
       void choose(String action) {
+        SurveyHaptics.selection(sheetContext);
         if (ModalRoute.of(sheetContext)?.isCurrent ?? false) {
           Navigator.of(sheetContext).pop(action);
         }
@@ -667,6 +889,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           if (settings != null) ...[
             _groupHeader(context, '顶栏快捷动作'),
             ListTile(
+              key: const ValueKey('more-action-customize-pinned'),
               dense: true,
               shape: RoundedRectangleBorder(
                 borderRadius: Radii.concentricBorder(Radii.sheet, 8),
@@ -675,40 +898,41 @@ class _DetailScaffoldState extends State<DetailScaffold> {
               leading: const Icon(Icons.tune_rounded),
               title: Text(context.tr('自定义顶栏快捷动作')),
               subtitle: Text(
-                settings.pinnedHeaderActions
-                    .map((id) => _headerActionLabel(context, id))
-                    .join(' · '),
+                pinned.map((id) => _headerActionLabel(context, id)).join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => choose('customize_pinned'),
             ),
-            const Divider(height: Insets.m),
-            _groupHeader(context, '外业显示'),
-            // Field surveying often requires continuous logging outdoors without screen lock interruptions.
-            AnimatedBuilder(
-              animation: settings,
-              builder: (ctx, _) => SwitchListTile.adaptive(
-                dense: true,
-                shape: RoundedRectangleBorder(
-                  borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+            if (!desktop) ...[
+              const Divider(height: Insets.m),
+              _groupHeader(context, '外业显示'),
+              // Field surveying often requires continuous logging outdoors without screen lock interruptions.
+              AnimatedBuilder(
+                animation: settings,
+                builder: (ctx, _) => SwitchListTile.adaptive(
+                  dense: true,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: Radii.concentricBorder(Radii.sheet, 8),
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.light_mode_outlined),
+                  title: Text(ctx.tr('外业保持屏幕常亮')),
+                  value: settings.keepScreenOn,
+                  onChanged: (v) => settings.setKeepScreenOn(v),
                 ),
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.light_mode_outlined),
-                title: Text(ctx.tr('外业保持屏幕常亮')),
-                value: settings.keepScreenOn,
-                onChanged: (v) => settings.setKeepScreenOn(v),
               ),
-            ),
+            ],
             const Divider(height: Insets.m),
           ],
           if (unpinned.isNotEmpty ||
               actions.isNotEmpty ||
               canReturn ||
-              drafts != null)
+              showSaveSnapshot ||
+              showSnapshotDiff)
             _groupHeader(sheetContext, '工具与辅助操作'),
-          if (drafts != null) ...[
+          if (showSaveSnapshot)
             ListTile(
               dense: true,
               shape: RoundedRectangleBorder(
@@ -720,6 +944,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
               title: Text(sheetContext.tr('保存版本快照')),
               onTap: () => choose('save_snapshot'),
             ),
+          if (showSnapshotDiff)
             ListTile(
               dense: true,
               shape: RoundedRectangleBorder(
@@ -731,7 +956,6 @@ class _DetailScaffoldState extends State<DetailScaffold> {
               title: Text(sheetContext.tr('版本快照对比')),
               onTap: () => choose('snapshot_diff'),
             ),
-          ],
           if (canReturn)
             ListTile(
               dense: true,
@@ -779,6 +1003,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
             useBottomSheet: android,
           ));
     if (!mounted) return;
+    final currentActions = _pageActions;
+    final currentSampleCb =
+        currentActions?.onLoadSample ?? _tutorial?.onLoadSample;
     switch (command) {
       case 'back':
         await Navigator.maybePop(context);
@@ -787,15 +1014,21 @@ class _DetailScaffoldState extends State<DetailScaffold> {
       case 'import':
         await showSmartImportFlow(
           context,
-          targetPageId: pageActions?.pageId,
+          targetPageId: currentActions?.pageId,
         );
       case 'save_snapshot':
-        final pageId = pageActions?.pageId ?? widget.title;
-        await PageActions.runSaveSnapshot(context, pageId: pageId);
+        final pageId = currentActions?.pageId;
+        if (pageId != null && pageId.isNotEmpty) {
+          await PageActions.runSaveSnapshot(context, pageId: pageId);
+        }
       case 'snapshot_diff':
-        final pageId = pageActions?.pageId ?? widget.title;
-        await showSnapshotDiffSheet(context, pageId);
+        final pageId = currentActions?.pageId;
+        if (pageId != null && pageId.isNotEmpty) {
+          await showSnapshotDiffSheet(context, pageId);
+        }
       case 'export':
+        final buildTable = currentActions?.buildTable;
+        if (buildTable == null) return;
         final format = await workspacePanel<ExportFormat>(
           context,
           '导出',
@@ -823,23 +1056,30 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           useBottomSheet: android,
         );
         if (format != null && mounted) {
-          await PageActions.runExport(context,
-              buildTable: pageActions!.buildTable!, format: format);
+          final latestActions = _pageActions;
+          final latestBuildTable = latestActions?.buildTable ?? buildTable;
+          await PageActions.runExport(
+            context,
+            buildTable: latestBuildTable,
+            format: format,
+            toolId: latestActions?.pageId ?? currentActions?.pageId,
+          );
         }
       case 'point_names':
-        pageActions?.onPointNames?.call();
+        currentActions?.onPointNames?.call();
       case 'sample':
-        if (sampleCb != null) {
-          sampleCb();
+        if (currentSampleCb != null) {
+          currentSampleCb();
           LivePlotScope.maybeRead(context)?.revealRoutes();
         }
       case 'clear':
-        if (pageActions?.onClear != null) {
+        final onClear = currentActions?.onClear;
+        if (onClear != null && currentActions != null) {
           await PageActions.runClear(
             context,
-            pageId: pageActions!.pageId,
-            onClear: pageActions.onClear!,
-            confirmClear: pageActions.confirmClear,
+            pageId: currentActions.pageId,
+            onClear: onClear,
+            confirmClear: currentActions.confirmClear,
           );
         }
     }
@@ -854,13 +1094,15 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     required double height,
   }) {
     final theme = Theme.of(context);
+    final glassEnabled =
+        SettingsScope.maybeOf(context)?.floatingGlassNav ?? true;
     final primary = widget.mobilePrimaryAction;
     final draftBadge = _buildDraftBadge(context);
     final sidebar = WorkspaceSidebarScope.maybeOf(context);
     final heading = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (sidebar != null) ...[
+        if (sidebar != null && !sidebar.persistentRail) ...[
           SizedBox(
             height: kTopBarHeight,
             child: Center(
@@ -879,7 +1121,10 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 dimension: kTopBarButtonSize,
                 child: IconButton(
                   tooltip: context.tr('返回'),
-                  onPressed: () => Navigator.maybePop(context),
+                  onPressed: () {
+                    SurveyHaptics.selection(context);
+                    Navigator.maybePop(context);
+                  },
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
                     minimumSize: const Size.square(kTopBarButtonSize),
@@ -894,8 +1139,8 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                     width: kTopBarButtonSize,
                     height: kTopBarButtonSize,
                     borderRadius: BorderRadius.circular(kTopBarButtonSize / 2),
-                    elevated: true,
-                    blurSigma: 12,
+                    elevated: glassEnabled,
+                    blurSigma: glassEnabled ? 14 : 0,
                     child: const Center(
                       child: Icon(Icons.arrow_back_ios_new_rounded, size: 18),
                     ),
@@ -952,60 +1197,96 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         ),
       ],
     );
-    final controls = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        MeasurementUnitsButton(
-          tight: tight,
-          onLengthChanged: _pageActions?.onUnitChanged,
-          onAngleChanged: _pageActions?.onAngleModeChanged,
-        ),
-        const SizedBox(width: 4),
-        LiquidGlassSurface(
-          key: const ValueKey('detail-action-capsule'),
-          height: 42,
-          borderRadius: BorderRadius.circular(21),
-          outerRadius: 21,
-          elevated: true,
-          blurSigma: 12,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-            child: IconButtonTheme(
-              data: IconButtonThemeData(
-                style: IconButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(Radii.concentric(21, 3)),
-                  ),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (primary != null)
-                    SizedBox(width: 40, height: 38, child: primary),
-                  for (final button in pinnedButtons)
-                    if (button is SizedBox)
-                      button
-                    else
-                      SizedBox(width: 36, height: 38, child: button),
-                  SizedBox(
-                    width: 40,
-                    height: 38,
-                    child: Builder(
-                      builder: (anchor) => IconButton(
-                        tooltip: context.tr('更多操作'),
-                        iconSize: 20,
-                        onPressed: () => _showCompactActions(anchor),
-                        icon: const Icon(Icons.more_horiz_rounded),
-                      ),
-                    ),
-                  ),
-                ],
+    final flatDesktop = WindowsNavigationScope.read(context) != null ||
+        theme.platform == TargetPlatform.windows;
+    final actionRow = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: flatDesktop ? 2 : 3,
+        vertical: 2,
+      ),
+      child: IconButtonTheme(
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(
+                flatDesktop ? 5 : Radii.concentric(21, 3),
               ),
             ),
           ),
         ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (primary != null)
+              SizedBox(
+                width: flatDesktop ? 36 : 40,
+                height: flatDesktop ? 32 : 38,
+                child: primary,
+              ),
+            for (final button in pinnedButtons)
+              if (button is SizedBox)
+                button
+              else
+                SizedBox(
+                  width: flatDesktop ? 34 : 36,
+                  height: flatDesktop ? 32 : 38,
+                  child: button,
+                ),
+            SizedBox(
+              width: flatDesktop ? 36 : 40,
+              height: flatDesktop ? 32 : 38,
+              child: Builder(
+                builder: (anchor) => IconButton(
+                  tooltip: context.tr('更多操作'),
+                  iconSize: flatDesktop ? 18 : 20,
+                  onPressed: () {
+                    SurveyHaptics.selection(context);
+                    _showCompactActions(anchor);
+                  },
+                  icon: const Icon(Icons.more_horiz_rounded),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.showUnitsButton) ...[
+          MeasurementUnitsButton(
+            tight: tight,
+            onLengthChanged: _pageActions?.onUnitChanged,
+            onAngleChanged: _pageActions?.onAngleModeChanged,
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (flatDesktop)
+          Container(
+            key: const ValueKey('detail-action-capsule'),
+            height: 36,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHigh
+                  .withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(Radii.chip),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.75),
+                width: 0.8,
+              ),
+            ),
+            child: actionRow,
+          )
+        else
+          LiquidGlassSurface(
+            key: const ValueKey('detail-action-capsule'),
+            height: 42,
+            borderRadius: BorderRadius.circular(21),
+            outerRadius: 21,
+            elevated: glassEnabled,
+            blurSigma: glassEnabled ? 14 : 0,
+            child: actionRow,
+          ),
       ],
     );
     return SizedBox(
@@ -1049,6 +1330,10 @@ class _DetailScaffoldState extends State<DetailScaffold> {
   @override
   void dispose() {
     _scrollCtrl.dispose();
+    _visualSnapshot.dispose();
+    _visualCtrl.dispose();
+    _visualOffset.dispose();
+    _fieldEntryCtrl.dispose();
     super.dispose();
   }
 
@@ -1077,7 +1362,12 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 if (format == ExportFormat.dxf && dxf != null) {
                   PageActions.runWindowsDxf(context, widget.title, dxf());
                 } else {
-                  PageActions.runExport(context, buildTable: table, format: format);
+                  PageActions.runExport(
+                    context,
+                    buildTable: table,
+                    format: format,
+                    toolId: actions?.pageId,
+                  );
                 }
               },
         },
@@ -1089,7 +1379,9 @@ class _DetailScaffoldState extends State<DetailScaffold> {
         46 +
         36 * pinnedButtons.length +
         (widget.mobilePrimaryAction == null ? 0 : 40);
-    final hasLeading = canPop || WorkspaceSidebarScope.maybeOf(context) != null;
+    final sidebarScope = WorkspaceSidebarScope.maybeOf(context);
+    final hasLeading =
+        canPop || (sidebarScope != null && !sidebarScope.persistentRail);
     final stackedHeader =
         constraints.maxWidth - controlsWidth - (hasLeading ? 79 : 24) < 110;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -1100,7 +1392,10 @@ class _DetailScaffoldState extends State<DetailScaffold> {
     final desktopLayoutScale = WindowsNavigationScope.read(context) != null
         ? math.max(1.0, textScale)
         : 1.0;
+    final androidPortrait = WorkspaceHost.isAndroid(context) &&
+        MediaQuery.orientationOf(context) == Orientation.portrait;
     final twoPane = !workspaceUsesCompactLayout(context) &&
+        !androidPortrait &&
         (widget.sideVisual != null || widget.reserveSideVisual) &&
         constraints.maxWidth >= 560 * desktopLayoutScale;
     final effectiveMaxWidth =
@@ -1111,193 +1406,254 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           placeholder: SizedBox(height: 220, child: ChartLoadingPlaceholder()),
           child: SizedBox.shrink(),
         );
-    final content = Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: effectiveMaxWidth),
-        child: Column(
+    final physics = android
+        ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+        : null;
+    final visuals = [
+      if (twoPane || widget.sideVisual != null) sideVisual,
+      if (widget.bottomSection != null && (!twoPane || resultsInRightPane))
+        widget.bottomSection!,
+    ];
+
+    Widget sections(List<Widget> items) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          children:
+              _stack([for (final item in items) RepaintBoundary(child: item)]),
+        );
+
+    Widget viewport(ScrollController controller, List<Widget> items) =>
+        SingleChildScrollView(
+          controller: controller,
+          physics: physics,
+          padding: const EdgeInsets.only(top: Insets.s, bottom: Insets.xxl),
+          child: sections(items),
+        );
+
+    Widget visualViewport() {
+      final child = viewport(_visualCtrl, visuals);
+      if (!android) return child;
+      // 仅在左侧滚动时复用右侧静帧，手指触碰右栏或模型更新立刻恢复实时渲染。
+      return Listener(
+        onPointerDown: (_) => _visualSnapshot.allowSnapshotting = false,
+        onPointerSignal: (_) => _visualSnapshot.allowSnapshotting = false,
+        child: SnapshotWidget(
+          controller: _visualSnapshot,
+          mode: SnapshotMode.permissive,
+          autoresize: true,
+          child: child,
+        ),
+      );
+    }
+
+    Widget split(Widget inputs, Widget outputs) => Row(
+          key: const ValueKey('workspace-detail-split'),
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (twoPane) ...[
-              Row(
-                key: const ValueKey('workspace-detail-split'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    key: const ValueKey('workspace-detail-inputs'),
-                    flex: 5,
-                    child: RepaintBoundary(
-                      child: KeyedSubtree(
-                        key: _leftKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: _stack(widget.children),
-                        ),
+            Expanded(
+              key: const ValueKey('workspace-detail-inputs'),
+              flex: 5,
+              child: RepaintBoundary(child: inputs),
+            ),
+            const SizedBox(width: Insets.l),
+            Expanded(
+              key: const ValueKey('workspace-detail-visuals'),
+              flex: 6,
+              child: RepaintBoundary(child: outputs),
+            ),
+          ],
+        );
+
+    Widget body() {
+      if (!twoPane) {
+        return CustomScrollView(
+          controller: _scrollCtrl,
+          physics: physics,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.only(top: Insets.s, bottom: Insets.xxl),
+              sliver: SliverToBoxAdapter(
+                  child: sections([...widget.children, ...visuals])),
+            ),
+          ],
+        );
+      }
+      if (resultsInRightPane) {
+        return split(viewport(_scrollCtrl, widget.children), visualViewport());
+      }
+
+      // 通栏表和左侧共用滚动轴，右侧单独接收滚动和键盘定位，避免嵌套滚动抢占焦点。
+      return LayoutBuilder(builder: (context, bounds) {
+        final usable = bounds.maxWidth - Insets.l;
+        final right = usable * 6 / 11;
+        final minHeight =
+            math.max(0.0, bounds.maxHeight - Insets.s - Insets.xxl);
+        return Stack(
+          key: const ValueKey('workspace-detail-split'),
+          fit: StackFit.expand,
+          children: [
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: (event) {
+                if (event.depth == 0) _syncFooter();
+                return false;
+              },
+              child: CustomScrollView(
+                controller: _scrollCtrl,
+                physics: physics,
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsetsDirectional.only(
+                        top: Insets.s, end: right + Insets.l),
+                    sliver: SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        key: const ValueKey('workspace-detail-inputs'),
+                        constraints: BoxConstraints(minHeight: minHeight),
+                        child: sections(widget.children),
                       ),
                     ),
                   ),
-                  const SizedBox(width: Insets.l),
-                  Expanded(
-                    key: const ValueKey('workspace-detail-visuals'),
-                    flex: 6,
-                    child: AnimatedBuilder(
-                      animation: _scrollCtrl,
-                      builder: (ctx, child) {
-                        var dy = 0.0;
-                        if (_scrollCtrl.hasClients) {
-                          final leftBox = _leftKey.currentContext
-                              ?.findRenderObject() as RenderBox?;
-                          final rightBox = _rightKey.currentContext
-                              ?.findRenderObject() as RenderBox?;
-                          if (leftBox != null &&
-                              leftBox.hasSize &&
-                              rightBox != null &&
-                              rightBox.hasSize) {
-                            final maxShift = math.max(
-                              0.0,
-                              leftBox.size.height - rightBox.size.height,
-                            );
-                            dy = _scrollOffset.clamp(0.0, maxShift);
-                          }
-                        }
-                        return Padding(
-                          padding: EdgeInsets.only(top: dy),
-                          child: KeyedSubtree(
-                            key: _rightKey,
-                            child: child!,
-                          ),
-                        );
-                      },
-                      child: RepaintBoundary(
-                        child: resultsInRightPane
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: _stack([
-                                  sideVisual,
-                                  if (widget.bottomSection != null)
-                                    widget.bottomSection!,
-                                ]),
-                              )
-                            : sideVisual,
+                  if (widget.bottomSection != null)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        key: _footerKey,
+                        padding: const EdgeInsets.only(top: Insets.l),
+                        child: RepaintBoundary(child: widget.bottomSection!),
                       ),
                     ),
-                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: Insets.xxl)),
                 ],
               ),
-              if (!resultsInRightPane && widget.bottomSection != null) ...[
-                const SizedBox(height: Insets.l),
-                RepaintBoundary(child: widget.bottomSection!),
-              ],
-            ] else ...[
-              ..._stack([
-                for (final child in widget.children)
-                  RepaintBoundary(child: child),
-                if (widget.sideVisual != null)
-                  RepaintBoundary(child: widget.sideVisual!),
-                if (widget.bottomSection != null)
-                  RepaintBoundary(child: widget.bottomSection!),
-              ]),
-            ],
+            ),
+            PositionedDirectional(
+              end: 0,
+              top: 0,
+              bottom: widget.bottomSection == null ? 0 : Insets.xxl,
+              width: right,
+              child: ClipRect(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _visualOffset,
+                  builder: (context, offset, child) => Transform.translate(
+                    offset:
+                        Offset(0, widget.bottomSection == null ? 0 : offset),
+                    child: child,
+                  ),
+                  child: RepaintBoundary(
+                    key: const ValueKey('workspace-detail-visuals'),
+                    child: visualViewport(),
+                  ),
+                ),
+              ),
+            ),
           ],
-        ),
-      ),
-    );
-    return WorkspacePanelBackground(
-      child: Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        body: SafeArea(
-          bottom: widget.bottomBar == null,
-          child: Stack(
-            children: [
-              // 滚动视口从顶栏下方开始，避免 Shift+Tab 或 Scrollable.ensureVisible 将控件滚入悬浮顶栏背后导致遮挡与无法点击。
-              Positioned.fill(
-                top: headerHeight,
-                child: InputOnlyFocusTraversalGroup(
-                  debugLabel: 'DetailScaffold:${widget.title}',
-                  child: CustomScrollView(
-                    physics: android
-                        ? const BouncingScrollPhysics(
-                            parent: AlwaysScrollableScrollPhysics())
-                        : null,
-                    controller: _scrollCtrl,
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Insets.l,
-                          Insets.s,
-                          Insets.l,
-                          Insets.xxl,
+        );
+      });
+    }
+
+    return FieldEntryScope(
+      controller: _fieldEntryCtrl,
+      child: WorkspacePanelBackground(
+        child: Scaffold(
+          backgroundColor: theme.scaffoldBackgroundColor,
+          body: SafeArea(
+            bottom: widget.bottomBar == null,
+            child: Stack(
+              children: [
+                // 滚动视口从顶栏下方开始，避免 Shift+Tab 或 Scrollable.ensureVisible 将控件滚入悬浮顶栏背后导致遮挡与无法点击。
+                Positioned.fill(
+                  top: headerHeight,
+                  child: InputOnlyFocusTraversalGroup(
+                    debugLabel: 'DetailScaffold:${widget.title}',
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Insets.l),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxWidth: effectiveMaxWidth),
+                          child: body(),
                         ),
-                        sliver: SliverToBoxAdapter(child: content),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: headerHeight + 28,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.96),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.92),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0),
-                        ],
-                        stops: [
-                          0.0,
-                          headerHeight / (headerHeight + 28),
-                          1.0,
-                        ],
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SkipFocusTraversal(
-                  child: KeyedSubtree(
-                    key: const ValueKey('workspace-detail-header'),
-                    child: _toolHeader(
-                      context,
-                      canPop: canPop,
-                      stacked: stackedHeader,
-                      tight: tight,
-                      pinnedButtons: pinnedButtons,
-                      height: headerHeight,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: headerHeight + 28,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            theme.scaffoldBackgroundColor
+                                .withValues(alpha: 0.96),
+                            theme.scaffoldBackgroundColor
+                                .withValues(alpha: 0.92),
+                            theme.scaffoldBackgroundColor.withValues(alpha: 0),
+                          ],
+                          stops: [
+                            0.0,
+                            headerHeight / (headerHeight + 28),
+                            1.0,
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SkipFocusTraversal(
+                    // Android 顶栏背后是固定纯色，避免滚动时为每颗胶囊回读画布。
+                    child: GlassBlurSuspensionScope(
+                      key: const ValueKey('workspace-detail-header'),
+                      suspended: android ||
+                          GlassBlurSuspensionScope.isSuspended(context),
+                      child: RepaintBoundary(
+                        child: _toolHeader(
+                          context,
+                          canPop: canPop,
+                          stacked: stackedHeader,
+                          tight: tight,
+                          pinnedButtons: pinnedButtons,
+                          height: headerHeight,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: TouchKeypadAccessoryBar(),
+                ),
+              ],
+            ),
           ),
-        ),
-        bottomNavigationBar: widget.bottomBar == null
-            ? null
-            : SkipFocusTraversal(
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                        Insets.l, Insets.s, Insets.l, Insets.m),
-                    child: Center(
-                      heightFactor: 1,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: effectiveMaxWidth),
-                        child: widget.bottomBar!,
+          bottomNavigationBar: widget.bottomBar == null
+              ? null
+              : SkipFocusTraversal(
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          Insets.l, Insets.s, Insets.l, Insets.m),
+                      child: Center(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxWidth: effectiveMaxWidth),
+                          child: widget.bottomBar!,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

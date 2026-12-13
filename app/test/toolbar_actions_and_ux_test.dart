@@ -24,6 +24,7 @@ import 'package:survey_pro/ui/widgets/results.dart';
 import 'package:survey_pro/ui/workspace_page_route.dart';
 
 import 'support/app_scope.dart';
+import 'support/toolbox_scroll.dart';
 
 double paintedOpacity(Finder finder) {
   final element = finder.evaluate().singleOrNull;
@@ -267,7 +268,7 @@ void main() {
   });
 
   testWidgets(
-      'sidebar translates without relayout mid-frame and tools accordion still animates',
+      'sidebar translates without relayout mid-frame and flat tool cards respond to filter and press',
       (tester) async {
     await pumpAndroid(tester, const Size(915, 412));
     final sidebar = find.byKey(const ValueKey('workspace-sidebar'));
@@ -293,44 +294,38 @@ void main() {
     expect(tester.getSize(content).width, fullWidth);
     await tester.tap(find.byKey(const ValueKey('home-tool-library')));
     await tester.pumpAndSettle();
-    final group = find.byKey(const ValueKey('toolbox-group-coordinates'));
-    final collapsed = tester.getSize(group).height;
-    await tester.tap(find.descendant(of: group, matching: find.text('坐标与放样')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    final mid = tester.getSize(group).height;
+    final groupPill = find.byKey(const ValueKey('toolbox-group-coordinates'));
+    expect(groupPill, findsOneWidget);
+    await tester.tap(groupPill);
     await tester.pumpAndSettle();
-    expect(mid, inExclusiveRange(collapsed, tester.getSize(group).height));
-    final rotation =
-        find.descendant(of: group, matching: find.byType(AnimatedRotation));
-    expect(tester.widget<AnimatedRotation>(rotation).duration,
-        const Duration(milliseconds: 220));
     final row = find.byKey(const ValueKey('toolbox-tool-inverse'));
+    await revealToolboxItem(tester, row);
+    expect(row, findsOneWidget);
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
+    final cardBody =
+        find.descendant(of: row, matching: find.byType(AnimatedContainer)).first;
     final gesture = await tester.startGesture(tester.getCenter(row));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
-    expect(tester.renderObject<RenderBox>(row).getTransformTo(null).storage[0],
+    expect(
+        tester.renderObject<RenderBox>(cardBody).getTransformTo(null).storage[0],
         closeTo(.985, .001));
     await gesture.cancel();
     await tester.pumpAndSettle();
-    expect(tester.renderObject<RenderBox>(row).getTransformTo(null).storage[0],
+    expect(
+        tester.renderObject<RenderBox>(cardBody).getTransformTo(null).storage[0],
         closeTo(1, .001));
-    await tester.ensureVisible(group);
+    final earthworkPill =
+        find.byKey(const ValueKey('toolbox-group-earthwork'));
+    await revealToolboxItem(tester, earthworkPill, reverse: true);
+    await tester.ensureVisible(earthworkPill);
     await tester.pumpAndSettle();
-    final groupTitle = find.descendant(of: group, matching: find.text('坐标与放样'));
-    final expandedHeight = tester.getSize(group).height;
-    await tester.ensureVisible(groupTitle);
+    await tester.tap(earthworkPill);
     await tester.pumpAndSettle();
-    await tester.tap(groupTitle);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(tester.getSize(group).height,
-        inExclusiveRange(collapsed, expandedHeight));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(group).height, collapsed);
     expect(row, findsNothing);
+    await revealToolboxItem(tester, find.byKey(const ValueKey('toolbox-tool-area')));
+    expect(find.byKey(const ValueKey('toolbox-tool-area')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -486,35 +481,32 @@ void main() {
     addTearDown(() => TestDefaultBinaryMessengerBinding
         .instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null));
-    selectTool(tester, 'inverse');
+    selectTool(tester, 'polar');
     await tester.pumpAndSettle();
-    final capsule = find.byKey(const ValueKey('measurement-units-button'));
-    final length = find.byKey(const ValueKey('measurement-length-segment'));
-    final angle = find.byKey(const ValueKey('measurement-angle-segment'));
-    Finder label(String symbol) =>
-        find.descendant(of: capsule, matching: find.text(symbol));
-    final route = ModalRoute.of(tester.element(find.byType(InversePage)));
-    Future<void> cycle(Finder segment, String expected) async {
-      await tester.tap(segment);
+    expect(find.byKey(const ValueKey('measurement-units-button')), findsNothing);
+    expect(find.byKey(const ValueKey('inline-length-unit-chip')), findsWidgets);
+    expect(find.byKey(const ValueKey('inline-angle-mode-chip')), findsWidgets);
+    final route = ModalRoute.of(tester.element(find.byType(PolarPage)));
+    Future<void> tapChip(Finder target) async {
+      await tester.ensureVisible(target);
       await tester.pumpAndSettle();
-      expect(label(expected), findsOneWidget);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
       expect(find.byType(Dialog), findsNothing);
       expect(
-          ModalRoute.of(tester.element(find.byType(InversePage))), same(route));
+          ModalRoute.of(tester.element(find.byType(PolarPage))), same(route));
       expect(find.byKey(const ValueKey('survey-toast')), findsOneWidget);
     }
 
     final coordinate = settings.coordDigits;
     final seconds = settings.angleSecDigits;
-    expect(label('m'), findsOneWidget);
-    expect(label('DMS'), findsOneWidget);
     for (final unit in [
       LengthUnit.centimeter,
       LengthUnit.millimeter,
       LengthUnit.meter
     ]) {
-      await cycle(length, unit.symbol);
+      await tapChip(find.byKey(ValueKey('inline-length-${unit.symbol}')).first);
       expect(settings.lengthUnit, unit);
     }
     for (final mode in [
@@ -522,7 +514,7 @@ void main() {
       AngleInputMode.radians,
       AngleInputMode.dmsCompact
     ]) {
-      await cycle(angle, mode.symbol);
+      await tapChip(find.byKey(ValueKey('inline-angle-${mode.name}')).first);
       expect(settings.angleMode, mode);
     }
     expect(haptics, List.filled(6, 'HapticFeedbackType.selectionClick'));
@@ -549,6 +541,19 @@ void main() {
     await s2.load();
     expect(s2.pinnedHeaderActions, ['sample', 'export']);
     expect(s2.keepScreenOn, isTrue);
+
+    // Desktop pinned actions persist separately and sanitize cross-platform/invalid IDs.
+    await s1.setDesktopPinnedHeaderActions(['save_snapshot', 'clear', 'import']);
+    expect(s1.desktopPinnedHeaderActions, ['save_snapshot', 'clear']);
+    await s1.setPinnedHeaderActions(['save_snapshot', 'clear']);
+    expect(s1.pinnedHeaderActions, ['clear']);
+
+    final s3 = AppSettings();
+    await s3.load();
+    expect(s3.desktopPinnedHeaderActions, ['save_snapshot', 'clear']);
+    expect(s3.pinnedHeaderActions, ['clear']);
+    await s3.resetDesktopPinnedHeaderActions();
+    expect(s3.desktopPinnedHeaderActions, ['sample', 'clear']);
   });
 
   testWidgets(

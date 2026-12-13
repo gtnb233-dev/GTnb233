@@ -1,15 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../widgets/compact_controls.dart';
 import 'package:survey_core/survey_core.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../app_info.dart';
+import '../../platform/native_bridge_contract.dart';
 import '../../state/drafts.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import '../../theme/workspace_layout.dart';
 import '../../theme/ui_style.dart';
 import '../page_scaffold.dart';
+import '../widgets/fps_monitor.dart';
 import '../widgets/widgets.dart';
 
 /// 设置页：主题、角度格式、小数位与反馈。
@@ -125,11 +129,28 @@ class SettingsPage extends StatelessWidget {
                   value: s.portraitGlassNav,
                   onChanged: s.setPortraitGlassNav,
                   title: const LocalText('竖屏启用液态玻璃底部导航栏'),
+                  subtitle: const LocalText(
+                    '手机与平板竖屏时以底部悬浮胶囊栏替代侧栏导航',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
                 ),
                 const Divider(height: 1),
               ],
-              // Translucent backdrop for sheets and overlays.
               SurveySwitchTile(
+                key: const ValueKey('sidebar-auto-collapse-setting'),
+                contentPadding: EdgeInsets.zero,
+                value: s.sidebarAutoCollapse,
+                onChanged: s.setSidebarAutoCollapse,
+                title: const LocalText('选择工具后自动收起侧边栏'),
+                subtitle: const LocalText(
+                  '平板与宽屏开启后点选工具自动收起侧栏，关闭时保持展开方便连切',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+              const Divider(height: 1),
+              // Translucent backdrop for floating bars, capsules, popovers and modals.
+              SurveySwitchTile(
+                key: const ValueKey('settings-liquid-glass-toggle'),
                 contentPadding: EdgeInsets.zero,
                 value: s.floatingGlassNav,
                 onChanged: s.setGlassNav,
@@ -137,6 +158,10 @@ class SettingsPage extends StatelessWidget {
                   context.tr('液态玻璃'),
                   style: const TextStyle(
                       fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const LocalText(
+                  '开启后顶栏胶囊、底部导航栏与弹窗启用实时磨砂折射质感',
+                  style: TextStyle(fontSize: 11.5),
                 ),
               ),
               Divider(
@@ -353,6 +378,47 @@ class SettingsPage extends StatelessWidget {
                     ? () => s.setAngleSecDigits(s.angleSecDigits + 1)
                     : null,
               ),
+              const SizedBox(height: Insets.m),
+              Divider(
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+                height: 0.5,
+                thickness: 0.5,
+              ),
+              SurveySwitchTile(
+                key: const ValueKey('settings-half-to-even'),
+                contentPadding: EdgeInsets.zero,
+                value: s.surveyHalfToEvenRounding,
+                onChanged: s.setSurveyHalfToEvenRounding,
+                title: const LocalText(
+                  '四舍六入五成双修约 (GB/T 8170)',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: Insets.xs),
+              InputDecorator(
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: context.tr('国家高程基准预设'),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<SurveyHeightDatumPreset>(
+                    key: const ValueKey('settings-height-datum'),
+                    value: s.heightDatumPreset,
+                    isExpanded: true,
+                    isDense: true,
+                    items: [
+                      for (final d in SurveyHeightDatumPreset.values)
+                        DropdownMenuItem(
+                          value: d,
+                          child: LocalText(d.label),
+                        ),
+                    ],
+                    onChanged: (d) {
+                      if (d != null) s.setHeightDatumPreset(d);
+                    },
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -389,6 +455,116 @@ class SettingsPage extends StatelessWidget {
                 title: const LocalText(
                   '外业保持屏幕常亮',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Divider(
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+                height: 0.5,
+                thickness: 0.5,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Insets.m),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: LocalText(
+                            '屏幕帧率',
+                            style: TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        ValueListenableBuilder<double?>(
+                          valueListenable:
+                              NativeWindowBridge.refreshRateListenable,
+                          builder: (context, hz, _) {
+                            final androidMax =
+                                WorkspaceHost.isAndroid(context) &&
+                                    s.highRefreshRate;
+                            final modeText = context.tr(
+                              androidMax ? '原生最高刷' : '跟随系统',
+                            );
+                            final label = hz != null
+                                ? '$modeText · ${hz.round()} Hz'
+                                : modeText;
+                            return Text(
+                              label,
+                              key: const ValueKey(
+                                  'android-settings-refresh-rate'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    if (WorkspaceHost.isAndroid(context)) ...[
+                      const SizedBox(height: Insets.s),
+                      SurveySegmentedControl<bool>(
+                        key: const ValueKey('android-refresh-rate-mode'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: true,
+                            label: LocalText('原生最高刷'),
+                          ),
+                          ButtonSegment(
+                            value: false,
+                            label: LocalText('跟随系统'),
+                          ),
+                        ],
+                        selected: {s.highRefreshRate},
+                        onSelectionChanged: (v) {
+                          final next = v.first;
+                          unawaited(s.setHighRefreshRate(next));
+                          unawaited(NativeWindowBridge.syncDisplayRefreshRate(
+                            forceMax: next,
+                          ));
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        context.tr(
+                          '锁定屏幕支持的最高原生刷新率（120/144Hz），关闭则交由系统动态调度',
+                        ),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const SurveyFpsInlineReadout(),
+                    ],
+                  ],
+                ),
+              ),
+              Divider(
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+                height: 0.5,
+                thickness: 0.5,
+              ),
+              SurveySwitchTile(
+                key: const ValueKey('settings-fps-overlay'),
+                contentPadding: EdgeInsets.zero,
+                value: s.showFpsOverlay,
+                onChanged: s.setShowFpsOverlay,
+                title: const LocalText(
+                  '实测帧率监测',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  context.tr('在屏幕顶部显示实时渲染 FPS 与单帧耗时'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

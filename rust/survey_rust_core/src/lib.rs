@@ -1,16 +1,43 @@
+pub mod curve;
 pub mod dxf_parser;
 pub mod dxf_writer;
+pub mod earthwork;
+pub mod geodesy_proj;
+pub mod intersection;
+pub mod leveling;
 pub mod spatial_index;
 pub mod tin_earthwork;
+pub mod traverse;
 
 use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+use curve::{
+    circular_curve, circular_curve_offset, clothoid_curve, clothoid_offset, vertical_curve,
+    vertical_elevation_at, FfiCircularCurveResult, FfiClothoidCurveResult, FfiCurveOffsetResult,
+    FfiVerticalCurveResult, CURVE_ERR_VALUE_NOT_FINITE,
+};
 use dxf_parser::{parse_ascii_dxf, summarize_dxf};
 use dxf_writer::{generate_layered_dxf, DxfPointSpec, DxfPolylineSpec};
+use earthwork::{
+    compute_grid_earthwork, compute_polygon_metrics, FfiGridCellVolume, FfiGridVolumeSummary,
+    FfiPolygonMetrics,
+};
+use geodesy_proj::{
+    blh_to_ecef_batch, ecef_to_blh_batch, fit_helmert7, fit_similarity2d, gauss_forward_batch,
+    gauss_inverse_batch, helmert7_apply_batch, similarity2d_apply_batch, FfiHelmert7FitResult,
+    FfiSimilarity2DFitResult, ERR_NULL_OR_EMPTY,
+};
+use intersection::{
+    angular_resection, distance_intersection, forward_intersection, FfiDistanceIntersectionResult,
+    FfiForwardIntersectionResult, FfiPoint2Result, DIST_INTERSECT_ERR_COINCIDENT,
+    INTERSECT_ERR_INVALID,
+};
+use leveling::{adjust_leveling_route, check_leveling_stations_v2, FfiLevelingRouteSummary};
 use spatial_index::find_nearest_point_2d;
 use tin_earthwork::{compute_tin_volume, TinPoint};
+use traverse::{adjust_traverse, FfiTraverseSummary, TRAVERSE_ERR_INVALID};
 
 /// FFI 返回的 DXF 实体统计结构。
 #[repr(C)]
@@ -38,10 +65,10 @@ pub struct FfiEarthworkResult {
     pub plan_area: f64,
 }
 
-/// 返回当前 Rust FFI 内核的 ABI 版本号（当前为 `6`）。
+/// 返回当前 Rust FFI 内核的 ABI 版本号（当前为 `8`）。
 #[no_mangle]
 pub extern "C" fn survey_rust_abi_version() -> u32 {
-    6
+    8
 }
 
 /// 对交错排列的 `(dx, dy, length)` 导线边长行分配坐标闭合差。
@@ -116,6 +143,7 @@ pub unsafe extern "C" fn survey_traverse_distribute(
 
 /// FFI 返回的单个双面尺水准测站计算与检核结果。
 #[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct FfiLevelingStation {
     /// 后视距（m）。
     pub back_distance: f64,
@@ -510,6 +538,669 @@ pub unsafe extern "C" fn survey_dxf_generate(payload_utf8: *const c_char) -> *mu
     .unwrap_or(std::ptr::null_mut())
 }
 
+// ═════════════════════════ ABI v7：水准 / 投影 / 大地 / 土方 ═════════════════════════
+
+/// ABI v7 通用水准测站检核（支持二/三/四等、光学双面尺与电子直读 K=0）。
+///
+/// # Safety
+/// `input` 须指向至少 `count * 14` 个 `f64`，`output` 须指向至少 `count` 个 `FfiLevelingStation`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_leveling_check_v2(
+    input: *const f64,
+    output: *mut FfiLevelingStation,
+    count: u32,
+    constant_tolerance_mm: f64,
+    distance_limit: f64,
+    cumulative_tolerance_m: f64,
+    sight_limit: f64,
+    height_limit: f64,
+    min_sight_height_mm: f64,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if input.is_null() || output.is_null() || count == 0 {
+            return;
+        }
+        let Some(input_len) = (count as usize).checked_mul(14) else {
+            return;
+        };
+        let in_slice = unsafe { std::slice::from_raw_parts(input, input_len) };
+        let out_slice = unsafe { std::slice::from_raw_parts_mut(output, count as usize) };
+        check_leveling_stations_v2(
+            in_slice,
+            out_slice,
+            constant_tolerance_mm,
+            distance_limit,
+            cumulative_tolerance_m,
+            sight_limit,
+            height_limit,
+            min_sight_height_mm,
+        );
+    }));
+}
+
+/// ABI v7 水准路线闭合差平差与各点高程推算。
+///
+/// # Safety
+/// `mean_diffs_mm`/`distances_m`/`out_corrections_mm`/`out_corrected_diffs_mm` 至少指向 `count` 个 `f64`，
+/// `out_heights_m` 至少指向 `count + 1` 个 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_leveling_route_adjust(
+    mean_diffs_mm: *const f64,
+    distances_m: *const f64,
+    count: u32,
+    start_height_m: f64,
+    has_end_height: u32,
+    end_height_m: f64,
+    distribute_by_distance: u32,
+    limit_coeff: f64,
+    out_corrections_mm: *mut f64,
+    out_corrected_diffs_mm: *mut f64,
+    out_heights_m: *mut f64,
+) -> FfiLevelingRouteSummary {
+    catch_unwind(AssertUnwindSafe(|| {
+        if out_heights_m.is_null() {
+            return FfiLevelingRouteSummary::default();
+        }
+        let n = count as usize;
+        if n == 0 {
+            unsafe {
+                out_heights_m.write(start_height_m);
+            }
+            return adjust_leveling_route(
+                &[],
+                &[],
+                start_height_m,
+                has_end_height != 0,
+                end_height_m,
+                distribute_by_distance != 0,
+                limit_coeff,
+                &mut [],
+                &mut [],
+                unsafe { std::slice::from_raw_parts_mut(out_heights_m, 1) },
+            );
+        }
+        if mean_diffs_mm.is_null()
+            || distances_m.is_null()
+            || out_corrections_mm.is_null()
+            || out_corrected_diffs_mm.is_null()
+        {
+            return FfiLevelingRouteSummary::default();
+        }
+        let diffs = unsafe { std::slice::from_raw_parts(mean_diffs_mm, n) };
+        let dists = unsafe { std::slice::from_raw_parts(distances_m, n) };
+        let corr = unsafe { std::slice::from_raw_parts_mut(out_corrections_mm, n) };
+        let cdiff = unsafe { std::slice::from_raw_parts_mut(out_corrected_diffs_mm, n) };
+        let heights = unsafe { std::slice::from_raw_parts_mut(out_heights_m, n + 1) };
+        adjust_leveling_route(
+            diffs,
+            dists,
+            start_height_m,
+            has_end_height != 0,
+            end_height_m,
+            distribute_by_distance != 0,
+            limit_coeff,
+            corr,
+            cdiff,
+            heights,
+        )
+    }))
+    .unwrap_or_default()
+}
+
+/// ABI v7 批量高斯-克吕格投影正算：输入 `count * 2` 个 `f64`，输出 `count * 4` 个 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_gauss_forward_batch(
+    lat_lon_ptr: *const f64,
+    out_ptr: *mut f64,
+    count: u32,
+    zone_width: i32,
+    a: f64,
+    inv_f: f64,
+    false_easting: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if lat_lon_ptr.is_null() || out_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let (Some(in_len), Some(out_len)) =
+            ((count as usize).checked_mul(2), (count as usize).checked_mul(4))
+        else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(lat_lon_ptr, in_len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
+        gauss_forward_batch(input, output, zone_width, a, inv_f, false_easting)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 批量高斯-克吕格投影反算：输入 `count * 2` 个 `f64`，输出 `count * 2` 个 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_gauss_inverse_batch(
+    xy_ptr: *const f64,
+    out_ptr: *mut f64,
+    count: u32,
+    central_meridian_deg: f64,
+    a: f64,
+    inv_f: f64,
+    false_easting: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if xy_ptr.is_null() || out_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let Some(len) = (count as usize).checked_mul(2) else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(xy_ptr, len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(out_ptr, len) };
+        gauss_inverse_batch(input, output, central_meridian_deg, a, inv_f, false_easting)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 批量大地坐标（B,L,H）→ 空间直角坐标（ECEF X,Y,Z）。
+#[no_mangle]
+pub unsafe extern "C" fn survey_blh_to_ecef_batch(
+    blh_ptr: *const f64,
+    out_xyz_ptr: *mut f64,
+    count: u32,
+    a: f64,
+    inv_f: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if blh_ptr.is_null() || out_xyz_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let Some(len) = (count as usize).checked_mul(3) else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(blh_ptr, len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(out_xyz_ptr, len) };
+        blh_to_ecef_batch(input, output, a, inv_f)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 批量空间直角坐标（ECEF X,Y,Z）→ 大地坐标（B,L,H）。
+#[no_mangle]
+pub unsafe extern "C" fn survey_ecef_to_blh_batch(
+    xyz_ptr: *const f64,
+    out_blh_ptr: *mut f64,
+    count: u32,
+    a: f64,
+    inv_f: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if xyz_ptr.is_null() || out_blh_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let Some(len) = (count as usize).checked_mul(3) else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(xyz_ptr, len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(out_blh_ptr, len) };
+        ecef_to_blh_batch(input, output, a, inv_f)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 批量七参数布尔莎变换（`params7_ptr` 指向 7 个 `f64`）。
+#[no_mangle]
+pub unsafe extern "C" fn survey_helmert7_apply_batch(
+    xyz_in_ptr: *const f64,
+    xyz_out_ptr: *mut f64,
+    count: u32,
+    params7_ptr: *const f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if xyz_in_ptr.is_null() || xyz_out_ptr.is_null() || params7_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let Some(len) = (count as usize).checked_mul(3) else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(xyz_in_ptr, len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(xyz_out_ptr, len) };
+        let params_slice = unsafe { std::slice::from_raw_parts(params7_ptr, 7) };
+        let params: [f64; 7] = [
+            params_slice[0],
+            params_slice[1],
+            params_slice[2],
+            params_slice[3],
+            params_slice[4],
+            params_slice[5],
+            params_slice[6],
+        ];
+        helmert7_apply_batch(input, output, &params)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 批量平面四参数相似变换。
+#[no_mangle]
+pub unsafe extern "C" fn survey_similarity2d_apply_batch(
+    xy_in_ptr: *const f64,
+    xy_out_ptr: *mut f64,
+    count: u32,
+    dx: f64,
+    dy: f64,
+    scale: f64,
+    rotation_rad: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if xy_in_ptr.is_null() || xy_out_ptr.is_null() || count == 0 {
+            return ERR_NULL_OR_EMPTY;
+        }
+        let Some(len) = (count as usize).checked_mul(2) else {
+            return ERR_NULL_OR_EMPTY;
+        };
+        let input = unsafe { std::slice::from_raw_parts(xy_in_ptr, len) };
+        let output = unsafe { std::slice::from_raw_parts_mut(xy_out_ptr, len) };
+        similarity2d_apply_batch(input, output, dx, dy, scale, rotation_rad)
+    }))
+    .unwrap_or(ERR_NULL_OR_EMPTY)
+}
+
+/// ABI v7 多边形面积、周长与形心计算。
+#[no_mangle]
+pub unsafe extern "C" fn survey_polygon_metrics(
+    xy_ptr: *const f64,
+    count: u32,
+) -> FfiPolygonMetrics {
+    catch_unwind(AssertUnwindSafe(|| {
+        if xy_ptr.is_null() || count == 0 {
+            return FfiPolygonMetrics::default();
+        }
+        let Some(len) = (count as usize).checked_mul(2) else {
+            return FfiPolygonMetrics::default();
+        };
+        let xy = unsafe { std::slice::from_raw_parts(xy_ptr, len) };
+        compute_polygon_metrics(xy)
+    }))
+    .unwrap_or_default()
+}
+
+/// ABI v7 方格网土方量计算（含跨零线三角形/梯形细分）。
+///
+/// `out_cells_ptr` 可为空指针；非空时须指向至少 `(rows - 1) * (cols - 1)` 个 `FfiGridCellVolume`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_grid_earthwork(
+    heights_ptr: *const f64,
+    rows: u32,
+    cols: u32,
+    cell_size: f64,
+    out_cells_ptr: *mut FfiGridCellVolume,
+) -> FfiGridVolumeSummary {
+    catch_unwind(AssertUnwindSafe(|| {
+        if heights_ptr.is_null() || rows < 2 || cols < 2 {
+            return FfiGridVolumeSummary::default();
+        }
+        let r = rows as usize;
+        let c = cols as usize;
+        let Some(len) = r.checked_mul(c) else {
+            return FfiGridVolumeSummary::default();
+        };
+        let heights = unsafe { std::slice::from_raw_parts(heights_ptr, len) };
+        let out_cells = if out_cells_ptr.is_null() {
+            None
+        } else {
+            let Some(cell_len) = (r - 1).checked_mul(c - 1) else {
+                return FfiGridVolumeSummary::default();
+            };
+            Some(unsafe { std::slice::from_raw_parts_mut(out_cells_ptr, cell_len) })
+        };
+        compute_grid_earthwork(heights, r, c, cell_size, out_cells)
+    }))
+    .unwrap_or_default()
+}
+
+// ═════════════════════════ ABI v8：导线 / 交会 / 曲线 / 参数拟合 ═════════════════════════
+
+/// ABI v8 导线全流程平差（闭合与附合、左/右角、按边长或坐标分量比例分配）。
+///
+/// # Safety
+/// 各输入与输出指针须非空且互不重叠，缓冲区长度须满足：
+/// `angles_ptr` / `out_corrected_angles` ≥ `angle_count`；
+/// `distances_ptr` / `out_azimuths` / `out_dx` / `out_dy` / `out_closed_dx` / `out_closed_dy` ≥ `dist_count`；
+/// `out_points_xy` ≥ `(dist_count + 1) * 2`。
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn survey_traverse_adjust(
+    start_x: f64,
+    start_y: f64,
+    has_end: u32,
+    end_x: f64,
+    end_y: f64,
+    start_azimuth_deg: f64,
+    has_end_azimuth: u32,
+    end_azimuth_deg: f64,
+    angles_ptr: *const f64,
+    angle_count: u32,
+    distances_ptr: *const f64,
+    dist_count: u32,
+    left_angles: u32,
+    closed: u32,
+    forced_convention: i32,
+    angle_limit_coeff: f64,
+    relative_limit_denom: f64,
+    by_component: u32,
+    out_corrected_angles: *mut f64,
+    out_azimuths: *mut f64,
+    out_dx: *mut f64,
+    out_dy: *mut f64,
+    out_closed_dx: *mut f64,
+    out_closed_dy: *mut f64,
+    out_points_xy: *mut f64,
+) -> FfiTraverseSummary {
+    let invalid = FfiTraverseSummary {
+        status: TRAVERSE_ERR_INVALID,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        if angles_ptr.is_null()
+            || distances_ptr.is_null()
+            || out_corrected_angles.is_null()
+            || out_azimuths.is_null()
+            || out_dx.is_null()
+            || out_dy.is_null()
+            || out_closed_dx.is_null()
+            || out_closed_dy.is_null()
+            || out_points_xy.is_null()
+            || angle_count == 0
+            || dist_count == 0
+        {
+            return invalid;
+        }
+        let n = angle_count as usize;
+        let m = dist_count as usize;
+        let Some(pts_len) = m.checked_add(1).and_then(|v| v.checked_mul(2)) else {
+            return invalid;
+        };
+        let angles = unsafe { std::slice::from_raw_parts(angles_ptr, n) };
+        let dists = unsafe { std::slice::from_raw_parts(distances_ptr, m) };
+        let ca = unsafe { std::slice::from_raw_parts_mut(out_corrected_angles, n) };
+        let az = unsafe { std::slice::from_raw_parts_mut(out_azimuths, m) };
+        let dx = unsafe { std::slice::from_raw_parts_mut(out_dx, m) };
+        let dy = unsafe { std::slice::from_raw_parts_mut(out_dy, m) };
+        let cdx = unsafe { std::slice::from_raw_parts_mut(out_closed_dx, m) };
+        let cdy = unsafe { std::slice::from_raw_parts_mut(out_closed_dy, m) };
+        let pts = unsafe { std::slice::from_raw_parts_mut(out_points_xy, pts_len) };
+        adjust_traverse(
+            start_x,
+            start_y,
+            has_end != 0,
+            end_x,
+            end_y,
+            start_azimuth_deg,
+            has_end_azimuth != 0,
+            end_azimuth_deg,
+            angles,
+            dists,
+            left_angles != 0,
+            closed != 0,
+            forced_convention,
+            angle_limit_coeff,
+            relative_limit_denom,
+            by_component != 0,
+            ca,
+            az,
+            dx,
+            dy,
+            cdx,
+            cdy,
+            pts,
+        )
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 三点测角后方交会。
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn survey_angular_resection(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    cx: f64,
+    cy: f64,
+    ab_turn_deg: f64,
+    bc_turn_deg: f64,
+) -> FfiPoint2Result {
+    let invalid = FfiPoint2Result {
+        status: INTERSECT_ERR_INVALID,
+        x: 0.0,
+        y: 0.0,
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        angular_resection(ax, ay, bx, by, cx, cy, ab_turn_deg, bc_turn_deg)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 前方交会（余切式）。
+#[no_mangle]
+pub extern "C" fn survey_forward_intersection(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    alpha_deg: f64,
+    beta_deg: f64,
+) -> FfiForwardIntersectionResult {
+    let invalid = FfiForwardIntersectionResult {
+        status: INTERSECT_ERR_INVALID,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        forward_intersection(ax, ay, bx, by, alpha_deg, beta_deg)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 距离交会（测边交会）。
+#[no_mangle]
+pub extern "C" fn survey_distance_intersection(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    distance_ap: f64,
+    distance_bp: f64,
+) -> FfiDistanceIntersectionResult {
+    let invalid = FfiDistanceIntersectionResult {
+        status: DIST_INTERSECT_ERR_COINCIDENT,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        distance_intersection(ax, ay, bx, by, distance_ap, distance_bp)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 圆曲线要素计算。
+#[no_mangle]
+pub extern "C" fn survey_circular_curve(
+    alpha_deg: f64,
+    radius: f64,
+    jd_station: f64,
+) -> FfiCircularCurveResult {
+    let invalid = FfiCircularCurveResult {
+        status: CURVE_ERR_VALUE_NOT_FINITE,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| circular_curve(alpha_deg, radius, jd_station)))
+        .unwrap_or(invalid)
+}
+
+/// ABI v8 圆曲线切线支距计算。
+#[no_mangle]
+pub extern "C" fn survey_circular_curve_offset(
+    radius: f64,
+    arc_length: f64,
+) -> FfiCurveOffsetResult {
+    let invalid = FfiCurveOffsetResult {
+        status: CURVE_ERR_VALUE_NOT_FINITE,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| circular_curve_offset(radius, arc_length))).unwrap_or(invalid)
+}
+
+/// ABI v8 缓和曲线（基本型平曲线）要素计算。
+#[no_mangle]
+pub extern "C" fn survey_clothoid_curve(
+    alpha_deg: f64,
+    radius: f64,
+    transition_length: f64,
+    jd_station: f64,
+) -> FfiClothoidCurveResult {
+    let invalid = FfiClothoidCurveResult {
+        status: CURVE_ERR_VALUE_NOT_FINITE,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        clothoid_curve(alpha_deg, radius, transition_length, jd_station)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 缓和曲线段切线支距计算。
+#[no_mangle]
+pub extern "C" fn survey_clothoid_offset(
+    radius: f64,
+    transition_length: f64,
+    arc_length: f64,
+) -> FfiCurveOffsetResult {
+    let invalid = FfiCurveOffsetResult {
+        status: CURVE_ERR_VALUE_NOT_FINITE,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        clothoid_offset(radius, transition_length, arc_length)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 竖曲线要素计算。
+#[no_mangle]
+pub extern "C" fn survey_vertical_curve(
+    grade_in: f64,
+    grade_out: f64,
+    radius: f64,
+    vpi_station: f64,
+    vpi_elevation: f64,
+) -> FfiVerticalCurveResult {
+    catch_unwind(AssertUnwindSafe(|| {
+        vertical_curve(grade_in, grade_out, radius, vpi_station, vpi_elevation)
+    }))
+    .unwrap_or_default()
+}
+
+/// ABI v8 竖曲线设计高程内插。
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn survey_vertical_elevation_at(
+    grade_in: f64,
+    grade_out: f64,
+    grade_change: f64,
+    curve_length: f64,
+    vpi_station: f64,
+    vpi_elevation: f64,
+    bvc_station: f64,
+    bvc_elevation: f64,
+    evc_station: f64,
+    station: f64,
+) -> f64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        vertical_elevation_at(
+            grade_in,
+            grade_out,
+            grade_change,
+            curve_length,
+            vpi_station,
+            vpi_elevation,
+            bvc_station,
+            bvc_elevation,
+            evc_station,
+            station,
+        )
+    }))
+    .unwrap_or(f64::NAN)
+}
+
+/// ABI v8 平面四参数相似变换最小二乘拟合（`out_residuals` 可为空指针）。
+///
+/// # Safety
+/// `from_xy_ptr` / `to_xy_ptr` 须指向至少 `count * 2` 个 `f64`；`out_residuals` 非空时须指向至少 `count` 个 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_fit_similarity2d(
+    from_xy_ptr: *const f64,
+    to_xy_ptr: *const f64,
+    count: u32,
+    has_fixed_scale: u32,
+    fixed_scale: f64,
+    out_residuals: *mut f64,
+) -> FfiSimilarity2DFitResult {
+    let invalid = FfiSimilarity2DFitResult {
+        status: ERR_NULL_OR_EMPTY,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        if from_xy_ptr.is_null() || to_xy_ptr.is_null() || count < 2 {
+            return invalid;
+        }
+        let n = count as usize;
+        let Some(len) = n.checked_mul(2) else {
+            return invalid;
+        };
+        let from_xy = unsafe { std::slice::from_raw_parts(from_xy_ptr, len) };
+        let to_xy = unsafe { std::slice::from_raw_parts(to_xy_ptr, len) };
+        let residuals = if out_residuals.is_null() {
+            None
+        } else {
+            Some(unsafe { std::slice::from_raw_parts_mut(out_residuals, n) })
+        };
+        fit_similarity2d(from_xy, to_xy, has_fixed_scale != 0, fixed_scale, residuals)
+    }))
+    .unwrap_or(invalid)
+}
+
+/// ABI v8 七参数布尔莎最小二乘拟合（`out_residuals` 可为空指针）。
+///
+/// # Safety
+/// `from_xyz_ptr` / `to_xyz_ptr` 须指向至少 `count * 3` 个 `f64`；`out_residuals` 非空时须指向至少 `count` 个 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn survey_fit_helmert7(
+    from_xyz_ptr: *const f64,
+    to_xyz_ptr: *const f64,
+    count: u32,
+    out_residuals: *mut f64,
+) -> FfiHelmert7FitResult {
+    let invalid = FfiHelmert7FitResult {
+        status: ERR_NULL_OR_EMPTY,
+        ..Default::default()
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        if from_xyz_ptr.is_null() || to_xyz_ptr.is_null() || count < 3 {
+            return invalid;
+        }
+        let n = count as usize;
+        let Some(len) = n.checked_mul(3) else {
+            return invalid;
+        };
+        let from_xyz = unsafe { std::slice::from_raw_parts(from_xyz_ptr, len) };
+        let to_xyz = unsafe { std::slice::from_raw_parts(to_xyz_ptr, len) };
+        let residuals = if out_residuals.is_null() {
+            None
+        } else {
+            Some(unsafe { std::slice::from_raw_parts_mut(out_residuals, n) })
+        };
+        fit_helmert7(from_xyz, to_xyz, residuals)
+    }))
+    .unwrap_or(invalid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,6 +1217,51 @@ mod tests {
             assert_eq!(survey_spatial_nearest_2d(std::ptr::null(), std::ptr::null(), 0, 0.0, 0.0), -1);
             assert!(survey_dxf_parse_json(std::ptr::null()).is_null());
             survey_string_free(std::ptr::null_mut());
+            assert_eq!(survey_rust_abi_version(), 8);
+            let tr = survey_traverse_adjust(
+                0.0,
+                0.0,
+                0,
+                0.0,
+                0.0,
+                0.0,
+                0,
+                0.0,
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+                1,
+                1,
+                0,
+                40.0,
+                4000.0,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            assert_eq!(tr.status, TRAVERSE_ERR_INVALID);
+            let s2 = survey_fit_similarity2d(
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                0,
+                1.0,
+                std::ptr::null_mut(),
+            );
+            assert_eq!(s2.status, ERR_NULL_OR_EMPTY);
+            let h7 = survey_fit_helmert7(
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                std::ptr::null_mut(),
+            );
+            assert_eq!(h7.status, ERR_NULL_OR_EMPTY);
         }
     }
 

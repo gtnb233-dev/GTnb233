@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, MissingPluginException, PlatformException;
 
 import '../../engine/rust_bridge.dart';
 import '../../app_info.dart';
@@ -11,6 +13,7 @@ import '../../state/drafts.dart';
 import '../../state/live_plot_controller.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
+import 'haptics.dart';
 import 'live_plot.dart';
 import 'outline_symbol.dart';
 import 'overlays.dart';
@@ -148,6 +151,9 @@ class WorkspaceLivePlotPanel extends StatefulWidget {
     this.coordinate,
     this.height,
     this.expandCanvas = false,
+    this.embedded = false,
+    this.selectedIndex,
+    this.onSelectedIndexChanged,
     this.onClose,
   });
 
@@ -155,6 +161,9 @@ class WorkspaceLivePlotPanel extends StatefulWidget {
   final (double, double)? coordinate;
   final double? height;
   final bool expandCanvas;
+  final bool embedded;
+  final int? selectedIndex;
+  final ValueChanged<int?>? onSelectedIndexChanged;
   final VoidCallback? onClose;
 
   @override
@@ -164,6 +173,23 @@ class WorkspaceLivePlotPanel extends StatefulWidget {
 class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
   int? _selectedIndex;
   bool _bootstrapped = false;
+  bool _importing = false;
+  LivePlotSnapshot? _lastSnapshot;
+
+  bool get _isControlled => widget.onSelectedIndexChanged != null;
+
+  int? get _effectiveSelectedIndex =>
+      _isControlled ? widget.selectedIndex : _selectedIndex;
+
+  void _setSelectedIndex(int? index) {
+    if (_isControlled) {
+      widget.onSelectedIndexChanged!(index);
+      return;
+    }
+    if (mounted) {
+      setState(() => _selectedIndex = index);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -183,7 +209,9 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
   void _ensureNonEmpty(LivePlotController controller) {
     if (controller.current != null && !controller.current!.isEmpty) return;
     if (controller.loadLatestAvailable(
-        preferredKind: LivePlotSourceKind.activeDraft)) {
+      preferredKind: LivePlotSourceKind.activeDraft,
+      allowFallback: false,
+    )) {
       return;
     }
     final draftPoints = readWorkspacePoints(DraftScope.maybeRead(context));
@@ -207,6 +235,9 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
         _snapshotFromControlPoints(context, cpStore.points),
         sourceKind: LivePlotSourceKind.controlPoints,
       );
+      return;
+    }
+    if (controller.loadLatestAvailable()) {
       return;
     }
     controller.updateSnapshot(
@@ -318,8 +349,10 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
 
   Future<void> _switchToActiveDraft(LivePlotController controller) async {
     if (controller.loadLatestAvailable(
-        preferredKind: LivePlotSourceKind.activeDraft)) {
-      setState(() => _selectedIndex = null);
+      preferredKind: LivePlotSourceKind.activeDraft,
+      allowFallback: false,
+    )) {
+      _setSelectedIndex(null);
       return;
     }
     final draftPoints = readWorkspacePoints(DraftScope.maybeRead(context));
@@ -335,7 +368,7 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
         ),
         sourceKind: LivePlotSourceKind.activeDraft,
       );
-      setState(() => _selectedIndex = null);
+      _setSelectedIndex(null);
       return;
     }
     SurveyToast.info(context, '暂无当前草稿绘图数据');
@@ -348,23 +381,29 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
         _snapshotFromControlPoints(context, cpStore.points),
         sourceKind: LivePlotSourceKind.controlPoints,
       );
-      setState(() => _selectedIndex = null);
+      _setSelectedIndex(null);
       return;
     }
     if (controller.loadLatestAvailable(
-        preferredKind: LivePlotSourceKind.controlPoints)) {
-      setState(() => _selectedIndex = null);
+      preferredKind: LivePlotSourceKind.controlPoints,
+      allowFallback: false,
+    )) {
+      _setSelectedIndex(null);
       return;
     }
     SurveyToast.info(context, '控制点库暂无点位');
   }
 
   Future<void> _importDxfOrCsv(LivePlotController controller) async {
+    if (_importing) return;
+    _importing = true;
+    String? docName;
     try {
       final doc = await NativeFilesBridge.pickDocument(
         extensions: const ['dxf', 'csv', 'dat', 'txt'],
       );
       if (doc == null || !mounted) return;
+      docName = doc.name;
       final lowerName = doc.name.toLowerCase();
       final isDxf = lowerName.endsWith('.dxf');
       final sourceLabel = isDxf
@@ -376,10 +415,25 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
       if (!mounted) return;
       final store = DraftScope.maybeRead(context);
       if (store != null) {
-        store.putAll(workspacePointsKey, {
-          for (final p in decoded.values) p.label: '${p.x},${p.y}',
-        });
-        await store.flushPage(workspacePointsKey);
+        final previous = store.read(workspacePointsKey);
+        try {
+          store.putAll(workspacePointsKey, {
+            for (final p in decoded.values) p.label: '${p.x},${p.y}',
+          });
+          await store.flushPage(workspacePointsKey);
+        } catch (error, stack) {
+          store.putAll(workspacePointsKey, previous);
+          FlutterError.reportError(FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'Survey GT workspace_points',
+            context: ErrorDescription('persisting imported points $docName'),
+          ));
+          if (mounted) {
+            SurveyToast.error(context, '点位已解析，但写入本地存储失败');
+          }
+          return;
+        }
       }
       if (!mounted) return;
       controller.updateSnapshot(
@@ -393,12 +447,18 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
         ),
         sourceKind: LivePlotSourceKind.importedFile,
       );
-      setState(() => _selectedIndex = null);
+      _setSelectedIndex(null);
       SurveyToast.success(
         context,
         context.tr('已导入 {count} 个点', {'count': decoded.length}),
       );
-    } on Exception {
+    } on FormatException catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT workspace_points',
+        context: ErrorDescription('parsing imported file $docName'),
+      ));
       if (mounted) {
         SurveyToast.show(
           context,
@@ -406,6 +466,18 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
           tone: ToastTone.warning,
         );
       }
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT workspace_points',
+        context: ErrorDescription('importing file $docName'),
+      ));
+      if (mounted) {
+        SurveyToast.error(context, '导入点位失败，请重试');
+      }
+    } finally {
+      _importing = false;
     }
   }
 
@@ -414,7 +486,7 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
       _buildSampleSnapshot(context),
       sourceKind: LivePlotSourceKind.sample,
     );
-    setState(() => _selectedIndex = null);
+    _setSelectedIndex(null);
   }
 
   PlotPoint _toPlotPoint(LivePlotPointData p) => PlotPoint(
@@ -439,12 +511,18 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
         (controller.current != null && !controller.current!.isEmpty)
             ? controller.current!
             : _buildSampleSnapshot(context);
+    if (!identical(_lastSnapshot, snapshot)) {
+      _lastSnapshot = snapshot;
+      if (!_isControlled) {
+        _selectedIndex = null;
+      }
+    }
 
     final plotPoints = <PlotPoint>[
       for (final p in snapshot.points) _toPlotPoint(p),
     ];
 
-    int? activeIndex = _selectedIndex;
+    int? activeIndex = _effectiveSelectedIndex;
     if (widget.coordinate != null) {
       var id = 'X/Y';
       while (plotPoints.any((p) => p.label == id)) {
@@ -465,7 +543,8 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
       if (idx >= 0) activeIndex = idx;
     }
 
-    if (activeIndex != null && activeIndex >= plotPoints.length) {
+    if (activeIndex != null &&
+        (activeIndex < 0 || activeIndex >= plotPoints.length)) {
       activeIndex = null;
     }
     final inspected = activeIndex == null ? null : plotPoints[activeIndex];
@@ -543,8 +622,114 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
       showToolbar: true,
       unit: snapshot.unit,
       exportTitle: snapshot.title.isEmpty ? kAppName : snapshot.title,
-      onTap: (p) => setState(() => _selectedIndex = plotPoints.indexOf(p)),
+      onTap: (p) {
+        SurveyHaptics.selection(context);
+        final idx = plotPoints.indexOf(p);
+        _setSelectedIndex(idx >= 0 ? idx : null);
+      },
     );
+
+    if (widget.embedded) {
+      final lineColor = Theme.of(context).colorScheme.outlineVariant;
+      Widget compactSourceBtn({
+        required String label,
+        required bool selected,
+        required VoidCallback onTap,
+      }) {
+        return InkWell(
+          borderRadius: BorderRadius.circular(5),
+          onTap: () {
+            SurveyHaptics.selection(context);
+            onTap();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.onSurface.withValues(alpha: 0.10)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              context.tr(label),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  compactSourceBtn(
+                    label: '当前草稿',
+                    selected:
+                        controller.sourceKind == LivePlotSourceKind.activeDraft,
+                    onTap: () => _switchToActiveDraft(controller),
+                  ),
+                  const SizedBox(width: 4),
+                  compactSourceBtn(
+                    label: '控制点库',
+                    selected: controller.sourceKind ==
+                        LivePlotSourceKind.controlPoints,
+                    onTap: () => _switchToControlPoints(controller),
+                  ),
+                  const SizedBox(width: 4),
+                  compactSourceBtn(
+                    label: '导入',
+                    selected: controller.sourceKind ==
+                        LivePlotSourceKind.importedFile,
+                    onTap: () => _importDxfOrCsv(controller),
+                  ),
+                  const SizedBox(width: 4),
+                  compactSourceBtn(
+                    label: '示例',
+                    selected:
+                        controller.sourceKind == LivePlotSourceKind.sample,
+                    onTap: () => _loadSample(controller),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, thickness: 1, color: lineColor),
+          plotWidget,
+          Divider(height: 1, thickness: 1, color: lineColor),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: inspected != null
+                ? Text(
+                    '${inspected.label}  ${context.tr('X(北)')} ${inspected.x.toStringAsFixed(digits)}  ${context.tr('Y(东)')} ${inspected.y.toStringAsFixed(digits)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: monoNumber(context, size: 12),
+                  )
+                : Text(
+                    context.tr('点选坐标图上的点查看读数'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       mainAxisSize: widget.expandCanvas ? MainAxisSize.max : MainAxisSize.min,
@@ -579,28 +764,40 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
                 label: const LocalText('当前草稿'),
                 selected:
                     controller.sourceKind == LivePlotSourceKind.activeDraft,
-                onSelected: (_) => _switchToActiveDraft(controller),
+                onSelected: (_) {
+                  SurveyHaptics.selection(context);
+                  _switchToActiveDraft(controller);
+                },
               ),
               const SizedBox(width: Insets.xs),
               ChoiceChip(
                 label: const LocalText('控制点库'),
                 selected:
                     controller.sourceKind == LivePlotSourceKind.controlPoints,
-                onSelected: (_) => _switchToControlPoints(controller),
+                onSelected: (_) {
+                  SurveyHaptics.selection(context);
+                  _switchToControlPoints(controller);
+                },
               ),
               const SizedBox(width: Insets.xs),
               ActionChip(
                 avatar:
                     const OutlineSymbol(Icons.file_upload_outlined, size: 16),
                 label: const LocalText('导入 DXF / CSV'),
-                onPressed: () => _importDxfOrCsv(controller),
+                onPressed: () {
+                  SurveyHaptics.selection(context);
+                  _importDxfOrCsv(controller);
+                },
               ),
               const SizedBox(width: Insets.xs),
               ActionChip(
                 avatar:
                     const OutlineSymbol(Icons.auto_graph_outlined, size: 16),
                 label: const LocalText('加载示例'),
-                onPressed: () => _loadSample(controller),
+                onPressed: () {
+                  SurveyHaptics.selection(context);
+                  _loadSample(controller);
+                },
               ),
             ],
           ),
@@ -618,6 +815,643 @@ class _WorkspaceLivePlotPanelState extends State<WorkspaceLivePlotPanel> {
               : const Center(child: LocalText('点选坐标图上的点查看读数')),
         ),
       ],
+    );
+  }
+}
+
+/// 反重力贴边无大边框右侧手风琴侧边栏：
+/// 内部仅以 1px 细横线分隔「实时坐标图」「点位坐标明细」「控制点库速查」三个可折叠分区。
+class WorkspaceAccordionSidebar extends StatefulWidget {
+  const WorkspaceAccordionSidebar({
+    super.key,
+    this.onClose,
+    this.onOpenControlPoints,
+  });
+
+  final VoidCallback? onClose;
+  final VoidCallback? onOpenControlPoints;
+
+  @override
+  State<WorkspaceAccordionSidebar> createState() =>
+      _WorkspaceAccordionSidebarState();
+}
+
+class _WorkspaceAccordionSidebarState extends State<WorkspaceAccordionSidebar> {
+  bool _plotOpen = true;
+  bool _pointsOpen = true;
+  bool _controlPointsOpen = false;
+  int? _selectedPointIndex;
+  Object? _lastSnapshotIdentity;
+  final _cpQueryCtrl = TextEditingController();
+  String _cpQuery = '';
+
+  @override
+  void dispose() {
+    _cpQueryCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyPoint(
+    BuildContext context, {
+    required String name,
+    required double x,
+    required double y,
+    double? h,
+    required int digits,
+  }) async {
+    final text = h == null
+        ? '$name  X=${x.toStringAsFixed(digits)}  Y=${y.toStringAsFixed(digits)}'
+        : '$name  X=${x.toStringAsFixed(digits)}  Y=${y.toStringAsFixed(digits)}  H=${h.toStringAsFixed(digits)}';
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!context.mounted) return;
+      SurveyHaptics.light(context);
+      SurveyToast.info(
+        context,
+        context.tr('已复制 {name} 坐标', {'name': name}),
+      );
+    } on PlatformException catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT workspace_points',
+        context: ErrorDescription('copying coordinates for point $name'),
+      ));
+      if (!context.mounted) return;
+      SurveyToast.error(context, '复制坐标失败，剪贴板正被其他程序占用');
+    } on MissingPluginException catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT workspace_points',
+        context: ErrorDescription('clipboard unavailable for point $name'),
+      ));
+      if (!context.mounted) return;
+      SurveyToast.error(context, '当前环境不支持复制到剪贴板');
+    }
+  }
+
+  Widget _accordionSection({
+    required BuildContext context,
+    required Key sectionKey,
+    required Key toggleKey,
+    required String title,
+    required String badge,
+    required bool open,
+    required VoidCallback onToggle,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return KeyedSubtree(
+      key: sectionKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: toggleKey,
+            onTap: () {
+              SurveyHaptics.selection(context);
+              onToggle();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            context.tr(title),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        if (badge.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 96),
+                            child: Text(
+                              badge,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0.0,
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Motion.ease,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ClipRect(
+            child: AnimatedSize(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              curve: Motion.ease,
+              alignment: Alignment.topCenter,
+              child: open ? child : const SizedBox(width: double.infinity),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final line = Color(dark ? 0xFF2B2C30 : 0xFFDADCE1);
+    final bg = theme.scaffoldBackgroundColor;
+    final livePlot = LivePlotScope.of(context);
+    final cpStore = ControlPointScope.maybeOf(context);
+    final digits = SettingsScope.maybeOf(context)?.coordDigits ?? 3;
+    final snapshot = livePlot.current;
+    final snapshotIdentity = snapshot == null
+        ? null
+        : (snapshot.sourceToolId, snapshot.sourceKind, snapshot.title);
+    if (_lastSnapshotIdentity != snapshotIdentity) {
+      _lastSnapshotIdentity = snapshotIdentity;
+      _selectedPointIndex = null;
+    }
+    final points = snapshot?.points ?? const <LivePlotPointData>[];
+    final clampedIndex = (_selectedPointIndex != null &&
+            _selectedPointIndex! >= 0 &&
+            _selectedPointIndex! < points.length)
+        ? _selectedPointIndex
+        : null;
+
+    final allControlPoints = cpStore?.points ?? const <ControlPoint>[];
+    final q = _cpQuery.trim().toLowerCase();
+    final filteredCp = q.isEmpty
+        ? allControlPoints
+        : allControlPoints
+            .where(
+              (p) =>
+                  p.name.toLowerCase().contains(q) ||
+                  p.note.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
+
+    return ColoredBox(
+      color: bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 贴边紧凑顶栏，无大边框，仅底部分隔细线
+          SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.tr('实时坐标图与速查'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (widget.onClose != null)
+                    IconButton(
+                      key: const ValueKey('accordion-sidebar-close'),
+                      tooltip: context.tr('收起右侧边栏'),
+                      onPressed: () {
+                        SurveyHaptics.selection(context);
+                        widget.onClose!();
+                      },
+                      icon: const OutlineSymbol(Icons.close, size: 15),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(28, 28),
+                        minimumSize: const Size(28, 28),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Divider(height: 1, thickness: 1, color: line),
+          Expanded(
+            child: ListView(
+              primary: false,
+              padding: EdgeInsets.zero,
+              children: [
+                _accordionSection(
+                  context: context,
+                  sectionKey: const ValueKey('accordion-section-plot'),
+                  toggleKey: const ValueKey('accordion-toggle-plot'),
+                  title: '实时坐标图',
+                  badge: snapshot?.sourceLabel ?? '',
+                  open: _plotOpen,
+                  onToggle: () => setState(() => _plotOpen = !_plotOpen),
+                  child: WorkspaceLivePlotPanel(
+                    embedded: true,
+                    height: 212,
+                    selectedIndex: clampedIndex,
+                    onSelectedIndexChanged: (idx) =>
+                        setState(() => _selectedPointIndex = idx),
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: line),
+                _accordionSection(
+                  context: context,
+                  sectionKey: const ValueKey('accordion-section-points'),
+                  toggleKey: const ValueKey('accordion-toggle-points'),
+                  title: '点位坐标明细',
+                  badge: '${points.length}',
+                  open: _pointsOpen,
+                  onToggle: () => setState(() => _pointsOpen = !_pointsOpen),
+                  child: points.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                          child: Text(
+                            context.tr('暂无点位数据'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Divider(height: 1, thickness: 1, color: line),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 56,
+                                    child: Text(
+                                      context.tr('点号'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      context.tr('X(北)'),
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      context.tr('Y(东)'),
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Divider(height: 1, thickness: 1, color: line),
+                            for (var i = 0; i < points.length; i++) ...[
+                              InkWell(
+                                key: ValueKey('accordion-point-row-$i'),
+                                onTap: () {
+                                  setState(() => _selectedPointIndex = i);
+                                  _copyPoint(
+                                    context,
+                                    name: points[i].label,
+                                    x: points[i].x,
+                                    y: points[i].y,
+                                    digits: digits,
+                                  );
+                                },
+                                child: Container(
+                                  color: clampedIndex == i
+                                      ? scheme.primary.withValues(alpha: 0.12)
+                                      : Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 56,
+                                        child: Text(
+                                          points[i].label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontFamily: kSurveyMono,
+                                            fontWeight: clampedIndex == i
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color: clampedIndex == i
+                                                ? scheme.primary
+                                                : scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          points[i].x.toStringAsFixed(digits),
+                                          textAlign: TextAlign.right,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: monoNumber(context, size: 12)
+                                              .copyWith(
+                                            color: clampedIndex == i
+                                                ? scheme.primary
+                                                : scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          points[i].y.toStringAsFixed(digits),
+                                          textAlign: TextAlign.right,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: monoNumber(context, size: 12)
+                                              .copyWith(
+                                            color: clampedIndex == i
+                                                ? scheme.primary
+                                                : scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (i + 1 < points.length)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: line.withValues(alpha: 0.55),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+                Divider(height: 1, thickness: 1, color: line),
+                _accordionSection(
+                  context: context,
+                  sectionKey:
+                      const ValueKey('accordion-section-control-points'),
+                  toggleKey: const ValueKey('accordion-toggle-control-points'),
+                  title: '控制点库速查',
+                  badge: '${allControlPoints.length}',
+                  open: _controlPointsOpen,
+                  onToggle: () =>
+                      setState(() => _controlPointsOpen = !_controlPointsOpen),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Divider(height: 1, thickness: 1, color: line),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        child: TextField(
+                          key: const ValueKey('accordion-cp-search'),
+                          controller: _cpQueryCtrl,
+                          onChanged: (v) => setState(() => _cpQuery = v),
+                          style: const TextStyle(fontSize: 12),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            hintText: context.tr('筛选点号或备注'),
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 15,
+                            ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 30,
+                              minHeight: 30,
+                            ),
+                            suffixIcon: _cpQuery.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: context.tr('清空'),
+                                    onPressed: () {
+                                      _cpQueryCtrl.clear();
+                                      setState(() => _cpQuery = '');
+                                    },
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 14,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (filteredCp.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                          child: Text(
+                            context.tr('暂无匹配控制点'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      else ...[
+                        Divider(height: 1, thickness: 1, color: line),
+                        for (var i = 0; i < filteredCp.length; i++) ...[
+                          InkWell(
+                            key: ValueKey(
+                              'accordion-cp-row-${filteredCp[i].id}-$i',
+                            ),
+                            onTap: () => _copyPoint(
+                              context,
+                              name: filteredCp[i].name,
+                              x: filteredCp[i].x,
+                              y: filteredCp[i].y,
+                              h: filteredCp[i].h,
+                              digits: digits,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                filteredCp[i].name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: scheme.onSurface,
+                                                ),
+                                              ),
+                                            ),
+                                            if (filteredCp[i].h != null) ...[
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'H ${filteredCp[i].h!.toStringAsFixed(digits)}',
+                                                style: monoNumber(
+                                                  context,
+                                                  size: 11.5,
+                                                ).copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${filteredCp[i].x.toStringAsFixed(digits)}, ${filteredCp[i].y.toStringAsFixed(digits)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: monoNumber(
+                                            context,
+                                            size: 11.5,
+                                          ).copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    context.tr('复制'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (i + 1 < filteredCp.length)
+                            Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: line.withValues(alpha: 0.55),
+                            ),
+                        ],
+                      ],
+                      if (widget.onOpenControlPoints != null) ...[
+                        Divider(height: 1, thickness: 1, color: line),
+                        InkWell(
+                          onTap: widget.onOpenControlPoints,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 14,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    context.tr('控制点库'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

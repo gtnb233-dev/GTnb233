@@ -50,6 +50,9 @@ class Ellipsoid {
 /// CGCS2000（2000 国家大地坐标系）。
 const Ellipsoid kCgcs2000 = Ellipsoid('CGCS2000', 6378137.0, 298.257222101);
 
+/// 1980 西安坐标系（IAG-75 参考椭球）。
+const Ellipsoid kXian80 = Ellipsoid('IAG-75', 6378140.0, 298.257);
+
 /// 克拉索夫斯基 1940（北京 54 坐标系）。
 const Ellipsoid kKrassovsky = Ellipsoid('Krassovsky 1940', 6378245.0, 298.3);
 

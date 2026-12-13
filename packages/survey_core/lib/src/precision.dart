@@ -112,3 +112,58 @@ LimitCheck checkLimit({required double value, required double limit}) {
     ratio: l == 0 ? (v == 0 ? 0 : double.infinity) : v / l,
   );
 }
+
+/// 同精度双观测较差精度评定成果（GB/T 24356—2023《测绘成果质量检查与验收》）。
+///
+/// 中误差 `m = √([dd] / (2n))`，极限误差为 `2m`（超过 `2m` 计为超限粗差）。
+class DoubleObservationPrecisionResult {
+  const DoubleObservationPrecisionResult({
+    required this.count,
+    required this.rms,
+    required this.limit2m,
+    required this.maxAbsDiff,
+    required this.outlierCount,
+  });
+
+  final int count;
+  final double rms;
+  final double limit2m;
+  final double maxAbsDiff;
+  final int outlierCount;
+
+  bool get ok => outlierCount == 0;
+}
+
+/// 按同精度双观测较差序列 [diffs] 计算中误差 `m = √([dd]/(2n))` 与 2 倍中误差粗差数。
+DoubleObservationPrecisionResult precisionFromDoubleDifferences(
+  List<double> diffs,
+) {
+  final n = diffs.length;
+  if (n == 0) {
+    return const DoubleObservationPrecisionResult(
+      count: 0,
+      rms: 0,
+      limit2m: 0,
+      maxAbsDiff: 0,
+      outlierCount: 0,
+    );
+  }
+  var sumSq = 0.0;
+  var maxAbs = 0.0;
+  for (final d in diffs) {
+    final ad = d.abs();
+    sumSq += d * d;
+    if (ad > maxAbs) maxAbs = ad;
+  }
+  final rms = math.sqrt(sumSq / (2 * n));
+  final limit = 2.0 * rms;
+  final outliers =
+      limit == 0 ? 0 : diffs.where((d) => d.abs() > limit + 1e-12).length;
+  return DoubleObservationPrecisionResult(
+    count: n,
+    rms: rms,
+    limit2m: limit,
+    maxAbsDiff: maxAbs,
+    outlierCount: outliers,
+  );
+}

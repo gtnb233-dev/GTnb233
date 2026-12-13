@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:survey_core/survey_core.dart';
 
+import '../../../engine/rust_bridge.dart';
 import '../../../export/export_service.dart';
 import '../../../export/survey_forms.dart';
 import '../../../export/xlsx_writer.dart';
@@ -29,13 +30,23 @@ double? _num(TextEditingController c) {
 
 TextEditingController _ctrl(String t) => TextEditingController(text: t);
 
-/// 椭球下拉的顺序与显示名（西安80 即 Krassovsky 1940）。
-const List<Ellipsoid> _ellipsoids = [kCgcs2000, kKrassovsky, kWgs84];
+/// 椭球下拉的顺序与显示名（西安80 为 IAG-75，北京54 为 Krassovsky 1940）。
+const List<Ellipsoid> _ellipsoids = [
+  kCgcs2000,
+  kXian80,
+  kKrassovsky,
+  kWgs84,
+];
 
-String _ellipsoidLabel(BuildContext context, Ellipsoid e) =>
-    identical(e, kKrassovsky)
-        ? _pl(context, '西安80（Krassovsky 1940）', "Xi'an 80 (Krassovsky 1940)")
-        : e.name;
+String _ellipsoidLabel(BuildContext context, Ellipsoid e) {
+  if (identical(e, kXian80)) {
+    return _pl(context, '西安80（IAG-75）', "Xi'an 80 (IAG-75)");
+  }
+  if (identical(e, kKrassovsky)) {
+    return _pl(context, '北京54（Krassovsky 1940）', 'Beijing 54 (Krassovsky 1940)');
+  }
+  return e.name;
+}
 
 /// 一组公共点：点名 + 源坐标 + 目标坐标。
 class _CommonPoint {
@@ -179,8 +190,7 @@ class ProjectionPage extends StatefulWidget {
   State<ProjectionPage> createState() => _ProjectionPageState();
 }
 
-class _ProjectionPageState extends State<ProjectionPage>
-    with DraftMixin<ProjectionPage> {
+class _ProjectionPageState extends DraftFormState<ProjectionPage> {
   // 高斯正算（大地坐标，十进制度；默认空白）
   final _lat = _ctrl('');
   final _lon = _ctrl('');
@@ -255,28 +265,28 @@ class _ProjectionPageState extends State<ProjectionPage>
   String get draftPageId => 'projection';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'lat': _lat,
-        'lon': _lon,
-        'fe': _fe,
-        'invX': _invX,
-        'invY': _invY,
-        'l0': _l0,
-        'zone': _zone,
-        'pairs': _pairs,
-        'applyX': _applyX,
-        'applyY': _applyY,
-        'bLat': _bLat,
-        'bLon': _bLon,
-        'bH': _bH,
-        'cx': _cx,
-        'cy': _cy,
-        'cz': _cz,
-        'helmertPts': _helmertPts,
-        'hApply0': _hApply0,
-        'hApply1': _hApply1,
-        'hApply2': _hApply2,
-      };
+  late final Map<String, TextEditingController> draftFields = {
+    'lat': _lat,
+    'lon': _lon,
+    'fe': _fe,
+    'invX': _invX,
+    'invY': _invY,
+    'l0': _l0,
+    'zone': _zone,
+    'pairs': _pairs,
+    'applyX': _applyX,
+    'applyY': _applyY,
+    'bLat': _bLat,
+    'bLon': _bLon,
+    'bH': _bH,
+    'cx': _cx,
+    'cy': _cy,
+    'cz': _cz,
+    'helmertPts': _helmertPts,
+    'hApply0': _hApply0,
+    'hApply1': _hApply1,
+    'hApply2': _hApply2,
+  };
 
   static const Map<String, String> _sampleDefaults = {
     'lat': '39.9',
@@ -310,9 +320,6 @@ class _ProjectionPageState extends State<ProjectionPage>
     'hApply1': '116.4',
     'hApply2': '50',
   };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
 
   String _blExportText(TextEditingController c, int secDigits) {
     if (!_blDmsMode) return c.text.trim();
@@ -606,10 +613,7 @@ class _ProjectionPageState extends State<ProjectionPage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calcAll());
-  }
+  void onFormReady() => _calcAll();
 
   @override
   void didChangeDependencies() {
@@ -623,35 +627,6 @@ class _ProjectionPageState extends State<ProjectionPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _calcAll();
     });
-  }
-
-  @override
-  void dispose() {
-    for (final c in [
-      _lat,
-      _lon,
-      _fe,
-      _invX,
-      _invY,
-      _l0,
-      _zone,
-      _pairs,
-      _applyX,
-      _applyY,
-      _bLat,
-      _bLon,
-      _bH,
-      _cx,
-      _cy,
-      _cz,
-      _helmertPts,
-      _hApply0,
-      _hApply1,
-      _hApply2,
-    ]) {
-      c.dispose();
-    }
-    super.dispose();
   }
 
   void _calcAll() {
@@ -828,7 +803,7 @@ class _ProjectionPageState extends State<ProjectionPage>
       return;
     }
     try {
-      final p = gaussForward(
+      final p = SurveyHybridEngine.instance.computeGaussForward(
         latDeg: lat,
         lonDeg: lon,
         zoneWidth: _zoneWidth,
@@ -897,7 +872,7 @@ class _ProjectionPageState extends State<ProjectionPage>
       return;
     }
     try {
-      final ll = gaussInverse(
+      final ll = SurveyHybridEngine.instance.computeGaussInverse(
         x: x,
         y: y,
         centralMeridianDeg: l0,
@@ -952,7 +927,7 @@ class _ProjectionPageState extends State<ProjectionPage>
       });
       return;
     }
-    final fit = fitSimilarity2DWithResiduals(
+    final fit = SurveyHybridEngine.instance.computeFitSimilarity2DWithResiduals(
       from: [for (final p in pts) p.from],
       to: [for (final p in pts) p.to],
     );
@@ -1055,7 +1030,7 @@ class _ProjectionPageState extends State<ProjectionPage>
         return;
       }
       try {
-        final c = geodeticToCartesian(
+        final c = SurveyHybridEngine.instance.computeGeodeticToCartesian(
           latDeg: lat,
           lonDeg: lon,
           heightM: h,
@@ -1105,7 +1080,7 @@ class _ProjectionPageState extends State<ProjectionPage>
       return;
     }
     try {
-      final g = cartesianToGeodetic(
+      final g = SurveyHybridEngine.instance.computeCartesianToGeodetic(
         x: x,
         y: y,
         z: z,
@@ -1196,7 +1171,8 @@ class _ProjectionPageState extends State<ProjectionPage>
       }
       to.add(Cartesian(p.d, p.e, p.f));
     }
-    final fit = fitHelmert7(from: from, to: to);
+    final fit =
+        SurveyHybridEngine.instance.computeFitHelmert7(from: from, to: to);
     if (fit == null) {
       setState(() {
         _helmertFit = null;
@@ -2167,18 +2143,12 @@ class _ProjectionPageState extends State<ProjectionPage>
         '高斯-克吕格正反算（3°/6° 带）与四参数/七参数坐标转换',
         'Gauss-Krüger (3°/6°), 2D 4-Param, Geodetic ↔ ECEF & 7-Param Helmert',
       ),
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        showUnitSelector: false,
+        refresh: _calcAll,
         buildTable: _exportTable,
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calcAll();
-        },
       ),
       children: [
         PageTutorial(
@@ -2271,24 +2241,37 @@ class _ProjectionPageState extends State<ProjectionPage>
                 ),
               ],
             ),
-          _zoneWidthField(
-            width: _zoneWidth,
-            onChanged: (v) {
-              setState(() => _zoneWidth = v);
-              _calcForward();
-            },
-          ),
-          _ellipsoidField(),
-          NumberField(
-            controller: _fe,
-            label: _pl(context, '假东（y 常数）', 'False Easting'),
-            unit: 'm',
-            helper: _pl(
-              context,
-              '国内 3° 带常用 500000，避免 y 为负',
-              'Standard 500000 m to keep easting positive',
+          CollapsibleSpecDrawer(
+            toggleKey: const ValueKey('projection-spec-toggle'),
+            badge: '投影参数',
+            summary:
+                '${_ellipsoidLabel(context, _ellipsoid)} · $_zoneWidth° · FE ${fe.toStringAsFixed(0)}m',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _zoneWidthField(
+                  width: _zoneWidth,
+                  onChanged: (v) {
+                    setState(() => _zoneWidth = v);
+                    _calcForward();
+                  },
+                ),
+                const SizedBox(height: Insets.s),
+                _ellipsoidField(),
+                const SizedBox(height: Insets.s),
+                NumberField(
+                  controller: _fe,
+                  label: _pl(context, '假东（y 常数）', 'False Easting'),
+                  unit: 'm',
+                  helper: _pl(
+                    context,
+                    '国内 3° 带常用 500000，避免 y 为负',
+                    'Standard 500000 m to keep easting positive',
+                  ),
+                  onChanged: (_) => _calcForward(),
+                ),
+              ],
             ),
-            onChanged: (_) => _calcForward(),
           ),
         ],
         action: PrimaryAction(
@@ -2373,28 +2356,16 @@ class _ProjectionPageState extends State<ProjectionPage>
           label: Text(_pl(context, '选控制点', 'Pick Point')),
         ),
         fields: [
-          Row(
-            children: [
-              Expanded(
-                child: NumberField(
-                  controller: _invX,
-                  label: _pl(context, 'x（北坐标）', 'Northing x'),
-                  prefixTag: 'x',
-                  unit: 'm',
-                  onChanged: (_) => _calcInverse(),
-                ),
-              ),
-              const SizedBox(width: Insets.s),
-              Expanded(
-                child: NumberField(
-                  controller: _invY,
-                  label: _pl(context, 'y（东坐标）', 'Easting y'),
-                  prefixTag: 'y',
-                  unit: 'm',
-                  onChanged: (_) => _calcInverse(),
-                ),
-              ),
-            ],
+          CoordinatePairInput(
+            title: '平面坐标',
+            xController: _invX,
+            yController: _invY,
+            xLabel: _pl(context, 'x（北坐标）', 'Northing x'),
+            yLabel: _pl(context, 'y（东坐标）', 'Easting y'),
+            xPrefixTag: 'x',
+            yPrefixTag: 'y',
+            unit: 'm',
+            onChanged: _calcInverse,
           ),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,

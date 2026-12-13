@@ -12,7 +12,6 @@ import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../page_scaffold.dart';
 import '../../widgets/draft_mixin.dart';
-import '../../widgets/gnss_chip.dart';
 import '../../widgets/page_actions.dart';
 import '../../widgets/tutorial_panel.dart';
 import '../../widgets/widgets.dart';
@@ -29,13 +28,16 @@ class BatchStakeoutPage extends StatefulWidget {
   State<BatchStakeoutPage> createState() => _BatchStakeoutPageState();
 }
 
-class _BatchStakeoutPageState extends State<BatchStakeoutPage>
-    with DraftMixin<BatchStakeoutPage> {
+class _BatchStakeoutPageState extends DraftFormState<BatchStakeoutPage> {
   final _sx = TextEditingController();
   final _sy = TextEditingController();
   final _bx = TextEditingController();
   final _by = TextEditingController();
   final _targets = TextEditingController();
+  final _sxFocus = FocusNode();
+  final _syFocus = FocusNode();
+  final _bxFocus = FocusNode();
+  final _byFocus = FocusNode();
 
   /// 每个目标点的放样成果；与目标点列表一一对应。
   List<_StakeRow> _rows = const [];
@@ -43,18 +45,14 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
+  void onFormReady() {
+    applyCarriedPoint(_sx, _sy);
+    _calc();
   }
 
   @override
-  void dispose() {
-    for (final c in [_sx, _sy, _bx, _by, _targets]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes =>
+      [_sxFocus, _syFocus, _bxFocus, _byFocus];
 
   static double? _num(TextEditingController c) {
     final t = c.text.trim();
@@ -73,24 +71,6 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
     _targets.text = 'P1, 1040.000, 2030.000\n'
         'P2, 1060.000, 2045.000\n'
         'P3, 1010.000, 2055.000';
-    _calc();
-  }
-
-  Future<void> _pickControlPoint(bool isStation) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final d = u.displayDigits(s.coordDigits);
-    final xStr = fmt(u.fromMeters(cp.x), d);
-    final yStr = fmt(u.fromMeters(cp.y), d);
-    if (isStation) {
-      _sx.text = xStr;
-      _sy.text = yStr;
-    } else {
-      _bx.text = xStr;
-      _by.text = yStr;
-    }
     _calc();
   }
 
@@ -238,16 +218,13 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
   String get draftPageId => 'batch_stakeout';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'sx': _sx,
-        'sy': _sy,
-        'bx': _bx,
-        'by': _by,
-        'targets': _targets,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'sx': _sx,
+    'sy': _sy,
+    'bx': _bx,
+    'by': _by,
+    'targets': _targets,
+  };
 
   /// 导出：逐点放样清单（点名/水平角/平距/方位角/X/Y）。
   SheetTable _exportTable() {
@@ -384,22 +361,12 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
       title: '批量放样',
       resultsBesideInputs: true,
       subtitle: '一次定向，批量算出多个目标点的水平角与平距',
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         confirmClear: true,
-        showUnitSelector: true,
         showAngleSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
         onLoadSample: _loadSample,
@@ -411,7 +378,19 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
       ),
       reserveSideVisual: true,
       sideVisual: !hasStation
-          ? EmptyResultCard(onLoadSample: _loadSample)
+          ? EmptyResultCard(
+              onLoadSample: _loadSample,
+              missingFields: [
+                if (sx == null)
+                  MissingFieldSpec(label: '测站 X', focusNode: _sxFocus),
+                if (sy == null)
+                  MissingFieldSpec(label: '测站 Y', focusNode: _syFocus),
+                if (bx == null)
+                  MissingFieldSpec(label: '后视 X', focusNode: _bxFocus),
+                if (by == null)
+                  MissingFieldSpec(label: '后视 Y', focusNode: _byFocus),
+              ],
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -574,6 +553,8 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
         InputCard(
           step: 1,
           title: '测站与后视定向',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: orientAz == null
               ? _l(
                   context,
@@ -586,70 +567,25 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
                   'BS azimuth α = ${fmtAzimuth(orientAz, secDigits: s.angleSecDigits)} · unit: ${u.symbol}',
                 ),
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _sx,
-                    label: '测站 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _sy,
-                    label: '测站 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickControlPoint(true),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '测站',
+              xController: _sx,
+              yController: _sy,
+              xFocusNode: _sxFocus,
+              yFocusNode: _syFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _bxFocus.requestFocus(),
+              allowGnss: true,
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _bx,
-                    label: '后视 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _by,
-                    label: '后视 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickControlPoint(false),
-                ),
-              ],
-            ),
-            GnssSampleChip(
-              onSample: (x, y, _) {
-                _sx.text = fmt(u.fromMeters(x), digits);
-                _sy.text = fmt(u.fromMeters(y), digits);
-                _calc();
-              },
+            controlPointInput(
+              context,
+              title: '后视',
+              xController: _bx,
+              yController: _by,
+              xFocusNode: _bxFocus,
+              yFocusNode: _byFocus,
+              onChanged: _calc,
             ),
           ],
         ),
@@ -703,6 +639,9 @@ class _BatchStakeoutPageState extends State<BatchStakeoutPage>
               textFallbackBuilder: (context) => DataTextField(
                 controller: _targets,
                 label: '目标点坐标文本',
+                formatKind: DataFieldFormatKind.coordRows,
+                showInlineUnitToggle: true,
+                onUnitOrAngleChanged: _calc,
                 formatHint: '点名, X, Y',
                 unit: u.symbol,
                 minLines: 5,

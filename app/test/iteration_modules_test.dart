@@ -18,6 +18,7 @@ import 'package:survey_pro/theme/compact_workspace_theme.dart';
 import 'package:survey_pro/theme/ui_style.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/home_page.dart';
+import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/tool_router.dart';
 import 'package:survey_pro/ui/pages/tools/convert_tools.dart';
 import 'package:survey_pro/ui/pages/tools/coord_tools.dart';
@@ -166,16 +167,28 @@ void main() {
         findsNothing,
       );
 
-      // 载入水准高程示例：BM1(50.000) + 两站连续推算 -> 50.839
-      await loadPageSample(tester);
-      expect(find.byKey(const ValueKey('empty-result-card')), findsNothing);
-      expect(find.text('50.186 m'), findsWidgets);
-
-      // 切换到三角高程模式并载入示例，切换球气差开关后结果变化
-      await settings.setLengthUnit(LengthUnit.millimeter);
-      await tester.tap(find.text('三角高程'));
+      // 切到换算 -> 水准单站高程并载入示例：BM1(50.000) + 1.428 - 1.242 -> 50.186
+      await tester.tap(find.text('换算'));
       await tester.pumpAndSettle();
-      await loadPageSample(tester);
+      await tester.tap(find.byKey(const ValueKey('convert-item-levelingStation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('load-sample-btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('empty-result-card')), findsNothing);
+      final levHb = tester
+          .widgetList<ResultTile>(find.byType(ResultTile))
+          .singleWhere((t) => t.label == '前视高程 H_B');
+      expect(levHb.value, '50.186');
+      expect(levHb.unit, 'm');
+
+      // 返回换算列表并切到三角高程模式，载入示例并切换球气差开关
+      await settings.setLengthUnit(LengthUnit.millimeter);
+      await tester.tap(find.byKey(const ValueKey('calc-sub-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('convert-item-trigElevation')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('load-sample-btn')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('球气差改正'), findsWidgets);
       final height = tester
           .widgetList<ResultTile>(find.byType(ResultTile))
@@ -222,10 +235,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-elevation-calc')), findsOneWidget);
+      expect(find.byKey(const ValueKey('android-quick-elevation')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('android-quick-elevation')));
+      await tester.tap(find.byKey(const ValueKey('home-elevation-calc')));
       await tester.pumpAndSettle();
       expect(find.byType(ElevationCalcPage), findsOneWidget);
+      final modeSeg = find.byKey(const ValueKey('elevation-calc-mode'));
+      await tester.tap(find.descendant(of: modeSeg, matching: find.text('换算')));
+      await tester.pumpAndSettle();
+      expect(find.text('测量公式'), findsOneWidget);
+      await tester.tap(find.text('测量公式'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FormulaPage), findsOneWidget);
       // 2) Windows 桌面首页
       await tester.pumpWidget(
         AppScope(
@@ -272,6 +293,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('换算'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('三角高程'));
       await tester.pumpAndSettle();
       final textFields = find.byType(TextField);
@@ -462,8 +485,10 @@ void main() {
       expect(find.text('8.0'), findsWidgets);
       expect(find.text('208.0'), findsNothing);
 
-      // 4) 切换到三等水准 + 山地，限差变为 ±15√L（±9.5 mm for L=0.4 km）且展示三等视距限差
+      // 4) 切换到三等水准 + 展开限差抽屉选山地，限差变为 ±15√L（±9.5 mm for L=0.4 km）且展示三等视距限差
       await tester.tap(find.text('三等'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('leveling4-spec-toggle')));
       await tester.pumpAndSettle();
       expect(find.textContaining('≤ 2.0 m / Σd ≤ 5.0 m'), findsOneWidget);
       expect(find.text('山地 ±15√L'), findsOneWidget);
@@ -917,7 +942,7 @@ P2  50.000  -2.0  0.0
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
-      // 2) 安卓横屏宽屏展开侧栏：框架 + 12px 圆角画布
+      // 2) 安卓横屏宽屏展开侧栏：框架 + 12px 圆角画布，且右侧切为「首页工作台」消除双标题割裂
       tester.view.physicalSize = const Size(1024, 640);
       await tester.pumpAndSettle();
       final expandSidebar = find.byTooltip('展开侧边栏');
@@ -929,6 +954,34 @@ P2  50.000  -2.0  0.0
         find.byKey(const ValueKey('workspace-framed-canvas')),
         findsOneWidget,
       );
+      expect(find.text('首页工作台'), findsOneWidget);
+      expect(find.text('Survey GT'), findsOneWidget);
+
+      // 3) 安卓平板竖屏（800×1280）：开启「竖屏启用液态玻璃底部导航栏」时显示底部胶囊栏，关闭时恢复可折叠左侧导航轨与圆角画布
+      tester.view.physicalSize = const Size(800, 1280);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('android-portrait-bottom-nav')),
+          findsOneWidget);
+      await settings.setPortraitGlassNav(false);
+      await tester.pumpAndSettle();
+      final sidebar = find.byKey(const ValueKey('workspace-sidebar'));
+      final toggleInRail = find.descendant(
+        of: sidebar,
+        matching: find.byKey(const ValueKey('sidebar-toggle-btn')),
+      );
+      expect(toggleInRail, findsOneWidget);
+      expect(find.byKey(const ValueKey('android-portrait-bottom-nav')),
+          findsNothing);
+      expect(find.byKey(const ValueKey('workspace-framed-canvas')),
+          findsOneWidget);
+      // 默认 sidebarAutoCollapse=false 保持展开方便连切；开启后进入工具自动收起为 72dp 图标轨
+      await settings.setSidebarAutoCollapse(true);
+      await tester.tap(find.byKey(const ValueKey('home-elevation-calc')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('workspace-compact-rail')),
+          findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('workspace-compact-rail'))).width,
+          72);
       expect(tester.takeException(), isNull);
     });
 
@@ -955,7 +1008,7 @@ P2  50.000  -2.0  0.0
       await settings.load();
       await settings.setLanguage(AppLanguage.english);
 
-      // 1) 高程测量计算器（水准模式 + 三角高程模式）
+      // 1) 高程测量计算器（计算器主屏 + 换算卡片 + 水准单站 + 三角高程）
       await tester.pumpWidget(
         _wrapFullApp(
           settings: settings,
@@ -967,9 +1020,19 @@ P2  50.000  -2.0  0.0
         ),
       );
       await tester.pumpAndSettle();
+      expect(findCjk(), isEmpty);
+
+      await tester.tap(find.text('Convert'));
+      await tester.pumpAndSettle();
+      expect(findCjk(), isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('convert-item-levelingStation')));
+      await tester.pumpAndSettle();
       await loadPageSample(tester);
       expect(findCjk(), isEmpty);
 
+      await tester.tap(find.byKey(const ValueKey('calc-sub-back')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Trigonometric'));
       await tester.pumpAndSettle();
       await loadPageSample(tester);
@@ -1187,9 +1250,12 @@ P2  50.000  -2.0  0.0
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('换算'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('三角高程'));
       await tester.pumpAndSettle();
-      await loadPageSample(tester);
+      await tester.tap(find.byKey(const ValueKey('load-sample-btn')));
+      await tester.pumpAndSettle();
       expect(find.byType(ResultTile), findsWidgets);
 
       final instField = find.descendant(
@@ -1223,8 +1289,8 @@ P2  50.000  -2.0  0.0
       );
       await tester.pumpAndSettle();
       await loadPageSample(tester);
-      await tester.tap(find.text('Station cards'));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('leveling4-card-0')),
+          findsOneWidget);
 
       final cjk = RegExp(r'[\u4e00-\u9fff]');
       final violations = <String>[];
@@ -1296,6 +1362,8 @@ P2  50.000  -2.0  0.0
         tester.widget<Text>(find.byKey(const ValueKey('elev-display'))).data,
         '7',
       );
+      await tester.tap(find.text('换算'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('三角高程'));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);

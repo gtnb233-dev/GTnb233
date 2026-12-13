@@ -27,6 +27,7 @@ class SheetTable {
     required this.title,
     required this.rows,
     this.notes = const [],
+    this.toolId,
     this.xlsxBuilder,
     this.formSheetsBuilder,
     String Function(String)? translateLabel,
@@ -38,6 +39,9 @@ class SheetTable {
 
   /// 附注（算例条件、公式说明等），csv/txt 附在末尾，xlsx 追加在表下方。
   final List<String> notes;
+
+  /// 可选工具指纹标识（如 `leveling4` / `traverse` / `area`），写入导出文本尾注便于导入自动识别。
+  final String? toolId;
 
   /// 可选高级 Excel 构建器（如带合并表头/边框的标准手簿样式）。
   final Uint8List Function()? xlsxBuilder;
@@ -51,12 +55,27 @@ class SheetTable {
   bool get isEmpty =>
       rows.isEmpty && xlsxBuilder == null && formSheetsBuilder == null;
 
+  SheetTable withToolId(String id) {
+    final normalized = id.split('/').first.trim();
+    if (normalized.isEmpty) return this;
+    return SheetTable(
+      title: title,
+      rows: rows,
+      notes: notes,
+      toolId: normalized,
+      xlsxBuilder: xlsxBuilder,
+      formSheetsBuilder: formSheetsBuilder,
+      translateLabel: _translateLabel,
+    );
+  }
+
   SheetTable localizeLabels(String Function(String) translate) => SheetTable(
         title: translate(title),
         rows: [
           for (final row in rows) row.map(translate).toList(),
         ],
         notes: [for (final n in notes) translate(n)],
+        toolId: toolId,
         xlsxBuilder: xlsxBuilder,
         translateLabel: translate,
         formSheetsBuilder: formSheetsBuilder == null
@@ -457,6 +476,9 @@ class ExportService {
         sb.writeln(csvField(n));
       }
     }
+    if (t.toolId != null && t.toolId!.isNotEmpty) {
+      sb.writeln('# SurveyGT-Tool,${t.toolId}');
+    }
     return sb.toString();
   }
 
@@ -634,6 +656,9 @@ class ExportService {
       for (final n in t.notes) {
         sb.writeln(n);
       }
+    }
+    if (t.toolId != null && t.toolId!.isNotEmpty) {
+      sb.writeln('# SurveyGT-Tool: ${t.toolId}');
     }
     return sb.toString();
   }

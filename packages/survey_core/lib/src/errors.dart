@@ -31,10 +31,13 @@ enum SurveyErrorCode {
   levelingLengthOrStationRequired,
   levelingBackConstantExceeded,
   levelingFrontConstantExceeded,
+  levelingBackElectronicDiffExceeded,
+  levelingFrontElectronicDiffExceeded,
   levelingDistanceDiffExceeded,
   levelingCumulativeDiffExceeded,
   levelingSightLengthExceeded,
   levelingHeightDiffExceeded,
+  levelingElectronicHeightDiffExceeded,
   levelingSightHeightTooLow,
 
   // projection.dart

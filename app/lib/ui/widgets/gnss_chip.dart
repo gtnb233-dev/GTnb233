@@ -71,23 +71,51 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
         return;
       }
       final h = gga.altitudeM;
+      final degraded = !gga.isRtkFixed || gga.hdop > 2.5;
       if (widget.heightOnly) {
         widget.onSample(0, 0, h);
-        SurveyToast.success(
-          context,
-          context.tr('已填入 GNSS 高程（H={h} m）', {'h': h.toStringAsFixed(3)}),
-        );
+        if (degraded) {
+          SurveyToast.warning(
+            context,
+            context.tr(
+              '已填入 GNSS 高程（H={h} m · 非固定解：{quality}，HDOP={hdop}）',
+              {
+                'h': h.toStringAsFixed(3),
+                'quality': context.tr(gga.fixQualityLabel),
+                'hdop': gga.hdop.toStringAsFixed(1),
+              },
+            ),
+          );
+        } else {
+          SurveyToast.success(
+            context,
+            context.tr('已填入 GNSS 高程（H={h} m）', {'h': h.toStringAsFixed(3)}),
+          );
+        }
       } else {
         final gp = gaussForward(latDeg: gga.latDeg, lonDeg: gga.lonDeg);
         widget.onSample(gp.x, gp.y, h);
-        SurveyToast.success(
-          context,
-          context.tr('已填入 GNSS 坐标（X={x}, Y={y}, H={h}）', {
-            'x': gp.x.toStringAsFixed(3),
-            'y': gp.y.toStringAsFixed(3),
-            'h': h.toStringAsFixed(3),
-          }),
-        );
+        if (degraded) {
+          SurveyToast.warning(
+            context,
+            context.tr(
+              '已填入 GNSS 坐标（非固定解：{quality}，HDOP={hdop}，仅供草测参考）',
+              {
+                'quality': context.tr(gga.fixQualityLabel),
+                'hdop': gga.hdop.toStringAsFixed(1),
+              },
+            ),
+          );
+        } else {
+          SurveyToast.success(
+            context,
+            context.tr('已填入 GNSS 坐标（X={x}, Y={y}, H={h}）', {
+              'x': gp.x.toStringAsFixed(3),
+              'y': gp.y.toStringAsFixed(3),
+              'h': h.toStringAsFixed(3),
+            }),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -178,54 +206,56 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final statusLabel = context.tr(_connected ? 'GNSS 就绪' : 'GNSS 未连接');
+    final actionLabel = context.tr('NMEA 采点填入');
     final dotColor = _connected ? scheme.primary : scheme.outline;
 
-    return Wrap(
-      spacing: Insets.s,
-      runSpacing: Insets.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.5),
+    return Tooltip(
+      message: '$actionLabel · $statusLabel',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('gnss-sample-btn'),
+          borderRadius: BorderRadius.circular(Radii.chip),
+          onTap: _busy ? null : _sample,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (_busy)
+                  const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 1.8),
+                  )
+                else
+                  Icon(
+                    Icons.satellite_alt_outlined,
+                    size: 18,
+                    color: _connected ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                Positioned(
+                  right: 4,
+                  bottom: 4,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: scheme.surface,
+                        width: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                statusLabel,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ],
-          ),
         ),
-        ActionChip(
-          key: const ValueKey('gnss-sample-btn'),
-          avatar: _busy
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.satellite_alt_outlined, size: 16),
-          label: Text(context.tr('NMEA 采点填入')),
-          onPressed: _busy ? null : _sample,
-        ),
-      ],
+      ),
     );
   }
 }

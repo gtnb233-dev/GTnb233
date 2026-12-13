@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:survey_core/survey_core.dart';
 
 import '../../../l10n/survey_strings.dart';
+import '../../widgets/liquid_glass.dart';
+import '../../widgets/value_reveal.dart';
 
 typedef ElevationEntry = ({String expression, double value});
 
@@ -146,7 +148,7 @@ class _SciEvaluator {
   }
 
   double _parsePower() {
-    final base = _parsePrimary();
+    final base = _parsePostfix();
     if (_peek() == '^') {
       _pos++;
       final exp = _parseUnary();
@@ -155,6 +157,35 @@ class _SciEvaluator {
       return res;
     }
     return base;
+  }
+
+  double _parsePostfix() {
+    var v = _parsePrimary();
+    while (true) {
+      final c = _peek();
+      if (c == '%') {
+        _pos++;
+        v /= 100.0;
+      } else if (c == '!') {
+        _pos++;
+        v = _factorial(v);
+      } else {
+        return v;
+      }
+    }
+  }
+
+  static double _factorial(double v) {
+    if (!v.isFinite || v < 0 || (v - v.roundToDouble()).abs() > 1e-12) {
+      throw FormulaException('阶乘仅支持非负整数');
+    }
+    final n = v.round();
+    if (n > 170) throw FormulaException('阶乘结果超出范围');
+    var acc = 1.0;
+    for (var i = 2; i <= n; i++) {
+      acc *= i;
+    }
+    return acc;
   }
 
   double _parsePrimary() {
@@ -350,6 +381,24 @@ class _SciEvaluator {
       case 'sqrt':
         if (x < 0) throw FormulaException('sqrt 参数不能为负');
         return math.sqrt(x);
+      case 'cbrt':
+        return x < 0 ? -math.pow(-x, 1.0 / 3.0).toDouble() : math.pow(x, 1.0 / 3.0).toDouble();
+      case 'sinh':
+        return (math.exp(x) - math.exp(-x)) / 2.0;
+      case 'cosh':
+        return (math.exp(x) + math.exp(-x)) / 2.0;
+      case 'tanh':
+        final ep = math.exp(x);
+        final em = math.exp(-x);
+        return (ep - em) / (ep + em);
+      case 'asinh':
+        return math.log(x + math.sqrt(x * x + 1.0));
+      case 'acosh':
+        if (x < 1.0) throw FormulaException('acosh 参数必须 >= 1');
+        return math.log(x + math.sqrt(x * x - 1.0));
+      case 'atanh':
+        if (x <= -1.0 || x >= 1.0) throw FormulaException('atanh 参数超出 (-1, 1)');
+        return 0.5 * math.log((1.0 + x) / (1.0 - x));
       case 'abs':
         return x.abs();
       case 'ln':
@@ -378,6 +427,7 @@ class ElevationPad {
   bool dmsFormatted = false;
   bool elevationDisplay = false;
   CalcAngleMode angleMode = CalcAngleMode.deg;
+  int? maxDisplayDecimals;
   int? slot;
   int lastSlot = 0;
   double? memory;
@@ -464,11 +514,48 @@ class ElevationPad {
     return null;
   }
 
+  String formatResultValue(double v) {
+    if (!v.isFinite) return '';
+    if (v.abs() < 1e-14) return '0';
+    final d = maxDisplayDecimals;
+    if (d != null) {
+      final rounded = fmt(v, d);
+      if (rounded.contains('.')) {
+        return rounded.replaceFirst(RegExp(r'\.?0+$'), '');
+      }
+      return rounded;
+    }
+    return number(v);
+  }
+
+  /// 实时表达式预览结果（输入算式过程中动态展示在主表达式下方）。
+  String? get livePreview {
+    if (finished || slot != null) return null;
+    final raw = expr.trim();
+    if (raw.isEmpty) return null;
+    // 纯单个数字无需重复预览，含运算/函数/常量/度分秒符号时实时给出结果。
+    if (RegExp(r'^-?[0-9]+(?:\.[0-9]*)?$').hasMatch(raw)) return null;
+    try {
+      final v = _SciEvaluator.evaluate(raw, mode: angleMode, ans: lastAnswer);
+      if (!v.isFinite) return null;
+      if (angleMode == CalcAngleMode.dms && _shouldAutoFormatDms(raw)) {
+        return formatDms(v);
+      }
+      return formatResultValue(v);
+    } on FormulaException {
+      return null;
+    }
+  }
+
   String get display {
     if (finished) {
       if (dmsFormatted) {
         final v = double.tryParse(resultText);
         if (v != null && v.isFinite) return formatDms(v);
+      }
+      if (maxDisplayDecimals != null) {
+        final v = double.tryParse(resultText);
+        if (v != null && v.isFinite) return formatResultValue(v);
       }
       return resultText.isEmpty ? '0' : resultText;
     }
@@ -503,6 +590,12 @@ class ElevationPad {
     angleMode = mode;
     dmsFormatted = false;
     invalid = false;
+  }
+
+  void toggleDegDms() {
+    setAngleMode(
+      angleMode == CalcAngleMode.deg ? CalcAngleMode.dms : CalcAngleMode.deg,
+    );
   }
 
   void select(int index) {
@@ -620,7 +713,7 @@ class ElevationPad {
       press('√x');
       return;
     }
-    if (RegExp(r'^[0-9.+*/^()\-]$').hasMatch(ch)) {
+    if (RegExp(r'^[0-9.+*/^()%!\-]$').hasMatch(ch)) {
       press(ch);
       return;
     }
@@ -688,28 +781,37 @@ class ElevationPad {
       case 'DEG':
         setAngleMode(CalcAngleMode.deg);
         return;
+      case 'deg':
+        toggleDegDms();
+        return;
       case 'DMS':
         setAngleMode(CalcAngleMode.dms);
         return;
-      case 'RAD':
+      case 'RAD' || 'rad':
         setAngleMode(CalcAngleMode.rad);
         return;
-      case '2nd':
+      case '2nd' || 'inv':
         second = !second;
         return;
-      case 'dms' || '° ′ ″':
+      case 'dms' || '° ′ ″' || '°′″':
         _insertDmsSymbol();
         return;
-      case 'MC':
+      case 'MC' || 'mc':
         memory = null;
         return;
-      case 'M+':
+      case 'M+' || 'm+':
         final v = currentNumericValue;
         if (v != null && ((memory ?? 0) + v).isFinite) {
           memory = (memory ?? 0) + v;
         }
         return;
-      case 'MR':
+      case 'M-' || 'm-':
+        final v = currentNumericValue;
+        if (v != null && ((memory ?? 0) - v).isFinite) {
+          memory = (memory ?? 0) - v;
+        }
+        return;
+      case 'MR' || 'mr':
         if (memory == null) return;
         final memStr = number(memory!);
         if (slot != null) {
@@ -747,7 +849,7 @@ class ElevationPad {
           expr += 'Ans';
         }
         return;
-      case 'C':
+      case 'C' || 'AC':
         if (slot != null) recordStation();
         expr = '';
         resultText = '';
@@ -782,13 +884,24 @@ class ElevationPad {
         }
         if (expr.isNotEmpty) {
           const tokens = [
+            'asinh(',
+            'acosh(',
+            'atanh(',
             'asin(',
             'acos(',
             'atan(',
+            'sinh(',
+            'cosh(',
+            'tanh(',
             'sqrt(',
+            'cbrt(',
             'sin(',
             'cos(',
             'tan(',
+            'log(',
+            '10^(',
+            'ln(',
+            'e^(',
             'Ans',
           ];
           var matched = false;
@@ -857,7 +970,21 @@ class ElevationPad {
           }
         }
         return;
-      case 'sin' || 'cos' || 'tan' || 'asin' || 'acos' || 'atan':
+      case 'sin' ||
+            'cos' ||
+            'tan' ||
+            'asin' ||
+            'acos' ||
+            'atan' ||
+            'sinh' ||
+            'cosh' ||
+            'tanh' ||
+            'asinh' ||
+            'acosh' ||
+            'atanh' ||
+            'cbrt' ||
+            'log' ||
+            'ln':
         _exitSlotForSci();
         dmsFormatted = false;
         if (finished) {
@@ -867,7 +994,17 @@ class ElevationPad {
         }
         expr += '$normalizedKey(';
         return;
-      case '√x':
+      case '10^' || 'e^':
+        _exitSlotForSci();
+        dmsFormatted = false;
+        if (finished) {
+          expr = '';
+          previous = '';
+          finished = false;
+        }
+        expr += '$normalizedKey(';
+        return;
+      case '√x' || '√':
         dmsFormatted = false;
         if (slot != null) {
           final v = double.tryParse(expr);
@@ -931,6 +1068,33 @@ class ElevationPad {
           expr = 'Ans^2';
         }
         return;
+      case 'x³':
+        dmsFormatted = false;
+        if (finished) {
+          final v = double.tryParse(resultText);
+          if (v == null) return;
+          final r = v * v * v;
+          if (!r.isFinite) {
+            invalid = true;
+            return;
+          }
+          previous = '($resultText)³';
+          final item = (expression: previous, value: r);
+          if (history.firstOrNull != item) {
+            history.insert(0, item);
+          }
+          resultText = number(r);
+          expr = resultText;
+          lastAnswer = r;
+          elevationDisplay = false;
+          return;
+        }
+        if (expr.isNotEmpty) {
+          expr += '^3';
+        } else if (lastAnswer != null) {
+          expr = 'Ans^3';
+        }
+        return;
       case '1/x':
         dmsFormatted = false;
         final v = currentNumericValue;
@@ -962,16 +1126,41 @@ class ElevationPad {
           expr += '^';
         }
         return;
-      case 'π':
+      case 'π' || 'e':
         _exitSlotForSci();
         dmsFormatted = false;
         if (finished) {
-          expr = 'π';
+          expr = normalizedKey;
           previous = '';
           finished = false;
         } else {
-          expr += 'π';
+          expr += normalizedKey;
         }
+        return;
+      case '%' || '!':
+        _exitSlotForSci();
+        dmsFormatted = false;
+        if (finished) {
+          expr = '${resultText.isEmpty ? '0' : resultText}$normalizedKey';
+          previous = '';
+          finished = false;
+        } else if (expr.isNotEmpty) {
+          expr += normalizedKey;
+        }
+        return;
+      case '00':
+        dmsFormatted = false;
+        if (finished) {
+          expr = '0';
+          previous = '';
+          finished = false;
+          if (slot == null) elevationDisplay = false;
+        } else if (expr.isEmpty || expr == '0') {
+          expr = '0';
+        } else if (expr.length <= 118) {
+          expr += '00';
+        }
+        _syncSlot();
         return;
       case '(':
         _exitSlotForSci();
@@ -1317,26 +1506,30 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(2),
-        child: FilledButton.tonal(
-          key: ValueKey('pad-$keyId'),
-          style: FilledButton.styleFrom(
-            minimumSize: Size(0, height),
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            backgroundColor: background ?? colors.surfaceContainerHigh,
-            foregroundColor: foreground ?? colors.onSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+        child: SpringPress(
+          scaleDown: 0.96,
+          duration: const Duration(milliseconds: 70),
+          child: FilledButton.tonal(
+            key: ValueKey('pad-$keyId'),
+            style: FilledButton.styleFrom(
+              minimumSize: Size(0, height),
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              backgroundColor: background ?? colors.surfaceContainerHigh,
+              foregroundColor: foreground ?? colors.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
-          ),
-          onPressed: onPressed,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w500,
+            onPressed: onPressed,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -1513,13 +1706,21 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
                       alignment: Alignment.centerRight,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          displayStr,
-                          key: const ValueKey('elev-display'),
-                          style: const TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: 38,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                        child: ValueReveal(
+                          // 仅在求值/回填结果落定时轻显，逐位输入数字时保持即时清晰不闪烁。
+                          value: pad.finished
+                              ? (displayStr, pad.previous)
+                              : 'editing',
+                          fromOpacity: 0.68,
+                          fromScale: 0.985,
+                          child: Text(
+                            displayStr,
+                            key: const ValueKey('elev-display'),
+                            style: const TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 38,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                       ),

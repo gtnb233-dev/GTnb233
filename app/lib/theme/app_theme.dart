@@ -211,81 +211,103 @@ ThemeData buildAppTheme(
       filled: true,
       fillColor: isDark ? IosColors.darkTertiary : IosColors.lightFill,
       hoverColor: scheme.primary.withValues(alpha: 0.05),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       hintStyle: TextStyle(
         color: scheme.onSurfaceVariant.withValues(alpha: 0.58),
-        fontSize: 14.5,
+        fontSize: 14,
       ),
-      labelStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+      labelStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.field),
         borderSide: BorderSide(
-          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.32 : 0.42),
-          width: 0.5,
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.42 : 0.52),
+          width: windowsDesktop ? 0.8 : 0.6,
         ),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.field),
         borderSide: BorderSide(
-          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.32 : 0.42),
-          width: 0.5,
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.42 : 0.52),
+          width: windowsDesktop ? 0.8 : 0.6,
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.field),
+        borderSide:
+            BorderSide(color: scheme.primary, width: windowsDesktop ? 1.2 : 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.field),
         borderSide:
-            BorderSide(color: scheme.error.withValues(alpha: 0.85), width: 1.2),
+            BorderSide(color: scheme.error.withValues(alpha: 0.85), width: 1.1),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Radii.field),
-        borderSide: BorderSide(color: scheme.error, width: 1.6),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.field),
+        borderSide: BorderSide(color: scheme.error, width: 1.4),
       ),
       suffixStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 44),
+        minimumSize: Size(0, windowsDesktop ? 36 : 44),
         elevation: 0,
+        shadowColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.field),
+          borderRadius:
+              BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
         ),
-        textStyle: text.labelLarge
-            ?.copyWith(fontSize: 14.5, fontWeight: FontWeight.w500),
+        textStyle: text.labelLarge?.copyWith(
+          fontSize: windowsDesktop ? 13.5 : 14.5,
+          fontWeight: FontWeight.w500,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 40),
+        minimumSize: Size(0, windowsDesktop ? 36 : 40),
+        elevation: 0,
+        shadowColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
         backgroundColor: isDark ? IosColors.darkTertiary : Colors.white,
         side: BorderSide(
           color: IosColors.separator(brightness),
-          width: 1.0,
+          width: 0.8,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.field),
+          borderRadius:
+              BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
         ),
-        textStyle: text.labelLarge
-            ?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+        textStyle: text.labelLarge?.copyWith(
+          fontSize: windowsDesktop ? 13.5 : 14,
+          fontWeight: FontWeight.w500,
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: scheme.primary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.field),
+          borderRadius:
+              BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
         ),
-        textStyle: text.labelLarge
-            ?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+        textStyle: text.labelLarge?.copyWith(
+          fontSize: windowsDesktop ? 13.5 : 14,
+          fontWeight: FontWeight.w500,
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
         foregroundColor: scheme.onSurfaceVariant,
+        shape: RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
+        ),
       ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -305,12 +327,13 @@ ThemeData buildAppTheme(
         side: WidgetStatePropertyAll(
           BorderSide(
             color: IosColors.separator(brightness),
-            width: 1.0,
+            width: 0.8,
           ),
         ),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Radii.field),
+            borderRadius:
+                BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
           ),
         ),
         elevation: const WidgetStatePropertyAll(0),
@@ -330,10 +353,11 @@ ThemeData buildAppTheme(
           .withValues(alpha: 0.5),
       side: BorderSide(
         color: IosColors.separator(brightness),
-        width: 1.0,
+        width: 0.8,
       ),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius:
+            BorderRadius.circular(windowsDesktop ? Radii.chip : Radii.pill),
       ),
       labelStyle: TextStyle(
         fontFamily: fontFamily,

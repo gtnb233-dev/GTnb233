@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 
 /// 原生窗口与主题集成的冻结 MethodChannel 契约名称（Wave 1 M1）。
@@ -132,6 +134,89 @@ abstract final class NativeWindowBridge {
     } on PlatformException {
       // No-op on unsupported hosts.
     }
+  }
+
+  static final ValueNotifier<double?> _refreshRate =
+      ValueNotifier<double?>(null);
+  static bool _refreshListenerBound = false;
+
+  /// 当前显示器实时刷新率（Hz），跟随系统设置动态更新；无法探测时为 null。
+  static ValueListenable<double?> get refreshRateListenable => _refreshRate;
+
+  /// 当前已缓存的显示器刷新率（Hz）。
+  static double? get cachedRefreshRateHz => _refreshRate.value;
+
+  static double? _fallbackDisplayRefreshRate() {
+    final displays = PlatformDispatcher.instance.displays;
+    if (displays.isEmpty) return null;
+    final hz = displays.first.refreshRate;
+    return hz.isFinite && hz >= 1.0 ? hz : null;
+  }
+
+  static void _updateRefreshRate(double? hz) {
+    final normalized = (hz != null && hz.isFinite && hz >= 1.0)
+        ? hz
+        : _fallbackDisplayRefreshRate();
+    if (normalized == null) return;
+    final prev = _refreshRate.value;
+    if (prev == null || (prev - normalized).abs() >= 0.2) {
+      _refreshRate.value = normalized;
+    }
+  }
+
+  /// 绑定原生刷新率变更推送（Windows 跨屏/显示设置变更、Android DisplayListener）。
+  static void bindDisplayRefreshRateListener() {
+    if (_refreshListenerBound) return;
+    _refreshListenerBound = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'displayRefreshRateChanged') {
+        final raw = call.arguments;
+        if (raw is num) {
+          _updateRefreshRate(raw.toDouble());
+        }
+      }
+    });
+  }
+
+  @visibleForTesting
+  static void resetRefreshRateForTest() {
+    _refreshRate.value = null;
+    _refreshListenerBound = false;
+    _channel.setMethodCallHandler(null);
+  }
+
+  /// 读取当前显示器实时刷新率（Hz），优先通过原生桥接，回退 Flutter PlatformDispatcher。
+  static Future<double?> displayRefreshRate() async {
+    double? hz;
+    try {
+      final raw = await _channel.invokeMethod<num>('displayRefreshRate');
+      hz = raw?.toDouble();
+    } on MissingPluginException {
+      hz = null;
+    } on PlatformException {
+      hz = null;
+    }
+    _updateRefreshRate(hz);
+    return _refreshRate.value;
+  }
+
+  /// 同步窗口刷新率：
+  /// - Android：`forceMax=true` 时锁定屏幕支持的最高原生刷新率（120/144Hz），
+  ///   `forceMax=false` 时交由系统策略（省电/智能档位）动态调度；
+  /// - Windows：对齐当前显示器刷新率。
+  static Future<double?> syncDisplayRefreshRate({bool? forceMax}) async {
+    double? hz;
+    try {
+      final args = forceMax == null ? null : <String, Object>{'forceMax': forceMax};
+      final raw = await _channel.invokeMethod<num>('syncDisplayRefreshRate', args);
+      hz = raw?.toDouble();
+    } on MissingPluginException {
+      hz = null;
+    } on PlatformException {
+      hz = null;
+    }
+    _updateRefreshRate(hz);
+    return _refreshRate.value;
   }
 }
 

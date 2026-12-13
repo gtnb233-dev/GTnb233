@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/app_scope.dart';
+import 'support/toolbox_scroll.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/app_theme.dart';
 import 'package:survey_pro/ui/pages/home_page.dart';
@@ -450,41 +451,43 @@ void main() {
       expect(find.text('Ⅱ'), findsWidgets);
     });
 
-    testWidgets('工具库手风琴展开态在 320×640 / 1.3 倍字体下不溢出', (tester) async {
+    testWidgets('工具库零折叠网格与分类胶囊在 320×640 / 1.3 倍字体下不溢出', (tester) async {
       await _pump(
         tester,
         const ToolsPage(),
         size: const Size(320, 640),
         textScale: 1.3,
       );
-      await tester.tap(find.text('坐标与放样'));
-      await tester.pumpAndSettle();
-      // 先按展开区 Key 断言「确实展开了」（视口外的行用 skipOffstage:false 查）
       expect(
-        find.byKey(const ValueKey<String>('toolbox-group-body-coordinates')),
+        find.byKey(const ValueKey<String>('toolbox-group-coordinates')),
         findsOneWidget,
       );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toolbox-group-coordinates')),
+      );
+      await tester.pumpAndSettle();
       expect(
-        find.text('坐标反算', skipOffstage: false),
-        findsWidgets,
+        find.byKey(const ValueKey<String>('toolbox-tool-inverse')),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
 
-      // 展开第一组后这张卡被推到 320×640 的视口外，直接 tap 会点到屏幕外坐标
-      // （等于没点），必须先滚进视口再点。
-      await tester.ensureVisible(find.text('面积与土方'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('toolbox-group-earthwork')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('面积与土方'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toolbox-group-earthwork')),
+      );
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('toolbox-group-body-earthwork')),
+        find.byKey(const ValueKey<String>('toolbox-tool-area')),
         findsOneWidget,
       );
-      expect(find.text('面积计算', skipOffstage: false), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('首页不再有功能总览，工具库改手风琴就地展开', (tester) async {
+    testWidgets('首页去重无分类总览，工具库零折叠全展开并支持分类筛选与搜索', (tester) async {
       await _pump(
         tester,
         HomePage(onNavigate: (_) {}, onOpenSettings: () {}),
@@ -494,53 +497,58 @@ void main() {
       expect(find.text('暂无最近草稿'), findsOneWidget);
 
       await _pump(tester, const ToolsPage());
-      expect(find.text('分类总览'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('toolbox-group-all')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('toolbox-sort-menu')),
+          findsOneWidget);
 
-      // 首页「常用工具」里也有「导线平差」这类快捷卡，所以库内一律限定在
-      // ToolsPage 子树里查，避免与其它页面的同名文案混淆。
-      Finder inLibrary(String text) => find.descendant(
-            of: find.byType(ToolsPage),
-            matching: find.text(text),
-          );
-
-      // 默认全部收起：面积与土方组的展开区不存在
+      // 首屏只挂载可见行，末段工具不需要展开分类即可滚动到达。
+      final areaTool = find.byKey(const ValueKey('toolbox-tool-area'));
+      expect(areaTool, findsNothing);
+      await revealToolboxItem(tester, areaTool);
       expect(
-        find.byKey(const ValueKey<String>('toolbox-group-body-earthwork')),
-        findsNothing,
+        find.byKey(const ValueKey<String>('toolbox-tool-area')),
+        findsOneWidget,
       );
-      expect(inLibrary('面积计算'), findsNothing);
+      await revealToolboxItem(tester, find.byKey(const ValueKey('toolbox-group-all')), reverse: true);
+      expect(
+        find.byKey(const ValueKey<String>('toolbox-tool-inverse')),
+        findsOneWidget,
+      );
 
-      // 点分类卡片 → 就地展开
-      await tester.tap(find.text('面积与土方'));
+      // 点分类胶囊 → 仅显示该分类工具
+      final earthworkPill =
+          find.byKey(const ValueKey<String>('toolbox-group-earthwork'));
+      await tester.ensureVisible(earthworkPill);
+      await tester.pumpAndSettle();
+      await tester.tap(earthworkPill);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.byKey(const ValueKey<String>('toolbox-group-body-earthwork')),
+        find.byKey(const ValueKey<String>('toolbox-tool-area')),
         findsOneWidget,
       );
-      expect(inLibrary('面积计算'), findsOneWidget);
-      expect(inLibrary('土方量计算'), findsOneWidget);
-
-      // 再点一次 → 收起
-      await tester.tap(find.text('面积与土方'));
-      await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('toolbox-group-body-earthwork')),
+        find.byKey(const ValueKey<String>('toolbox-tool-earthwork')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('toolbox-tool-inverse')),
         findsNothing,
       );
-      expect(inLibrary('面积计算'), findsNothing);
 
-      // 多组可同时展开
-      await tester.tap(find.text('面积与土方'));
+      // 切回「全部」→ 所有工具恢复可见
+      final allPill = find.byKey(const ValueKey<String>('toolbox-group-all'));
+      await tester.ensureVisible(allPill);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('坐标与放样'));
+      await tester.tap(allPill);
       await tester.pumpAndSettle();
-      expect(inLibrary('面积计算'), findsOneWidget);
-      expect(inLibrary('坐标反算'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('toolbox-tool-inverse')),
+        findsOneWidget,
+      );
 
-      // 搜索：命中组自动展开，只显示命中行。
-      // 这里用工具行的 Key 断言 —— 单条命中时卡片 caption 恰好等于工具名，
-      // 用 find.text 会数出两个。
+      // 搜索：只显示命中工具
       await tester.enterText(find.byType(TextField).first, '导线');
       await tester.pumpAndSettle();
       expect(
@@ -552,12 +560,13 @@ void main() {
         findsNothing,
       );
 
-      // 清空搜索 → 回到手风琴常态（保留搜索前的展开状态）
+      // 清空搜索 → 恢复全量平铺
       await tester.enterText(find.byType(TextField).first, '');
       await tester.pumpAndSettle();
+      await revealToolboxItem(tester, areaTool);
       expect(
-        find.byKey(const ValueKey<String>('toolbox-tool-traverse')),
-        findsNothing,
+        find.byKey(const ValueKey<String>('toolbox-tool-area')),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });
@@ -634,8 +643,11 @@ void main() {
       );
 
       // 切换起始方位角预设 0° 正北后，仍保留正北红线且能正常重算。
-      await tester.ensureVisible(find.text('0° 正北'));
-      await tester.tap(find.text('0° 正北'));
+      final azPreset = find.byKey(const ValueKey('traverse-start-az-preset'));
+      await tester.ensureVisible(azPreset);
+      await tester.tap(azPreset);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('0° 正北').last);
       await tester.pumpAndSettle();
       final plotNorth = tester.widget<LivePlot>(find.byType(LivePlot));
       expect(
@@ -645,22 +657,73 @@ void main() {
         isTrue,
       );
 
-      // 闭合角条件：外角和 / 内角和切换。
+      // 展开平差参数抽屉：闭合角条件（外角和 / 内角和）与限差等级切换。
+      final specToggle = find.byKey(const ValueKey('traverse-spec-toggle'));
+      await tester.ensureVisible(specToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(specToggle);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('外角和'));
       await tester.tap(find.text('外角和'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('判定：外角和', skipOffstage: false).last);
       await tester.pumpAndSettle();
       expect(find.textContaining('判定：外角和'), findsOneWidget);
 
       await tester.ensureVisible(find.text('内角和'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('内角和'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('判定：内角和', skipOffstage: false).last);
       await tester.pumpAndSettle();
       expect(find.textContaining('判定：内角和'), findsOneWidget);
 
-      // 可选限差等级切换：二级 ±24″√n（4 站时 ±48.0″）。
-      await tester.ensureVisible(find.text('二级 ±24″√n'));
-      await tester.tap(find.text('二级 ±24″√n'));
+      // GB 50026-2020 导线等级限差切换：三级 ±24″√n（4 站 ±48.0″，1/5000）与二级 ±16″√n（4 站 ±32.0″，1/10000）。
+      await Scrollable.ensureVisible(
+        tester.element(find.text('三级 ±24″√n')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('三级 ±24″√n'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('±48.0″', skipOffstage: false).last);
       await tester.pumpAndSettle();
       expect(find.textContaining('±48.0″'), findsWidgets);
+      expect(find.textContaining('1/5000'), findsWidgets);
+
+      await Scrollable.ensureVisible(
+        tester.element(find.text('二级 ±16″√n')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('二级 ±16″√n'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('±32.0″', skipOffstage: false).last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('±32.0″'), findsWidgets);
+      expect(find.textContaining('1/10000'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('TraversePage 附合导线展示拓扑指引、一键附合算例与末行终点边标签', (tester) async {
+      await _pump(
+        tester,
+        const TraversePage(),
+        size: const Size(1280, 900),
+      );
+      await tester.tap(find.text('附合导线'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('traverse-connecting-guide')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('traverse-load-connecting-sample')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('终点边'), findsOneWidget);
+      expect(find.textContaining('30.0″'), findsWidgets);
+      expect(find.text('合格'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
@@ -671,6 +734,12 @@ void main() {
         size: const Size(320, 640),
         textScale: 1.3,
       );
+      expect(tester.takeException(), isNull);
+      final specToggle = find.byKey(const ValueKey('traverse-spec-toggle'));
+      await tester.ensureVisible(specToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(specToggle);
+      await tester.pumpAndSettle();
       expect(find.text('自动'), findsOneWidget);
       expect(find.text('内角和'), findsOneWidget);
       expect(find.text('外角和'), findsOneWidget);

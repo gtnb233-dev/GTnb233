@@ -18,8 +18,10 @@ import 'package:survey_pro/ui/windows/windows_desktop_environment.dart';
 import 'package:survey_pro/ui/windows/windows_desktop_shell.dart';
 import 'package:survey_pro/ui/windows/windows_release_check.dart';
 import 'package:survey_pro/ui/widgets/overlays.dart';
+import 'package:survey_pro/ui/widgets/workspace_points.dart';
 
 import 'support/app_scope.dart';
+import 'support/toolbox_scroll.dart';
 
 Finder k(String id) => find.byKey(ValueKey(id));
 
@@ -34,9 +36,11 @@ Future<void> mount(WidgetTester tester,
   await settings.setThemeMode(ThemeMode.light);
   final points = ControlPointStore();
   await points.load();
-  await points.addAll(const [
-    ControlPoint(id: 'BM88', name: 'BM88', x: 123, y: 234),
-  ]);
+  if (!points.points.any((p) => p.id == 'BM88')) {
+    await points.addAll(const [
+      ControlPoint(id: 'BM88', name: 'BM88', x: 123, y: 234),
+    ]);
+  }
   await tester.pumpWidget(SurveyApp(
     settings: settings,
     drafts: drafts ?? DraftStore(),
@@ -106,7 +110,10 @@ void main() {
       (t) async {
     await mount(t);
     expect(t.widget<IconButton>(k('windows-back')).onPressed, isNull);
-    await t.tap(k('windows-tool-inverse'));
+    await shortcut(t, LogicalKeyboardKey.keyK);
+    await t.enterText(k('windows-search-input'), 'Coordinate inverse');
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
     expect(find.byType(InversePage), findsOneWidget);
     await shortcut(t, LogicalKeyboardKey.bracketLeft);
@@ -116,7 +123,11 @@ void main() {
     await shortcut(t, LogicalKeyboardKey.keyK);
     await t.enterText(k('windows-search-input'), 'BM88');
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(ListTile, 'BM88'));
+    await t.tap(
+      find
+          .descendant(of: find.byType(ListView), matching: find.text('BM88'))
+          .first,
+    );
     await t.pumpAndSettle();
     expect(find.textContaining('X  123.000 m'), findsOneWidget);
     expect(find.byType(InversePage), findsNothing);
@@ -136,7 +147,7 @@ void main() {
     final dpr = MediaQuery.devicePixelRatioOf(shell);
     final originalTextSize = MediaQuery.textScalerOf(shell).scale(14);
     final sideWidth = t.getSize(k('windows-sidebar')).width;
-    await t.tap(k('windows-menu-视图'));
+    await t.tap(k('windows-app-menu'));
     await t.pumpAndSettle();
     await t.tap(find.text('Zoom in'));
     await t.pumpAndSettle();
@@ -158,14 +169,19 @@ void main() {
     expect(prefs.scale, 1);
   });
 
-  testWidgets('caption controls are in the first of exactly two rows',
+  testWidgets(
+      'single-row 44px Antigravity titlebar hosts app icon menu, actions, drag region and captions',
       (t) async {
     await mount(t);
     final title = t.getRect(k('windows-primary-menu'));
-    final toolbar = t.getRect(k('windows-secondary-toolbar'));
-    expect(title.height, 34);
-    expect(title.bottom, toolbar.top);
-    expect(toolbar.bottom, t.getRect(k('windows-work-canvas')).top);
+    expect(title.height, 44);
+    expect(title.bottom, t.getRect(k('windows-work-canvas')).top);
+    expect(k('windows-secondary-toolbar'), findsNothing);
+    expect(k('windows-app-menu'), findsOneWidget);
+    expect(k('windows-menu-导入'), findsOneWidget);
+    expect(k('windows-menu-导出'), findsOneWidget);
+    expect(k('windows-more'), findsNothing);
+    expect(k('windows-liveplot-toggle'), findsOneWidget);
     expect(t.getRect(k('windows-caption-drag')).width, greaterThan(0));
     expect(t.getRect(k('windows-caption-close')).right, 1120);
     for (final key in ['minimize', 'maximize', 'close']) {
@@ -223,12 +239,26 @@ void main() {
     }
 
     verify();
-    await t.tap(k('windows-menu-视图'));
+    await t.tap(k('windows-app-menu'));
     await t.pumpAndSettle();
     verify();
+    // Smart Import is no longer duplicated inside the top-left app menu.
+    expect(find.text('Smart Import'), findsNothing);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
-    await t.tap(k('windows-menu-import'));
+
+    // Right accordion sidebar and all three sections are Zero-CJK in English.
+    await t.tap(k('windows-liveplot-toggle'));
+    await t.pumpAndSettle();
+    expect(k('windows-right-accordion-sidebar'), findsOneWidget);
+    verify();
+    await t.tap(k('accordion-toggle-control-points'));
+    await t.pumpAndSettle();
+    verify();
+    await t.tap(k('windows-liveplot-toggle'));
+    await t.pumpAndSettle();
+
+    await t.tap(k('windows-menu-导入'));
     await t.pumpAndSettle();
     expect(
         find.byKey(const ValueKey('smart-import-clipboard')), findsOneWidget);
@@ -263,7 +293,7 @@ void main() {
     ));
     await t.pumpAndSettle();
     Future<void> check() async {
-      await t.tap(k('windows-menu-Survey GT'));
+      await t.tap(k('windows-app-menu'));
       await t.pumpAndSettle();
       await t.tap(find.text('Check for updates'));
       await t.pumpAndSettle();
@@ -290,9 +320,10 @@ void main() {
     expect(find.text('Export as standard DXF'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
-    await t.tap(k('windows-more'));
+    await t.tap(find.byTooltip('More actions'));
     await t.pumpAndSettle();
     expect(find.text('Compare snapshots'), findsOneWidget);
+    expect(find.text('Field display'), findsNothing);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await t.tap(k('windows-home'));
@@ -304,7 +335,10 @@ void main() {
       'Settings modal via sidebar and Ctrl+, preserves active tool and input',
       (t) async {
     await mount(t);
-    await t.tap(k('windows-tool-inverse'));
+    await shortcut(t, LogicalKeyboardKey.keyK);
+    await t.enterText(k('windows-search-input'), 'Coordinate inverse');
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
     expect(find.byType(InversePage), findsOneWidget);
 
@@ -381,78 +415,243 @@ void main() {
   });
 
   testWidgets(
-      'Sidebar renders matching group icons, aligned padding and preserves windows-tool-* keys',
+      'Minimal Antigravity sidebar shows fixed nav, synced pinned tools and single-active highlight',
       (t) async {
-    await mount(t);
+    final initial = <String, Object>{
+      'draft.leveling4/d1': '{"startName":"BM1"}',
+      'draft_at.leveling4/d1': DateTime.now().toIso8601String(),
+      'draft_name.leveling4/d1': 'Zunyi Leveling',
+    };
+    SharedPreferences.setMockInitialValues(initial);
+    final drafts = DraftStore();
+    await drafts.load();
+    await mount(t, reset: false, drafts: drafts);
+
     final sidebar = k('windows-sidebar');
-    final tiles = t
-        .widgetList<ExpansionTile>(
-          find.descendant(of: sidebar, matching: find.byType(ExpansionTile)),
-        )
-        .toList();
-    expect(tiles.length, ToolGroup.values.length);
+    // 顶部固定导航项与底部设置
+    expect(k('windows-nav-home'), findsOneWidget);
+    expect(k('windows-nav-library'), findsOneWidget);
+    expect(k('windows-nav-control-points'), findsOneWidget);
+    expect(k('windows-settings'), findsOneWidget);
 
-    for (var i = 0; i < ToolGroup.values.length; i++) {
-      final group = ToolGroup.values[i];
-      final tile = tiles[i];
-      expect(tile.tilePadding, const EdgeInsets.symmetric(horizontal: 9));
-      expect(tile.childrenPadding, const EdgeInsets.only(left: 12));
-      expect(tile.leading, isA<Icon>());
-      final icon = tile.leading! as Icon;
-      expect(icon.icon, group.icon);
-      expect(icon.size, 16);
-    }
-
-    // 展开态分组内工具 Key 完整保留
-    expect(k('windows-tool-inverse'), findsOneWidget);
+    // 侧边栏精简：不再堆叠 5 组折叠手风琴，仅展示已置顶高频工具
+    expect(
+      find.descendant(of: sidebar, matching: find.byType(ExpansionTile)),
+      findsNothing,
+    );
     expect(k('windows-tool-elevation_calc'), findsOneWidget);
     expect(k('windows-tool-leveling4'), findsOneWidget);
+    expect(k('windows-tool-traverse'), findsOneWidget);
+    expect(k('windows-tool-intersection'), findsOneWidget);
 
-    // 图标左对齐（分组图标与底部设置图标对齐，展开子工具向右缩进 12px）
-    final settingsIconRect = t.getRect(
-      find.descendant(
-        of: k('windows-settings'),
-        matching: find.byIcon(Icons.settings_outlined),
-      ),
-    );
-    final firstGroupIconRect = t.getRect(
-      find.descendant(
-        of: sidebar,
-        matching: find.byIcon(ToolGroup.coordinates.icon),
-      ).first,
-    );
-    final childToolIconRect = t.getRect(
-      find.descendant(
-        of: k('windows-tool-inverse'),
-        matching: find.byType(Icon),
-      ),
-    );
-    expect((firstGroupIconRect.left - settingsIconRect.left).abs(), lessThanOrEqualTo(1.0));
+    // 打开已保存草稿时严格单选高亮：仅高亮草稿行，不与上方置顶工具重复高亮
+    await t.tap(find.text('Zunyi Leveling').first);
+    await t.pumpAndSettle();
+    final selectedContainers = t
+        .widgetList<AnimatedContainer>(
+          find.descendant(
+            of: sidebar,
+            matching: find.byType(AnimatedContainer),
+          ),
+        )
+        .where((c) {
+          final dec = c.decoration;
+          return dec is BoxDecoration &&
+              dec.color != null &&
+              dec.color != Colors.transparent;
+        })
+        .toList();
+    expect(selectedContainers.length, 1);
+
+    // 点击「工具库」进入零折叠 19 工具视图
+    await t.tap(k('windows-nav-library'));
+    await t.pumpAndSettle();
+    await revealToolboxItem(t, k('toolbox-tool-circular_curve'));
+    expect(k('toolbox-tool-circular_curve'), findsOneWidget);
+    await revealToolboxItem(t, k('toolbox-tool-area'));
+    expect(k('toolbox-tool-area'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Right accordion sidebar toggles, resizes, persists across remount, copies points and falls back on narrow width',
+      (t) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedText = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await mount(t, size: const Size(1280, 820));
+    expect(k('windows-right-accordion-sidebar'), findsNothing);
+
+    await t.tap(k('windows-liveplot-toggle'));
+    await t.pumpAndSettle();
+    final drawer = k('windows-right-accordion-sidebar');
+    final canvas = k('windows-work-canvas');
+    expect(drawer, findsOneWidget);
+    // Flush docked inside windows-work-canvas with zero outer gap.
+    expect(find.ancestor(of: drawer, matching: canvas), findsOneWidget);
+    expect(k('accordion-section-plot'), findsOneWidget);
+    expect(k('accordion-section-points'), findsOneWidget);
+    expect(k('accordion-section-control-points'), findsOneWidget);
+
+    // Tapping a point row copies coordinates and highlights the point.
+    await t.tap(k('accordion-point-row-0'));
+    await t.pumpAndSettle();
+    expect(copiedText, contains('X='));
+    expect(copiedText, contains('Y='));
+
+    final initialWidth = t.getSize(drawer).width;
+    await t.drag(k('windows-right-sidebar-resize'), const Offset(-70, 0));
+    await t.pumpAndSettle();
+    final widened = t.getSize(drawer).width;
+    expect(widened, greaterThan(initialWidth));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(WindowsDesktopPreferences.rightOpenKey), isTrue);
     expect(
-      (childToolIconRect.left - firstGroupIconRect.left - 12.0).abs(),
-      lessThanOrEqualTo(1.0),
+      prefs.getDouble(WindowsDesktopPreferences.rightWidthKey),
+      closeTo(widened, 1.0),
     );
 
-    // 先折叠前两个默认展开分组，再逐一展开其余 3 个分组验证其子项 Key 完整保留
-    for (final group in [ToolGroup.coordinates, ToolGroup.network]) {
-      await t.tap(
-        find.descendant(of: sidebar, matching: find.byIcon(group.icon)).first,
-      );
-      await t.pumpAndSettle();
-    }
-    for (final (group, sampleToolId) in [
-      (ToolGroup.route, 'circular_curve'),
-      (ToolGroup.earthwork, 'area'),
-      (ToolGroup.formula, 'formula'),
-    ]) {
-      final groupIcon =
-          find.descendant(of: sidebar, matching: find.byIcon(group.icon)).first;
-      await t.tap(groupIcon);
-      await t.pumpAndSettle();
-      expect(k('windows-tool-$sampleToolId'), findsOneWidget);
-      await t.tap(groupIcon);
-      await t.pumpAndSettle();
-    }
+    // Remount restores persisted rightOpen & rightWidth cleanly.
+    await t.pumpWidget(const SizedBox.shrink());
+    await mount(t, reset: false, size: const Size(1280, 820));
+    expect(drawer, findsOneWidget);
+    expect(t.getSize(drawer).width, closeTo(widened, 1.0));
+
+    // Collapse plot section actually hides WorkspaceLivePlotPanel.
+    await t.tap(k('accordion-toggle-plot'));
+    await t.pumpAndSettle();
+    expect(find.byType(WorkspaceLivePlotPanel), findsNothing);
+
+    // Expand control points quick lookup, filter BM88, and copy its coordinates.
+    await t.tap(k('accordion-toggle-control-points'));
+    await t.pumpAndSettle();
+    await t.enterText(k('accordion-cp-search'), 'BM88');
+    await t.pumpAndSettle();
+    expect(k('accordion-cp-row-BM88-0'), findsOneWidget);
+    await t.tap(k('accordion-cp-row-BM88-0'));
+    await t.pumpAndSettle();
+    expect(copiedText, contains('BM88'));
+
+    // Close via drawer close button and verify mid-narrow window (760px with left sidebar open)
+    // opens modal LivePlot cleanly instead of hitting a dead zone.
+    await t.tap(k('accordion-sidebar-close'));
+    await t.pumpAndSettle();
+    expect(drawer, findsNothing);
+
+    t.view.physicalSize = const Size(760, 780);
+    await t.pumpAndSettle();
+    await t.tap(k('windows-liveplot-toggle'));
+    await t.pumpAndSettle();
+    expect(drawer, findsNothing);
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(WorkspaceLivePlotPanel), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Desktop header action customizer filters out title-bar import/export, enforces 1-3 bounds and syncs 1:1',
+      (t) async {
+    await mount(t, size: const Size(1280, 820));
+    await t.tap(k('windows-tool-traverse'));
+    await t.pumpAndSettle();
+
+    final capsule = k('detail-action-capsule');
+    expect(capsule, findsOneWidget);
+    // Desktop defaults: load sample + clear (no hidden import/export stealing slots).
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-sample')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-clear')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: capsule, matching: k('header-import-btn')),
+      findsNothing,
+    );
+
+    // Open More Actions popover: no mobile keep-screen-on toggle on desktop.
+    await t.tap(find.byTooltip('More actions'));
+    await t.pumpAndSettle();
+    expect(find.text('Field display'), findsNothing);
+    expect(k('more-action-save-snapshot'), findsOneWidget);
+
+    // Open customizer: no import/export options on desktop.
+    await t.tap(k('more-action-customize-pinned'));
+    await t.pumpAndSettle();
+    expect(k('pin-action-import'), findsNothing);
+    expect(k('pin-action-export'), findsNothing);
+    expect(k('pin-action-save_snapshot'), findsOneWidget);
+
+    // Pin 'save_snapshot' (3rd item) -> appears immediately in capsule.
+    await t.tap(
+      find.descendant(
+        of: k('pin-action-save_snapshot'),
+        matching: find.byType(Checkbox),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-save_snapshot')),
+      findsOneWidget,
+    );
+
+    // Attempting to pin a 4th item is blocked with an English Zero-CJK toast.
+    await t.tap(
+      find.descendant(
+        of: k('pin-action-point_names'),
+        matching: find.byType(Checkbox),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Up to 3 quick actions can be pinned'), findsOneWidget);
+
+    await t.tap(k('pin-actions-done'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('More actions'));
+    await t.pumpAndSettle();
+    expect(k('more-action-save-snapshot'), findsNothing);
+
+    // Restore defaults resets desktop pinned actions back to ['sample', 'clear'].
+    await t.tap(k('more-action-customize-pinned'));
+    await t.pumpAndSettle();
+    await t.tap(k('pin-actions-reset'));
+    await t.pumpAndSettle();
+    await t.tap(k('pin-actions-done'));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-save_snapshot')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-sample')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: capsule, matching: k('header-action-clear')),
+      findsOneWidget,
+    );
+
+    // Navigating to a page without onPointNames (InversePage) stays clean.
+    await shortcut(t, LogicalKeyboardKey.keyK);
+    await t.enterText(k('windows-search-input'), 'Coordinate inverse');
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.byType(InversePage), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

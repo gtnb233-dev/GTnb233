@@ -180,8 +180,7 @@ void main() {
       await _pump(tester, const InversePage(), settings: settings);
       await loadPageSample(tester);
 
-      await tester
-          .tap(find.byKey(const ValueKey('measurement-length-segment')));
+      await tester.tap(find.byKey(const ValueKey('inline-length-cm')).first);
       await tester.pumpAndSettle();
       expect(settings.lengthUnit, LengthUnit.centimeter);
       // 缺省 (1000,2000)->(1080,2060) 按 cm 解析 = 1.000 m
@@ -198,11 +197,7 @@ void main() {
       await _pump(tester, const LevelingPage(), settings: settings);
       await loadPageSample(tester);
 
-      final lengthSegment =
-          find.byKey(const ValueKey('measurement-length-segment'));
-      await tester.tap(lengthSegment);
-      await tester.pumpAndSettle();
-      await tester.tap(lengthSegment);
+      await tester.tap(find.byKey(const ValueKey('inline-length-mm')).first);
       await tester.pumpAndSettle();
       expect(settings.lengthUnit, LengthUnit.millimeter);
 
@@ -347,6 +342,21 @@ void main() {
           reason: '$page 在 320x640 + 1.3x 下应零溢出',
         );
       }
+    });
+
+    test('多行自动格式化支持角度、边长数值与坐标行规范化', () {
+      expect(
+        formatAngleLines('97 3 0\n105.1706', mode: AngleInputMode.dmsCompact),
+        '97°03′00.0″\n105°17′06.0″',
+      );
+      expect(
+        formatNumberLines('115.1\n100.09', digits: 3),
+        '115.100\n100.090',
+      );
+      expect(
+        formatCoordRows('P1 1000.5 2000.25 50.1', digits: 3),
+        'P1, 1000.500, 2000.250, 50.100',
+      );
     });
   });
 }

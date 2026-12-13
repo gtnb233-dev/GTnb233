@@ -249,7 +249,8 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('搜索测量工具'), findsOneWidget);
+    expect(find.textContaining('搜索工具、草稿或控制点'), findsOneWidget);
+    expect(find.byKey(const ValueKey('command-palette-scope')), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '导线');
     await tester.pumpAndSettle();
     expect(find.text('导线平差'), findsWidgets);

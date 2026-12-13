@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../state/settings.dart';
 import '../../theme/tokens.dart';
+import '../windows/windows_desktop_scope.dart';
+import 'liquid_glass.dart';
 
 /// A dismissible menu attached to a button or list row in the root overlay.
 Future<T?> showWorkspacePopover<T>({
@@ -11,6 +14,7 @@ Future<T?> showWorkspacePopover<T>({
   required WidgetBuilder builder,
   double width = 240,
   bool trailing = false,
+  bool placeBesideAnchor = false,
 }) {
   final navigator = Navigator.of(anchor, rootNavigator: true);
   final trigger = anchor.findRenderObject()! as RenderBox;
@@ -23,6 +27,7 @@ Future<T?> showWorkspacePopover<T>({
     builder: builder,
     width: width,
     alignRight: edge,
+    placeBesideAnchor: placeBesideAnchor,
     reduceMotion: MediaQuery.disableAnimationsOf(anchor),
     themes: InheritedTheme.capture(from: anchor, to: navigator.context),
   ));
@@ -35,6 +40,7 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
     required this.builder,
     required this.width,
     required this.alignRight,
+    required this.placeBesideAnchor,
     required this.reduceMotion,
     required this.themes,
   });
@@ -44,6 +50,7 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
   final double width;
   final bool alignRight;
+  final bool placeBesideAnchor;
   final bool reduceMotion;
   final CapturedThemes themes;
 
@@ -69,64 +76,84 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
       Animation<double> secondaryAnimation) {
     final safe = MediaQuery.viewPaddingOf(context);
     final scheme = Theme.of(context).colorScheme;
+    final flatDesktop = WindowsNavigationScope.read(context) != null ||
+        Theme.of(context).platform == TargetPlatform.windows;
+    final glassOn = !flatDesktop &&
+        (SettingsScope.maybeOf(context)?.floatingGlassNav ?? false);
     const innerPad = Insets.s;
     return CustomSingleChildLayout(
       key: const ValueKey('workspace-popover'),
-      delegate: _PopoverLayout(anchor, width, alignRight, safe),
+      delegate: _PopoverLayout(
+        anchor,
+        width,
+        alignRight,
+        placeBesideAnchor,
+        safe,
+      ),
       child: Builder(builder: (context) {
         final screen = MediaQuery.sizeOf(context);
         final below = screen.height - safe.bottom - anchor.bottom;
         final above = anchor.top - safe.top;
-        return AnimatedBuilder(
-          animation: animation,
-          child: RepaintBoundary(
-            child: themes.wrap(Material(
-              elevation: 8,
-              color: scheme.surfaceContainerHigh,
-              surfaceTintColor: Colors.transparent,
+        final body = Semantics(
+          scopesRoute: true,
+          explicitChildNodes: true,
+          namesRoute: true,
+          label: label,
+          child: ListTileTheme(
+            data: ListTileThemeData(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(Radii.sheet),
-                side: BorderSide(color: scheme.outlineVariant, width: .7),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Semantics(
-                scopesRoute: true,
-                explicitChildNodes: true,
-                namesRoute: true,
-                label: label,
-                child: ListTileTheme(
-                  data: ListTileThemeData(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: Radii.concentricBorder(
-                        Radii.sheet,
-                        innerPad,
-                      ),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: innerPad + 2,
-                      vertical: innerPad - 2,
-                    ),
-                    child: Builder(builder: builder),
-                  ),
+                borderRadius: Radii.concentricBorder(
+                  Radii.sheet,
+                  innerPad,
                 ),
               ),
-            )),
+            ),
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.symmetric(
+                horizontal: innerPad + 2,
+                vertical: innerPad - 2,
+              ),
+              child: Builder(builder: builder),
+            ),
           ),
+        );
+        return AnimatedBuilder(
+          animation: animation,
+          child: body,
           builder: (context, child) {
             final curve = animation.status == AnimationStatus.reverse
                 ? Motion.exitCurve
                 : Motion.ease;
             final t = reduceMotion ? 1.0 : curve.transform(animation.value);
+            final surface = glassOn
+                ? LiquidGlassSurface(
+                    borderRadius: BorderRadius.circular(Radii.sheet),
+                    blurSigma: animation.isCompleted ? 14 : 0,
+                    elevated: true,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: child,
+                    ),
+                  )
+                : Material(
+                    elevation: 8,
+                    color: scheme.surfaceContainerHigh,
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(Radii.sheet),
+                      side: BorderSide(color: scheme.outlineVariant, width: .7),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: child,
+                  );
             return Opacity(
               opacity: t,
               child: Transform.scale(
                 alignment:
                     Alignment(alignRight ? 1 : -1, below >= above ? -1 : 1),
                 scale: .88 + .12 * t,
-                child: child,
+                child: RepaintBoundary(child: themes.wrap(surface)),
               ),
             );
           },
@@ -137,11 +164,18 @@ class _WorkspacePopover<T> extends PopupRoute<T> {
 }
 
 class _PopoverLayout extends SingleChildLayoutDelegate {
-  _PopoverLayout(this.anchor, this.width, this.alignRight, this.safe);
+  _PopoverLayout(
+    this.anchor,
+    this.width,
+    this.alignRight,
+    this.placeBesideAnchor,
+    this.safe,
+  );
 
   final Rect anchor;
   final double width;
   final bool alignRight;
+  final bool placeBesideAnchor;
   final EdgeInsets safe;
   static const _margin = 8.0;
   static const _gap = 5.0;
@@ -154,8 +188,13 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final size = constraints.biggest;
     final available = math.max(0.0, size.width - safe.horizontal - _margin * 2);
+    final besideSpace =
+        size.width - safe.right - _margin - (anchor.right + _gap);
+    final maxH = placeBesideAnchor && besideSpace >= math.min(available, width)
+        ? math.max(0.0, size.height - safe.vertical - _margin * 2)
+        : math.max(0.0, math.max(_above(size), _below(size)));
     return BoxConstraints.tightFor(width: math.min(available, width)).copyWith(
-      maxHeight: math.max(0.0, math.max(_above(size), _below(size))),
+      maxHeight: maxH,
     );
   }
 
@@ -164,10 +203,16 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
     final left = safe.left + _margin;
     final right =
         math.max(left, size.width - safe.right - _margin - childSize.width);
-    final x = alignRight ? anchor.right - childSize.width : anchor.left;
     final floor = safe.top + _margin;
     final ceiling =
         math.max(floor, size.height - safe.bottom - _margin - childSize.height);
+    if (placeBesideAnchor && anchor.right + _gap <= right) {
+      return Offset(
+        (anchor.right + _gap).clamp(left, right),
+        anchor.top.clamp(floor, ceiling),
+      );
+    }
+    final x = alignRight ? anchor.right - childSize.width : anchor.left;
     final y = _below(size) >= _above(size)
         ? anchor.bottom + _gap
         : anchor.top - _gap - childSize.height;
@@ -179,5 +224,6 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
       anchor != oldDelegate.anchor ||
       width != oldDelegate.width ||
       alignRight != oldDelegate.alignRight ||
+      placeBesideAnchor != oldDelegate.placeBesideAnchor ||
       safe != oldDelegate.safe;
 }

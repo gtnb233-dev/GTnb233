@@ -18,7 +18,6 @@ class OutlineSymbol extends StatelessWidget {
       Icons.place_outlined || Icons.place => _Symbol.pin,
       Icons.calculate_outlined || Icons.calculate => _Symbol.calculator,
       Icons.widgets_outlined || Icons.widgets => _Symbol.library,
-      Icons.settings_outlined || Icons.settings => _Symbol.settings,
       Icons.search || Icons.search_rounded => _Symbol.search,
       Icons.functions => _Symbol.formula,
       Icons.architecture => _Symbol.compass,
@@ -49,7 +48,6 @@ enum _Symbol {
   pin,
   calculator,
   library,
-  settings,
   search,
   formula,
   compass,
@@ -115,13 +113,6 @@ class _OutlinePainter extends CustomPainter {
         box(3, 4, 4.5, 16, 1);
         box(9.5, 4, 4.5, 16, 1);
         line(16.5, 5, 21, 19.5);
-      case _Symbol.settings:
-        for (final x in [6.0, 12.0, 18.0]) {
-          final y = x == 12 ? 15.0 : 8.0;
-          line(x, 3, x, y - 2.25);
-          circle(x, y, 2.25);
-          line(x, y + 2.25, x, 21);
-        }
       case _Symbol.search:
         circle(10.5, 10.5, 6.25);
         line(15, 15, 20.5, 20.5);

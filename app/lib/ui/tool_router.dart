@@ -15,6 +15,7 @@ import 'pages/tools/control_points_page.dart';
 import 'pages/tools/control_tools.dart';
 import 'pages/tools/convert_tools.dart';
 import 'pages/tools/coord_tools.dart';
+import 'pages/tools/csms_pro_tools.dart';
 import 'pages/tools/four_order_leveling.dart';
 import 'pages/tools/curve_tools.dart';
 import 'pages/tools/elevation_calc_page.dart';
@@ -22,7 +23,6 @@ import 'pages/tools/projection_tools.dart';
 import 'pages/tools/quadrant_tools.dart';
 import 'pages/tools/resection_page.dart';
 import 'pages/tools/earthwork_tools.dart';
-import 'pages/tools_page.dart' show FormulaToolPage;
 
 /// 按工具 id 打开对应页面。
 Future<void> openTool(
@@ -61,6 +61,13 @@ Future<void> openTool(
   }
 
   unawaited(settings.setLastTool(tool.id, draftId: resume));
+  // 遵循「选择工具后自动收起侧边栏」开关（默认关闭，方便连续切换工具）。
+  if (workspaceIsAndroidTablet(context) &&
+      settings.sidebarAutoCollapse &&
+      !settings.sidebarCollapsed) {
+    unawaited(settings.setSidebarCollapsed(true));
+  }
+  LivePlotScope.maybeRead(context)?.activateRecentForTool(tool.id);
   final wide = observer != null && !workspaceUsesCompactLayout(context);
   Widget buildTool(BuildContext _) => toolPage(tool, draftId: resume);
   if (wide) {
@@ -91,19 +98,8 @@ Future<void> openTool(
       child: defer
           ? DeferredTransitionChild(
               afterFrame: true,
-              placeholder: ColoredBox(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                child: SafeArea(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 20),
-                      child: Text(context.tr(tool.title),
-                          style: Theme.of(context).textTheme.titleMedium),
-                    ),
-                  ),
-                ),
-              ),
+              fadeIn: true,
+              placeholder: _ToolTransitionSkeleton(title: tool.title),
               child: buildTool(context),
             )
           : buildTool(context),
@@ -161,6 +157,7 @@ Widget toolPage(ToolDef tool, {String? draftId}) {
     'intersection' => draftId == 'intersection/resection'
         ? const ResectionPage()
         : const IntersectionPage(),
+    'cass_dat' => const CassDatPage(),
     // 控制测量
     'elevation_calc' => const ElevationCalcPage(),
     'traverse' => const TraversePage(),
@@ -168,21 +165,92 @@ Widget toolPage(ToolDef tool, {String? draftId}) {
     'leveling4' => FourOrderLevelingPage(draftId: draftId),
     'precision' => const PrecisionPage(),
     'control_points' => const ControlPointsPage(),
+    'settlement_monitor' => const SettlementMonitorPage(),
+    'direction_book' => const DirectionBookPage(),
     // 线路与曲线
     'circular_curve' => const CircularCurvePage(),
     'clothoid' => const ClothoidPage(),
     'vertical_curve' => const VerticalCurvePage(),
     'route_stake' => const RouteStakePage(),
+    'curve_inverse' => const CurveInversePage(),
     // 面积与土方
     'area' => const AreaPage(),
     'earthwork' => const EarthworkPage(),
     // 计算与换算
-    'formula' => const FormulaToolPage(),
+    'formula' => const ElevationCalcPage(initialTab: 'formula'),
     'projection' => const ProjectionPage(),
     'convert' => const ConvertPage(),
     'quadrant' => const QuadrantPage(),
     _ => _MissingToolPage(tool: tool),
   };
+}
+
+class _ToolTransitionSkeleton extends StatelessWidget {
+  const _ToolTransitionSkeleton({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardColor = colors.surfaceContainerHighest.withValues(alpha: 0.45);
+    final borderColor = colors.outlineVariant.withValues(alpha: 0.45);
+    return ColoredBox(
+      color: theme.scaffoldBackgroundColor,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      context.tr(title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                height: 112,
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                height: 168,
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 0.8),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _MissingToolPage extends StatelessWidget {

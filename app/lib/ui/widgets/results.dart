@@ -7,6 +7,7 @@ import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
 import 'foundation.dart';
 import 'input_focus_traversal.dart';
+import 'liquid_glass.dart';
 import 'measurement_columns.dart';
 import 'overlays.dart';
 import 'value_reveal.dart';
@@ -38,151 +39,190 @@ class ResultTile extends StatefulWidget {
   State<ResultTile> createState() => _ResultTileState();
 }
 
-class _ResultTileState extends State<ResultTile> {
+class _ResultTileState extends State<ResultTile>
+    with SingleTickerProviderStateMixin {
   bool _hovered = false;
+  late final AnimationController _copiedCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void dispose() {
+    _copiedCtrl.dispose();
+    super.dispose();
+  }
+
+  void _triggerCopied(String copyText) {
+    unawaited(Clipboard.setData(ClipboardData(text: copyText)));
+    unawaited(HapticFeedback.selectionClick());
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _copiedCtrl.forward(from: 0);
+    }
+    SurveyToast.success(
+      context,
+      '${context.tr('已复制')} ${context.tr(widget.label)}',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final brightness = scheme.brightness;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final valueColor =
         widget.emphasis ? scheme.primary : IosColors.labelPrimary(brightness);
     final copyText =
         widget.unit == null ? widget.value : '${widget.value} ${widget.unit}';
     final ink = SkipFocusTraversal(
-      child: InkWell(
-        canRequestFocus: false,
-        borderRadius: BorderRadius.circular(Radii.chip),
-        onTap: widget.copyable
-            ? () {
-                unawaited(Clipboard.setData(ClipboardData(text: copyText)));
-                unawaited(HapticFeedback.selectionClick());
-                SurveyToast.success(
-                  context,
-                  '${context.tr('已复制')} ${context.tr(widget.label)}',
-                );
-              }
-            : null,
-      child: AnimatedContainer(
-        duration: Motion.quick,
-        decoration: BoxDecoration(
-          color: _hovered && widget.copyable
-              ? scheme.surfaceContainerHighest.withValues(alpha: 0.42)
-              : Colors.transparent,
+      child: SpringPress(
+        scaleDown: 0.99,
+        duration: const Duration(milliseconds: 80),
+        enabled: widget.copyable,
+        child: InkWell(
+          canRequestFocus: false,
           borderRadius: BorderRadius.circular(Radii.chip),
-        ),
-        padding: EdgeInsets.symmetric(
-          horizontal: Insets.s,
-          vertical: widget.dense ? 6 : 9,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (widget.icon != null) ...[
-              Icon(
-                widget.icon,
-                size: 15,
-                color: IosColors.labelSecondary(brightness),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    context.tr(widget.label),
-                    style: TextStyle(
-                      fontSize: widget.dense ? 12.5 : 13.5,
-                      color: IosColors.labelSecondary(brightness),
-                      fontWeight: FontWeight.w500,
-                    ),
+          onTap: widget.copyable ? () => _triggerCopied(copyText) : null,
+          child: AnimatedContainer(
+            duration: reduceMotion ? Duration.zero : Motion.quick,
+            curve: Motion.ease,
+            decoration: BoxDecoration(
+              color: _hovered && widget.copyable
+                  ? scheme.surfaceContainerHighest.withValues(alpha: 0.42)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(Radii.chip),
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: Insets.s,
+              vertical: widget.dense ? 6 : 9,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(
+                    widget.icon,
+                    size: 15,
+                    color: IosColors.labelSecondary(brightness),
                   ),
-                  if (widget.note != null && widget.note!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Text(
-                        context.tr(widget.note!),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        context.tr(widget.label),
                         style: TextStyle(
-                          fontSize: 10.5,
-                          color: IosColors.labelMuted(brightness),
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          fontSize: widget.dense ? 12.5 : 13.5,
+                          color: IosColors.labelSecondary(brightness),
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: Insets.s),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.baseline,
-                        baseline: TextBaseline.alphabetic,
-                        child: ValueReveal(
-                          value: (widget.value, widget.unit),
+                      if (widget.note != null && widget.note!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
                           child: Text(
-                            widget.value,
+                            context.tr(widget.note!),
                             maxLines: 1,
-                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: widget.dense ? 15 : 18,
-                              fontWeight: FontWeight.w600,
-                              color: valueColor,
+                              fontSize: 10.5,
+                              color: IosColors.labelMuted(brightness),
                               fontFamily: kSurveyMono,
                               fontFamilyFallback: const ['Noto Sans SC'],
                               fontFeatures: const [
-                                FontFeature.tabularFigures(),
+                                FontFeature.tabularFigures()
                               ],
-                              letterSpacing: -0.2,
                             ),
-                          ),
-                        ),
-                      ),
-                      if (widget.unit != null)
-                        TextSpan(
-                          text: ' ${context.tr(widget.unit!)}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: IosColors.labelSecondary(brightness),
-                            fontWeight: FontWeight.w500,
                           ),
                         ),
                     ],
                   ),
-                  maxLines: 1,
-                  softWrap: false,
                 ),
-              ),
-            ),
-            if (widget.copyable)
-              AnimatedOpacity(
-                opacity: _hovered ? 0.72 : 0.0,
-                duration: Motion.quick,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 5),
-                  child: Icon(
-                    Icons.copy_rounded,
-                    size: 13,
-                    color: IosColors.labelSecondary(brightness),
+                const SizedBox(width: Insets.s),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            child: ValueReveal(
+                              value: (widget.value, widget.unit),
+                              child: Text(
+                                widget.value,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: widget.dense ? 15 : 18,
+                                  fontWeight: FontWeight.w600,
+                                  color: valueColor,
+                                  fontFamily: kSurveyMono,
+                                  fontFamilyFallback: const ['Noto Sans SC'],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (widget.unit != null)
+                            TextSpan(
+                              text: ' ${context.tr(widget.unit!)}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: IosColors.labelSecondary(brightness),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                 ),
-              ),
-          ],
+                if (widget.copyable)
+                  AnimatedBuilder(
+                    animation: _copiedCtrl,
+                    builder: (context, _) {
+                      final copied = _copiedCtrl.isAnimating;
+                      final iconOpacity = copied
+                          ? (_copiedCtrl.value > 0.82
+                              ? ((1.0 - _copiedCtrl.value) / 0.18)
+                                  .clamp(0.0, 1.0)
+                              : 1.0)
+                          : (_hovered ? 0.72 : 0.0);
+                      return AnimatedOpacity(
+                        opacity: iconOpacity,
+                        duration: reduceMotion || copied
+                            ? Duration.zero
+                            : Motion.quick,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 5),
+                          child: Icon(
+                            copied ? Icons.check_rounded : Icons.copy_rounded,
+                            size: 13,
+                            color: copied
+                                ? IosColors.green(brightness)
+                                : IosColors.labelSecondary(brightness),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
-    ),
     );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -248,6 +288,7 @@ class DataSheet extends StatelessWidget {
     this.widths,
     this.highlightRows = const <int>{},
     this.maxHeight,
+    this.columnPrecision,
   });
 
   final List<String> columns;
@@ -257,6 +298,17 @@ class DataSheet extends StatelessWidget {
   final List<double>? widths;
   final Set<int> highlightRows;
   final double? maxHeight;
+
+  /// 可由后台预先计算，null 列表示非数值。仅这些表格启用大数据分段构建。
+  final List<int?>? columnPrecision;
+
+  static List<int?> measureColumns(List<List<String>> rows, int count) {
+    return List.generate(count, (index) {
+      if (index == 0) return null;
+      final values = rows.map((row) => row[index]);
+      return isMeasureColumn(values) ? measurementPrecision(values) : null;
+    });
+  }
 
   List<double> get _flex {
     if (widths != null && widths!.length == columns.length) return widths!;
@@ -269,20 +321,12 @@ class DataSheet extends StatelessWidget {
     final scheme = theme.colorScheme;
     final brightness = scheme.brightness;
     final flex = _flex;
-    final numeric = [
-      for (var c = 0; c < columns.length; c++)
-        c > 0 && isMeasureColumn(rows.map((row) => row[c])),
-    ];
-    final decimalPlaces = [
-      for (var c = 0; c < columns.length; c++)
-        numeric[c] ? measurementPrecision(rows.map((row) => row[c])) : 0,
-    ];
-
+    final precision = columnPrecision ?? measureColumns(rows, columns.length);
     Widget headCell(int i) => Expanded(
           flex: (flex[i] * 100).round(),
           child: Text(
             context.tr(columns[i]),
-            textAlign: numeric[i] ? TextAlign.right : TextAlign.start,
+            textAlign: precision[i] != null ? TextAlign.right : TextAlign.start,
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
@@ -300,12 +344,13 @@ class DataSheet extends StatelessWidget {
                 right: measurementDecimalInset(
               context,
               rows[r][c],
-              decimalPlaces[c],
+              precision[c] ?? 0,
               12.5,
             )),
             child: Text(
               context.tr(rows[r][c]),
-              textAlign: numeric[c] ? TextAlign.right : TextAlign.start,
+              textAlign:
+                  precision[c] != null ? TextAlign.right : TextAlign.start,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: highlightRows.contains(r)
@@ -322,7 +367,7 @@ class DataSheet extends StatelessWidget {
           ),
         );
 
-    final table = Column(
+    final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -336,19 +381,33 @@ class DataSheet extends StatelessWidget {
           height: 0.5,
           thickness: 0.5,
         ),
-        for (var r = 0; r < rows.length; r++)
-          Container(
-            color: highlightRows.contains(r)
-                ? scheme.primary.withValues(alpha: 0.06)
-                : null,
-            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
-            child: Row(
-              children: [
-                for (var c = 0; c < columns.length; c++) bodyCell(r, c)
-              ],
-            ),
-          ),
       ],
+    );
+    Widget dataRow(int r) => Container(
+          color: highlightRows.contains(r)
+              ? scheme.primary.withValues(alpha: 0.06)
+              : null,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+          child: Row(
+            children: [for (var c = 0; c < columns.length; c++) bodyCell(r, c)],
+          ),
+        );
+
+    if (columnPrecision != null && rows.length > 150) {
+      return SizedBox(
+        height: maxHeight ?? 420,
+        child: ListView.builder(
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: rows.length + 1,
+          itemBuilder: (_, index) => index == 0 ? header : dataRow(index - 1),
+        ),
+      );
+    }
+
+    final table = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, for (var r = 0; r < rows.length; r++) dataRow(r)],
     );
 
     if (maxHeight == null) return table;
@@ -529,53 +588,128 @@ class _MetricTileState extends State<MetricTile> {
   }
 }
 
-/// 空白输入状态下的简洁成果占位卡（不弹红色报错，提供可选「填入示例」入口）。
+/// 缺失必填项定位描述：点击引导胶囊后可自动滚动并聚焦到该输入框。
+@immutable
+class MissingFieldSpec {
+  const MissingFieldSpec({
+    required this.label,
+    this.focusNode,
+    this.onJump,
+  });
+
+  final String label;
+  final FocusNode? focusNode;
+  final VoidCallback? onJump;
+
+  void focus() {
+    if (onJump != null) {
+      onJump!();
+      return;
+    }
+    final node = focusNode;
+    if (node == null) return;
+    node.requestFocus();
+    final ctx = node.context;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: 0.35,
+      );
+    }
+  }
+}
+
+/// 空白输入状态下的简洁成果占位卡（不弹红色报错，支持列出当前缺失的必填项并点击直跳）。
 class EmptyResultCard extends StatelessWidget {
   const EmptyResultCard({
     super.key,
     this.message = '输入参数后自动计算',
+    this.missingFields = const <MissingFieldSpec>[],
     this.onLoadSample,
     this.sampleLabel = '填入示例',
   });
 
   final String message;
+  final List<MissingFieldSpec> missingFields;
   final VoidCallback? onLoadSample;
   final String sampleLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasMissing = missingFields.isNotEmpty;
     return SkipFocusTraversal(
       child: SurfaceCard(
         key: const ValueKey('empty-result-card'),
         padding: const EdgeInsets.symmetric(
           horizontal: Insets.l,
-          vertical: Insets.xl,
+          vertical: Insets.l,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.calculate_outlined,
-              size: 20,
-              color: scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: Insets.m),
-            Expanded(
-              child: Text(
-                context.tr(message),
-                style: TextStyle(
-                  fontSize: 13.5,
+            Row(
+              children: [
+                Icon(
+                  Icons.calculate_outlined,
+                  size: 20,
                   color: scheme.onSurfaceVariant,
                 ),
-              ),
+                const SizedBox(width: Insets.m),
+                Expanded(
+                  child: Text(
+                    hasMissing
+                        ? context.tr(
+                            '还缺 {count} 项必填，点击直跳输入',
+                            {'count': missingFields.length},
+                          )
+                        : context.tr(message),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (onLoadSample != null) ...[
+                  const SizedBox(width: Insets.s),
+                  TextButton.icon(
+                    key: const ValueKey('load-sample-btn'),
+                    onPressed: onLoadSample,
+                    icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
+                    label: Text(context.tr(sampleLabel)),
+                  ),
+                ],
+              ],
             ),
-            if (onLoadSample != null) ...[
-              const SizedBox(width: Insets.s),
-              TextButton.icon(
-                key: const ValueKey('load-sample-btn'),
-                onPressed: onLoadSample,
-                icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
-                label: Text(context.tr(sampleLabel)),
+            if (hasMissing) ...[
+              const SizedBox(height: Insets.s),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final item in missingFields)
+                    ActionChip(
+                      key: ValueKey('missing-field-${item.label}'),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      avatar: Icon(
+                        Icons.edit_outlined,
+                        size: 13,
+                        color: scheme.primary,
+                      ),
+                      label: Text(
+                        context.tr(item.label),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      onPressed: item.focus,
+                    ),
+                ],
               ),
             ],
           ],

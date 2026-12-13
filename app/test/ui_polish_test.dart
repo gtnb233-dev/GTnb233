@@ -10,6 +10,7 @@ import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/widgets/widgets.dart';
 
 import 'support/app_scope.dart';
+import 'support/toolbox_scroll.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -56,14 +57,12 @@ void main() {
     expect(find.text('12.0'), findsOneWidget);
   });
 
-  testWidgets('ToolsPage 支持全部展开/收起与星标固定到首页常用', (tester) async {
+  testWidgets('ToolsPage 支持统一星标置顶上浮与四态排序切换', (tester) async {
     final settings = AppSettings();
     await _pump(tester, const ToolsPage(), settings: settings);
 
-    expect(find.text('全部展开'), findsOneWidget);
-    await tester.tap(find.text('全部展开'));
-    await tester.pumpAndSettle();
-    expect(find.text('全部收起'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('toolbox-sort-menu')),
+        findsOneWidget);
     expect(find.byKey(const ValueKey<String>('toolbox-pin-polar')),
         findsOneWidget);
 
@@ -76,10 +75,15 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('全部收起'));
-    await tester.tap(find.text('全部收起'));
+    // 切换至「自定义排序」：展示排序微按钮并可调整顺序
+    await revealToolboxItem(tester, find.byKey(const ValueKey('toolbox-sort-menu')), reverse: true);
+    await tester.tap(find.byKey(const ValueKey<String>('toolbox-sort-menu')));
     await tester.pumpAndSettle();
-    expect(find.text('全部展开'), findsOneWidget);
+    await tester.tap(find.text('自定义排序'));
+    await tester.pumpAndSettle();
+    expect(settings.toolSortMode, ToolSortMode.custom);
+    expect(find.byKey(const ValueKey<String>('toolbox-move-top-polar')),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -117,7 +121,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('四等水准在 320×640 / 1.3x 下可切换「逐站卡片」并无溢出', (tester) async {
+  testWidgets('四等水准在 320×640 / 1.3x 下直接呈现「逐站卡片」并无溢出', (tester) async {
     await _pump(
       tester,
       const FourOrderLevelingPage(),
@@ -125,24 +129,10 @@ void main() {
       textScale: 1.3,
     );
 
-    await tester.ensureVisible(find.text('逐站卡片'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('逐站卡片'));
-    await tester.pumpAndSettle();
     expect(
         find.byKey(const ValueKey<String>('leveling4-card-0')), findsOneWidget);
-    expect(find.text('后尺读数（mm）'), findsWidgets);
-    expect(tester.takeException(), isNull);
-
-    await Scrollable.ensureVisible(
-      tester.element(find.text('手簿表')),
-      alignment: 0.5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('手簿表'));
-    await tester.pumpAndSettle();
-    expect(
-        find.byKey(const ValueKey<String>('leveling4-row-0')), findsOneWidget);
+    expect(find.text('后距 (m)'), findsWidgets);
+    expect(find.text('手簿表'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

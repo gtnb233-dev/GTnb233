@@ -236,7 +236,7 @@ void main() {
       await _pump(tester, const TraversePage());
       await _fillSquareTraverse(tester);
       expect(find.textContaining('(n−2)·180°'), findsOneWidget);
-      expect(find.textContaining('实测外角先按'), findsOneWidget);
+      expect(find.textContaining('当前按左角推算'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -288,7 +288,7 @@ void main() {
       await tester.tap(rightAngleSegment);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('α前 = α后 − β右 + 180°'), findsOneWidget);
+      expect(find.textContaining('当前按右角推算'), findsOneWidget);
       expect(find.text('合格'), findsOneWidget,
           reason: '右角闭合导线按 (n+2)·180° 检核，示例数据应判合格而不是超限');
 
@@ -344,7 +344,12 @@ void main() {
       final byLength = _coordinateRows(_clipboardText());
       expect(byLength.length, 6, reason: '起点 + 5 个导线点');
 
-      // 显式点一次「按边长」：与默认状态数值必须完全一致。
+      // 展开平差参数抽屉后显式点一次「按边长」：与默认状态数值必须完全一致。
+      final specToggle = find.byKey(const ValueKey('traverse-spec-toggle'));
+      await tester.ensureVisible(specToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(specToggle);
+      await tester.pumpAndSettle();
       final byLengthSegment = find.descendant(
         of: find.byType(SegmentedButton<MisclosureDistribution>),
         matching: find.text('按边长'),

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:survey_pro/l10n/survey_strings.dart';
 import 'package:survey_pro/state/settings.dart';
+import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/tools/elevation_calc_page.dart';
 import 'package:survey_pro/ui/pages/tools/elevation_pad.dart';
 
@@ -450,6 +451,326 @@ void main() {
     expect(find.byKey(const ValueKey('pad-sin')), findsOneWidget);
     expect(find.byKey(const ValueKey('pad-cos')), findsOneWidget);
     expect(find.byKey(const ValueKey('pad-tan')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-e')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pad-2nd')));
+    await tester.pump();
     expect(find.byKey(const ValueKey('pad-Ans')), findsOneWidget);
+    expect(find.text('asin'), findsOneWidget);
+    expect(find.text('!'), findsOneWidget);
+  });
+
+  test('Section 6 scientific pad: %, !, log, ln, 00, livePreview, deg/dms', () {
+    final p = ElevationPad();
+    // 50% = 0.5
+    p.press('5');
+    p.press('0');
+    p.press('%');
+    expect(p.livePreview, '0.5');
+    p.press('=');
+    expect(p.display, '0.5');
+
+    // 5! = 120
+    p.press('AC');
+    p.press('5');
+    p.press('!');
+    expect(p.livePreview, '120');
+    p.press('=');
+    expect(p.display, '120');
+
+    // log(100) = 2, ln(e) = 1
+    p.press('AC');
+    p.press('log');
+    p.press('1');
+    p.press('00');
+    p.press(')');
+    p.press('=');
+    expect(p.display, '2');
+
+    p.press('AC');
+    p.press('ln');
+    p.press('e');
+    p.press(')');
+    p.press('=');
+    expect(p.display, '1');
+
+    // deg <-> dms toggle & rad mode
+    expect(p.angleMode, CalcAngleMode.deg);
+    p.press('deg');
+    expect(p.angleMode, CalcAngleMode.dms);
+    p.press('deg');
+    expect(p.angleMode, CalcAngleMode.deg);
+    p.press('rad');
+    expect(p.angleMode, CalcAngleMode.rad);
+    p.press('deg');
+    expect(p.angleMode, CalcAngleMode.deg);
+  });
+
+  testWidgets(
+      'Android portrait iOS 26 liquid glass calculator: mode popover, 6x5+4x5 two-tier sci, open-canvas bloom, convert hub',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.chinese);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            home: const ElevationCalcPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 安卓端对标 ColorOS 常驻居中模式分段胶囊（竖屏 基础|科学|换算），右侧保留历史与设置
+    expect(find.byKey(const ValueKey('elevation-calc-mode')), findsOneWidget);
+    expect(find.byKey(const ValueKey('calc-history-btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('calc-settings-btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-±')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-%')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-sin')), findsNothing);
+
+    // 开放画布千分位直显算式（5555÷ -> 5,555÷）与按下微移不吞键
+    await tester.tap(find.byKey(const ValueKey('pad-5')));
+    await tester.tap(find.byKey(const ValueKey('pad-5')));
+    await tester.tap(find.byKey(const ValueKey('pad-5')));
+    await tester.tap(find.byKey(const ValueKey('pad-5')));
+    final divCenter = tester.getCenter(find.byKey(const ValueKey('pad-/')));
+    final divGesture = await tester.startGesture(divCenter);
+    await tester.pump(const Duration(milliseconds: 50));
+    await divGesture.moveBy(const Offset(10, 6));
+    await tester.pump(const Duration(milliseconds: 30));
+    await divGesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('elev-display'))).data,
+      '5,555÷',
+    );
+    await tester.tap(find.byKey(const ValueKey('pad-C')));
+    await tester.pumpAndSettle();
+
+    // 实时预览 + 计算
+    await tester.tap(find.byKey(const ValueKey('pad-2')));
+    await tester.tap(find.byKey(const ValueKey('pad-+')));
+    await tester.tap(find.byKey(const ValueKey('pad-3')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('elev-live-preview'))).data,
+      '= 5',
+    );
+
+    // 空历史时点击历史按钮弹出提示
+    await tester.tap(find.byKey(const ValueKey('calc-history-btn')));
+    await tester.pump();
+    expect(find.text('暂无历史记录'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+
+    // 打开右上角锚点设置浮窗
+    await tester.tap(find.byKey(const ValueKey('calc-settings-btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('calc-setting-haptic')), findsOneWidget);
+    expect(find.byKey(const ValueKey('calc-setting-round')), findsOneWidget);
+    expect(find.text('小数显示位数'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 800));
+    await tester.pumpAndSettle();
+
+    // 通过顶部常驻分段胶囊切至科学模式：上方 6×5 科学网格 + 下方 4×5 宽胶囊数字键
+    final modeSeg = find.byKey(const ValueKey('elevation-calc-mode'));
+    expect(find.text('= 5'), findsOneWidget);
+    await tester.tap(find.descendant(of: modeSeg, matching: find.text('科学')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pad-sin')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-log')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-ln')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-dms')), findsOneWidget);
+    expect(find.byKey(const ValueKey('calc-angle-indicator')), findsOneWidget);
+
+    // 通过顶部常驻分段胶囊切至换算页：分组卡片 + 进制 FF -> 255 + 水准转点顺推
+    await tester.tap(find.descendant(of: modeSeg, matching: find.text('换算')));
+    await tester.pumpAndSettle();
+    expect(find.text('水准单站与转点高程'), findsOneWidget);
+    expect(find.text('三角高程'), findsOneWidget);
+    expect(find.text('测量公式'), findsOneWidget);
+    expect(find.text('进制'), findsOneWidget);
+
+    // 进制互转：HEX FF -> DEC 255
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('convert-item-radix')),
+      120,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('calc-convert-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('convert-item-radix')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HEX'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('calc-radix-input')),
+        matching: find.byType(TextField),
+      ),
+      'FF',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('255'), findsOneWidget);
+    expect(find.text('11111111'), findsOneWidget);
+
+    // 返回换算列表 -> 水准单站高程 -> 转点顺推
+    await tester.tap(find.byKey(const ValueKey('calc-sub-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('convert-item-levelingStation')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('load-sample-btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('50.186'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('elev-lev-carry')));
+    await tester.pumpAndSettle();
+    final haField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const ValueKey('elev-lev-ha')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(haField.controller!.text, '50.186');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Android tablet landscape uses spacious 7-col (3:4.8) split and mode popover',
+      (tester) async {
+    tester.view.physicalSize = const Size(1024, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.chinese);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            home: const ElevationCalcPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final modeSeg = find.byKey(const ValueKey('elevation-calc-mode'));
+    expect(modeSeg, findsOneWidget);
+    expect(find.descendant(of: modeSeg, matching: find.text('计算')),
+        findsOneWidget);
+    expect(find.descendant(of: modeSeg, matching: find.text('换算')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-sin')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-7')), findsOneWidget);
+    // 校验横屏 3:4.8 分栏中右侧数字键显著宽于左侧科学键且呈舒展宽胶囊（宽/高 >= 1.5）
+    final sinRect = tester.getRect(find.byKey(const ValueKey('pad-sin')));
+    final sevenRect = tester.getRect(find.byKey(const ValueKey('pad-7')));
+    expect(sevenRect.width, greaterThan(sinRect.width));
+    expect(sevenRect.width / sevenRect.height, greaterThanOrEqualTo(1.5));
+
+    // 横屏点击顶部「换算」直达换算页，顶部「计算」常驻一键秒切回
+    await tester.tap(find.descendant(of: modeSeg, matching: find.text('换算')));
+    await tester.pumpAndSettle();
+    expect(find.text('水准单站与转点高程'), findsOneWidget);
+    await tester.tap(find.descendant(of: modeSeg, matching: find.text('计算')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pad-sin')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ColorOS floating narrow window (280x480) fits with zero overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(280, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.chinese);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            home: const ElevationCalcPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('elevation-calc-mode')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-9')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pad-9')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('elev-display'))).data,
+      '9',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Tablet portrait (800x1280) renders 6x5 sci above 4x5 wide capsules with clean Deg baseline',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.chinese);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            home: const ElevationCalcPage(initialTab: 'scientific'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 左下基线纯文本角制，无浮动 DEG 胶囊
+    expect(find.text('DEG'), findsNothing);
+    expect(find.byKey(const ValueKey('calc-angle-indicator')), findsOneWidget);
+    expect(find.text('Deg'), findsOneWidget);
+
+    // 校验 6×5 科学键在上方，4×5 宽胶囊数字键在下方且全宽对齐
+    final sinRect = tester.getRect(find.byKey(const ValueKey('pad-sin')));
+    final sevenRect = tester.getRect(find.byKey(const ValueKey('pad-7')));
+    final eqRect = tester.getRect(find.byKey(const ValueKey('pad-=')));
+    final dispRect = tester.getRect(find.byKey(const ValueKey('elev-display')));
+    expect(sinRect.bottom, lessThan(sevenRect.top));
+    expect(sevenRect.width / sevenRect.height, greaterThanOrEqualTo(1.8));
+    expect(eqRect.right, greaterThanOrEqualTo(770));
+    expect((eqRect.right - dispRect.right).abs(), lessThanOrEqualTo(12));
+    expect(tester.takeException(), isNull);
   });
 }

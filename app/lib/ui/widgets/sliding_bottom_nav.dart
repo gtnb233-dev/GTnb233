@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import 'haptics.dart';
 
 /// Previews a destination while dragging across the bar and selects it on release.
 class SlidingBottomNav extends StatefulWidget {
@@ -29,9 +30,15 @@ class SlidingBottomNav extends StatefulWidget {
 
 class _SlidingBottomNavState extends State<SlidingBottomNav> {
   double? _dragIndex;
+  int? _lastHapticSlot;
 
   void _clearDrag() {
-    if (_dragIndex != null) setState(() => _dragIndex = null);
+    if (_dragIndex != null) {
+      setState(() {
+        _dragIndex = null;
+        _lastHapticSlot = null;
+      });
+    }
   }
 
   @override
@@ -81,6 +88,11 @@ class _SlidingBottomNavState extends State<SlidingBottomNav> {
           final dx = rtl ? width - position.dx : position.dx;
           final target =
               (dx / slotWidth - 0.5).clamp(0.0, widget.itemCount - 1.0);
+          final rounded = target.round();
+          if (_lastHapticSlot != null && _lastHapticSlot != rounded) {
+            SurveyHaptics.selection(context);
+          }
+          _lastHapticSlot = rounded;
           setState(() => _dragIndex = target);
         }
 

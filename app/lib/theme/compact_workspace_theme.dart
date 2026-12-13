@@ -54,6 +54,28 @@ ThemeData workspaceTheme(
       ),
     ),
     dividerTheme: theme.dividerTheme.copyWith(color: line),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        elevation: 0,
+        shape: const StadiumBorder(),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        elevation: 0,
+        side: BorderSide(color: line, width: 1.0),
+        shape: const StadiumBorder(),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(shape: const StadiumBorder()),
+    ),
+    chipTheme: theme.chipTheme.copyWith(
+      shape: const StadiumBorder(),
+      side: BorderSide(color: line, width: 1.0),
+    ),
     inputDecorationTheme: theme.inputDecorationTheme.copyWith(
       filled: true,
       fillColor: fill,

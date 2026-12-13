@@ -182,30 +182,10 @@ class SurveyForms {
     DateTime? date,
     List<String>? precautions,
   }) {
-    final cells = <XlsxCell>[];
-    final merges = <XlsxMerge>[];
-    final rowHeights = <int, double>{};
-
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
-    }
-
-    void merge(int r1, int c1, int r2, int c2) =>
-        merges.add(XlsxMerge(r1, c1, r2, c2));
+    final form = _FormBuilder();
+    final add = form.add;
+    final merge = form.merge;
+    final rowHeights = form.rowHeights;
 
     final dateStr = _todayLabel(date);
     final segCount = segmentLengthsM.length;
@@ -471,21 +451,10 @@ class SurveyForms {
       5: 15.0,
       6: 13.5,
     };
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: levColWidths,
-      rowHeights: rowHeights,
-    );
-
-    return XlsxSheetData(
+    return form.build(
       sheetName: sheetName,
-      cells: cells,
-      merges: merges,
       colWidths: levColWidths,
-      rowHeights: resolvedRowHeights,
       landscape: false,
-      tableOuterStartRow: 3,
       tableOuterEndRow: rNoteEnd,
       tableOuterEndCol: 6,
       sketches: <XlsxSketchArea>[
@@ -524,30 +493,10 @@ class SurveyForms {
     DateTime? date,
     Uint8List? sketchPngBytes,
   }) {
-    final cells = <XlsxCell>[];
-    final merges = <XlsxMerge>[];
-    final rowHeights = <int, double>{};
-
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
-    }
-
-    void merge(int r1, int c1, int r2, int c2) =>
-        merges.add(XlsxMerge(r1, c1, r2, c2));
+    final form = _FormBuilder();
+    final add = form.add;
+    final merge = form.merge;
+    final rowHeights = form.rowHeights;
 
     final dateStr = _todayLabel(date);
     final kindStr = closed ? '闭合导线' : '附合导线';
@@ -941,21 +890,10 @@ class SurveyForms {
       12: 12.5,
       13: 12.5,
     };
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: travColWidths,
-      rowHeights: rowHeights,
-    );
-
-    return XlsxSheetData(
+    return form.build(
       sheetName: '$kindStr计算表',
-      cells: cells,
-      merges: merges,
       colWidths: travColWidths,
-      rowHeights: resolvedRowHeights,
       landscape: true,
-      tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
       tableOuterEndCol: 13,
       sketches: <XlsxSketchArea>[
@@ -1001,30 +939,10 @@ class SurveyForms {
     required int secDigits,
     DateTime? date,
   }) {
-    final cells = <XlsxCell>[];
-    final merges = <XlsxMerge>[];
-    final rowHeights = <int, double>{};
-
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
-    }
-
-    void merge(int r1, int c1, int r2, int c2) =>
-        merges.add(XlsxMerge(r1, c1, r2, c2));
+    final form = _FormBuilder();
+    final add = form.add;
+    final merge = form.merge;
+    final rowHeights = form.rowHeights;
 
     final dateStr = _todayLabel(date);
     final isAngleMode = table != null;
@@ -1180,21 +1098,10 @@ class SurveyForms {
       3: 22.0,
       4: 16.0,
     };
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: interColWidths,
-      rowHeights: rowHeights,
-    );
-
-    return XlsxSheetData(
+    return form.build(
       sheetName: '交会坐标计算表',
-      cells: cells,
-      merges: merges,
       colWidths: interColWidths,
-      rowHeights: resolvedRowHeights,
       landscape: false,
-      tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
       tableOuterEndCol: 4,
       sketches: <XlsxSketchArea>[
@@ -1227,30 +1134,10 @@ class SurveyForms {
     String sketchTitle = '曲线示意图：',
     DateTime? date,
   }) {
-    final cells = <XlsxCell>[];
-    final merges = <XlsxMerge>[];
-    final rowHeights = <int, double>{};
-
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
-    }
-
-    void merge(int r1, int c1, int r2, int c2) =>
-        merges.add(XlsxMerge(r1, c1, r2, c2));
+    final form = _FormBuilder();
+    final add = form.add;
+    final merge = form.merge;
+    final rowHeights = form.rowHeights;
 
     final dateStr = _todayLabel(date);
 
@@ -1353,21 +1240,10 @@ class SurveyForms {
       2: 18.0,
       3: 28.0,
     };
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: curveColWidths,
-      rowHeights: rowHeights,
-    );
-
-    return XlsxSheetData(
+    return form.build(
       sheetName: '曲线计算表',
-      cells: cells,
-      merges: merges,
       colWidths: curveColWidths,
-      rowHeights: resolvedRowHeights,
       landscape: false,
-      tableOuterStartRow: 3,
       tableOuterEndRow: rCalcEnd,
       tableOuterEndCol: 3,
       sketches: <XlsxSketchArea>[
@@ -1394,30 +1270,10 @@ class SurveyForms {
     bool? landscape,
     DateTime? date,
   }) {
-    final cells = <XlsxCell>[];
-    final merges = <XlsxMerge>[];
-    final rowHeights = <int, double>{};
-
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
-    }
-
-    void merge(int r1, int c1, int r2, int c2) =>
-        merges.add(XlsxMerge(r1, c1, r2, c2));
+    final form = _FormBuilder();
+    final add = form.add;
+    final merge = form.merge;
+    final rowHeights = form.rowHeights;
 
     var maxCols = 3;
     for (final row in table.rows) {
@@ -1582,21 +1438,10 @@ class SurveyForms {
       widths[c] = w.clamp(10.0, 28.0);
     }
 
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: widths,
-      rowHeights: rowHeights,
-    );
-
-    return XlsxSheetData(
+    return form.build(
       sheetName: rawTitle.isEmpty ? '成果计算表' : rawTitle,
-      cells: cells,
-      merges: merges,
       colWidths: widths,
-      rowHeights: resolvedRowHeights,
       landscape: landscape ?? (maxCols >= 6),
-      tableOuterStartRow: 3,
       tableOuterEndRow: outerEndRow,
       tableOuterEndCol: lastCol,
       sketches: sketches,
@@ -1609,5 +1454,62 @@ class SurveyForms {
       w += rune > 0x2E80 ? 2.0 : 1.05;
     }
     return w;
+  }
+}
+
+// PNG 与 XLSX 共享同一套单元格、合并区域和自动行高，避免模板各自偏离。
+class _FormBuilder {
+  final cells = <XlsxCell>[];
+  final merges = <XlsxMerge>[];
+  final rowHeights = <int, double>{};
+
+  void add(
+    int r,
+    int c,
+    String v, {
+    XlsxCellStyle style = XlsxCellStyle.cellCenter,
+    bool forceString = false,
+  }) {
+    cells.add(
+      XlsxCell(
+        row: r,
+        col: c,
+        value: v,
+        style: style,
+        forceString: forceString,
+      ),
+    );
+  }
+
+  void merge(int r1, int c1, int r2, int c2) =>
+      merges.add(XlsxMerge(r1, c1, r2, c2));
+
+  XlsxSheetData build({
+    required String sheetName,
+    required Map<int, double> colWidths,
+    required bool landscape,
+    required int tableOuterEndRow,
+    required int tableOuterEndCol,
+    required List<XlsxSketchArea> sketches,
+    List<XlsxEmbeddedImage> images = const [],
+  }) {
+    return XlsxSheetData(
+      sheetName: sheetName,
+      cells: cells,
+      merges: merges,
+      colWidths: colWidths,
+      rowHeights: XlsxRowHeightEstimator.resolve(
+        cells: cells,
+        merges: merges,
+        colWidths: colWidths,
+        rowHeights: rowHeights,
+      ),
+      landscape: landscape,
+      tableOuterStartRow: 3,
+      tableOuterEndRow: tableOuterEndRow,
+      tableOuterEndCol: tableOuterEndCol,
+      sketches: sketches,
+      images: images,
+    );
   }
 }

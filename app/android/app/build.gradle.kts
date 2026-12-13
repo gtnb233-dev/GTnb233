@@ -41,7 +41,12 @@ if (hasReleaseSigning) {
 
 android {
     namespace = "cn.survey.survey_pro"
-    compileSdk = flutter.compileSdkVersion
+    // 目标兼容 Android 17（API 37.0），最低支持 Android 10（API 29）。
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -51,8 +56,8 @@ android {
 
     defaultConfig {
         applicationId = "cn.survey.survey_pro"
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 29
+        targetSdk = 37
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -87,6 +92,13 @@ android {
             }
             // 交给 Flutter Gradle 插件按构建模式决定（release 默认开 R8 压缩与资源收缩）。
             // 显式写 false 会让 dex 从 ~1 MB 膨胀到 ~8.8 MB、res 全量保留。
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // 开启原生 .so 库 ZIP 压缩，大幅降低直装 APK 下载与分享体积。
+            useLegacyPackaging = true
         }
     }
 }

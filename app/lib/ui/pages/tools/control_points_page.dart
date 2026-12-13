@@ -1,17 +1,23 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:survey_core/survey_core.dart' show fmt;
 
 import '../../../export/export_service.dart';
 import '../../../l10n/survey_strings.dart';
+import '../../../nav/tools.dart';
 import '../../../platform/native_bridge_contract.dart';
 import '../../../state/control_points.dart';
+import '../../../state/drafts.dart';
 import '../../../state/live_plot_controller.dart';
 import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../../theme/workspace_layout.dart';
 import '../../page_scaffold.dart';
+import '../../tool_router.dart';
+import '../../widgets/gnss_chip.dart';
 import '../../widgets/outline_symbol.dart';
 import '../../widgets/widgets.dart';
 import '../../widgets/workspace_commands.dart';
@@ -23,8 +29,68 @@ String _l(BuildContext context, String zh, String en) {
   return translated == zh ? en : translated;
 }
 
+/// 点库和 GNSS 都返回米。选择器关闭时重新读取显示单位，避免把米直接写入毫米输入框。
+CoordinatePairInput controlPointInput(
+  BuildContext context, {
+  required String title,
+  required TextEditingController xController,
+  required TextEditingController yController,
+  required VoidCallback onChanged,
+  FocusNode? xFocusNode,
+  FocusNode? yFocusNode,
+  VoidCallback? onFieldSubmitted,
+  String? labelPrefix,
+  bool allowGnss = false,
+}) {
+  void fill(double x, double y) {
+    if (!context.mounted) return;
+    final settings = SettingsScope.read(context);
+    final unit = settings.lengthUnit;
+    final digits = unit.displayDigits(settings.coordDigits);
+    xController.text = fmt(unit.fromMeters(x), digits);
+    yController.text = fmt(unit.fromMeters(y), digits);
+    onChanged();
+  }
+
+  final pick = IconButton(
+    tooltip: SurveyStrings.of(context).languageCode == 'zh'
+        ? '从控制点库选择'
+        : 'Pick from control points',
+    icon: const Icon(Icons.place_outlined, size: 18),
+    onPressed: () async {
+      final point = await showControlPointPicker(context);
+      if (point != null) fill(point.x, point.y);
+    },
+  );
+  final prefix = labelPrefix ?? title;
+  return CoordinatePairInput(
+    title: title,
+    xController: xController,
+    yController: yController,
+    xFocusNode: xFocusNode,
+    yFocusNode: yFocusNode,
+    xLabel: '$prefix X',
+    yLabel: '$prefix Y',
+    lengthUnit: SettingsScope.read(context).lengthUnit,
+    onChanged: onChanged,
+    onFieldSubmitted: onFieldSubmitted,
+    trailing: allowGnss
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GnssSampleChip(onSample: (x, y, _) => fill(x, y)),
+              pick,
+            ],
+          )
+        : pick,
+  );
+}
+
 /// Opens a reusable modal/bottom-sheet picker to select a [ControlPoint] in 1 tap.
-Future<ControlPoint?> showControlPointPicker(BuildContext context) async {
+Future<ControlPoint?> showControlPointPicker(
+  BuildContext context, {
+  String? title,
+}) async {
   final store = ControlPointScope.maybeRead(context);
   if (store != null && !store.loaded) {
     await store.load();
@@ -35,7 +101,7 @@ Future<ControlPoint?> showControlPointPicker(BuildContext context) async {
   if (isNarrow) {
     return showWorkspaceBottomSheet<ControlPoint>(
       context,
-      (_) => const _ControlPointPickerSheet(isSheet: true),
+      (_) => _ControlPointPickerSheet(isSheet: true, title: title),
     );
   }
   return showDialog<ControlPoint>(
@@ -44,16 +110,17 @@ Future<ControlPoint?> showControlPointPicker(BuildContext context) async {
       backgroundColor: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
-        child: const _ControlPointPickerSheet(isSheet: false),
+        child: _ControlPointPickerSheet(isSheet: false, title: title),
       ),
     ),
   );
 }
 
 class _ControlPointPickerSheet extends StatefulWidget {
-  const _ControlPointPickerSheet({required this.isSheet});
+  const _ControlPointPickerSheet({required this.isSheet, this.title});
 
   final bool isSheet;
+  final String? title;
 
   @override
   State<_ControlPointPickerSheet> createState() =>
@@ -113,7 +180,7 @@ class _ControlPointPickerSheetState extends State<_ControlPointPickerSheet> {
                 children: [
                   Expanded(
                     child: LocalText(
-                      '选择控制点',
+                      widget.title ?? '选择控制点',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -250,6 +317,108 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
   String _query = '';
   String? _selectedGroup;
   bool _requestedLoad = false;
+  bool _multiSelect = false;
+  final Set<String> _selectedIds = <String>{};
+
+  Future<void> _dispatchSelectedToTool(
+    ControlPointStore store,
+    String toolId,
+  ) async {
+    final chosen = store.points
+        .where((p) => _selectedIds.contains(p.id))
+        .toList(growable: false);
+    if (chosen.isEmpty) {
+      SurveyToast.info(context, context.tr('请先勾选至少一个控制点'));
+      return;
+    }
+    final drafts = DraftScope.maybeRead(context);
+    final settings = SettingsScope.maybeRead(context);
+    final u = settings?.lengthUnit ?? LengthUnit.meter;
+    final d = u.displayDigits(settings?.coordDigits ?? 3);
+    String fLen(double m) => u.fromMeters(m).toStringAsFixed(d);
+    if (drafts != null) {
+      final pointLines = [
+        for (final p in chosen) '${p.name}, ${fLen(p.x)}, ${fLen(p.y)}',
+      ].join('\n');
+      switch (toolId) {
+        case 'batch_stakeout':
+          await drafts.applyExternalFields(
+            'batch_stakeout',
+            {'targets': pointLines},
+            replace: false,
+          );
+        case 'area':
+          await drafts.applyExternalFields(
+            'area',
+            {'points': pointLines},
+            replace: false,
+          );
+        case 'cass_dat':
+          final cassLines = [
+            for (final p in chosen)
+              '${p.name}, ${p.x.toStringAsFixed(3)}, ${p.y.toStringAsFixed(3)}, ${(p.h ?? 0).toStringAsFixed(3)}',
+          ].join('\n');
+          await drafts.applyExternalFields(
+            'cass_dat',
+            {'input': cassLines},
+            replace: false,
+          );
+        case 'traverse':
+          final fields = <String, String>{
+            'sx': fLen(chosen.first.x),
+            'sy': fLen(chosen.first.y),
+          };
+          if (chosen.length >= 2) {
+            fields['ex'] = fLen(chosen.last.x);
+            fields['ey'] = fLen(chosen.last.y);
+          }
+          await drafts.applyExternalFields('traverse', fields, replace: false);
+      }
+    }
+    if (!mounted) return;
+    final tool = toolById(toolId);
+    setState(() {
+      _multiSelect = false;
+      _selectedIds.clear();
+    });
+    if (tool != null) {
+      SurveyToast.success(
+        context,
+        context.tr('已发送 {count} 个控制点到 {tool}', {
+          'count': '${chosen.length}',
+          'tool': context.tr(tool.title),
+        }),
+      );
+      unawaited(openTool(context, tool));
+    }
+  }
+
+  void _syncLivePlotWithControlPoints(ControlPointStore store) {
+    final controller = LivePlotScope.maybeRead(context);
+    if (controller == null || !mounted) return;
+    final points = _filtered(store);
+    controller.updateSnapshot(
+      LivePlotSnapshot(
+        title: context.tr('控制点库'),
+        sourceToolId: 'control_points',
+        sourceLabel: _selectedGroup ?? context.tr('控制点库'),
+        sourceKind: LivePlotSourceKind.controlPoints,
+        points: [
+          for (final p in points)
+            LivePlotPointData(
+              x: p.x,
+              y: p.y,
+              label: p.name,
+              emphasis: true,
+              draggable: false,
+            ),
+        ],
+        surveyNorthUp: true,
+        unit: 'm',
+      ),
+      sourceKind: LivePlotSourceKind.controlPoints,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -257,8 +426,16 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
     if (!_requestedLoad) {
       _requestedLoad = true;
       final store = ControlPointScope.maybeRead(context);
-      if (store != null && !store.loaded) {
-        store.load();
+      if (store != null) {
+        if (!store.loaded) {
+          unawaited(store.load().then((_) {
+            if (mounted) _syncLivePlotWithControlPoints(store);
+          }));
+        } else {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _syncLivePlotWithControlPoints(store);
+          });
+        }
       }
     }
   }
@@ -975,8 +1152,92 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
                   label: Text(
                       _l(context, '投影到 LivePlot', 'Project to LivePlot')),
                 ),
+                OutlinedButton.icon(
+                  key: const ValueKey('cp-multiselect-toggle'),
+                  onPressed: () => setState(() {
+                    _multiSelect = !_multiSelect;
+                    if (!_multiSelect) _selectedIds.clear();
+                  }),
+                  icon: Icon(
+                    _multiSelect
+                        ? Icons.check_box_outlined
+                        : Icons.send_outlined,
+                    size: 17,
+                  ),
+                  label: Text(
+                    context.tr(_multiSelect ? '完成多选' : '多选发往工具'),
+                  ),
+                ),
               ],
             ),
+            if (_multiSelect) ...[
+              const SizedBox(height: Insets.s),
+              Container(
+                key: const ValueKey('cp-dispatch-bar'),
+                padding: const EdgeInsets.all(Insets.s),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(Radii.field),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.3),
+                    width: 0.8,
+                  ),
+                ),
+                child: Wrap(
+                  spacing: Insets.xs,
+                  runSpacing: Insets.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      context.tr('已选 {count} 点，发往：',
+                          {'count': '${_selectedIds.length}'}),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        if (_selectedIds.length == filtered.length) {
+                          _selectedIds.clear();
+                        } else {
+                          _selectedIds.addAll(filtered.map((e) => e.id));
+                        }
+                      }),
+                      child: Text(
+                        context.tr(_selectedIds.length == filtered.length
+                            ? '取消全选'
+                            : '全选'),
+                      ),
+                    ),
+                    for (final (id, lbl) in const [
+                      ('batch_stakeout', '批量放样'),
+                      ('area', '多边形面积'),
+                      ('cass_dat', 'CASS 转换'),
+                      ('traverse', '导线起算'),
+                    ])
+                      FilledButton.tonal(
+                        key: ValueKey('cp-dispatch-$id'),
+                        onPressed: _selectedIds.isEmpty
+                            ? null
+                            : () => _dispatchSelectedToTool(store, id),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
+                        child: Text(
+                          context.tr(lbl),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: Insets.l),
@@ -1006,9 +1267,29 @@ class _ControlPointsPageState extends State<ControlPointsPage> {
           for (final p in filtered) ...[
             SurfaceCard(
               margin: const EdgeInsets.only(bottom: Insets.s),
-              onTap: () => _openEditor(store, existing: p),
+              onTap: _multiSelect
+                  ? () => setState(() {
+                        if (!_selectedIds.remove(p.id)) {
+                          _selectedIds.add(p.id);
+                        }
+                      })
+                  : () => _openEditor(store, existing: p),
               child: Row(
                 children: [
+                  if (_multiSelect) ...[
+                    Checkbox(
+                      key: ValueKey('cp-select-${p.name}'),
+                      value: _selectedIds.contains(p.id),
+                      onChanged: (v) => setState(() {
+                        if (v == true) {
+                          _selectedIds.add(p.id);
+                        } else {
+                          _selectedIds.remove(p.id);
+                        }
+                      }),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

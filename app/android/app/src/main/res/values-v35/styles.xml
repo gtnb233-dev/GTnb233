@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 15-17 (API 35-37) 强制 Edge-to-Edge，移除已废弃的系统栏着色彩条属性。 -->
+    <style name="SurveyLaunchBase" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowLightStatusBar">@bool/survey_start_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/survey_start_light_bars</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>

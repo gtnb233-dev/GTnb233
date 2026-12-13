@@ -8,6 +8,7 @@ import 'package:survey_core/survey_core.dart';
 import '../../app_info.dart';
 import '../../export/export_service.dart';
 import '../../l10n/survey_strings.dart';
+import '../../platform/native_bridge_contract.dart';
 import '../../state/drafts.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
@@ -191,7 +192,28 @@ class _WindowsSettingsModalState extends State<_WindowsSettingsModal> {
                     Expanded(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(28),
-                        child: _buildSectionBody(context, borderColor),
+                        child: Builder(
+                          builder: (context) {
+                            final reduceMotion =
+                                MediaQuery.disableAnimationsOf(context);
+                            final body = _buildSectionBody(context, borderColor);
+                            if (reduceMotion) return body;
+                            return TweenAnimationBuilder<double>(
+                              key: ValueKey('settings-pane-${_section.id}'),
+                              duration: Motion.quick,
+                              curve: Motion.ease,
+                              tween: Tween(begin: 0.0, end: 1.0),
+                              child: body,
+                              builder: (context, t, child) => Opacity(
+                                opacity: t.clamp(0.0, 1.0),
+                                child: Transform.translate(
+                                  offset: Offset(0, (1 - t) * 3.0),
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ],
@@ -303,13 +325,28 @@ class _WindowsSettingsModalState extends State<_WindowsSettingsModal> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              context.tr(_section.label),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : Motion.quick,
+              switchInCurve: Motion.ease,
+              switchOutCurve: Motion.exitCurve,
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  ...previousChildren,
+                  if (currentChild != null) currentChild,
+                ],
+              ),
+              child: Text(
+                context.tr(_section.label),
+                key: ValueKey('settings-title-${_section.id}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
             ),
           ),
           Semantics(
@@ -445,6 +482,25 @@ class _WindowsSettingsModalState extends State<_WindowsSettingsModal> {
               key: const ValueKey('windows-settings-glass-nav'),
               value: settings.floatingGlassNav,
               onChanged: (v) => unawaited(settings.setGlassNav(v)),
+            ),
+          ),
+          _SettingsRow(
+            label: context.tr('屏幕帧率'),
+            control: ValueListenableBuilder<double?>(
+              valueListenable: NativeWindowBridge.refreshRateListenable,
+              builder: (context, hz, _) {
+                final text = hz != null
+                    ? '${context.tr('跟随系统')} · ${hz.round()} Hz'
+                    : context.tr('跟随系统');
+                return Text(
+                  text,
+                  key: const ValueKey('windows-settings-refresh-rate'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                );
+              },
             ),
           ),
           _SettingsRow(

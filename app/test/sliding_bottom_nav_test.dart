@@ -5,7 +5,6 @@ import 'package:survey_pro/main.dart';
 import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
-import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/widgets/glass_nav.dart';
 import 'package:survey_pro/ui/widgets/sliding_bottom_nav.dart';
 
@@ -33,7 +32,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(
-        of: find.byType(GlassNavBar), matching: find.text('工具库')));
+        of: find.byType(GlassNavBar), matching: find.text('LivePlot')));
     await tester.pumpAndSettle();
 
     final barFinder = find.byType(SlidingBottomNav);
@@ -45,49 +44,41 @@ void main() {
     Offset atSlot(double slot) =>
         Offset(bar.left + bar.width * (slot + 0.5) / 4, bar.center.dy);
 
-    expect(selectedIndex(), 1);
-    expect(indicatorX(), closeTo(atSlot(1).dx, 1));
+    expect(selectedIndex(), 2);
+    expect(indicatorX(), closeTo(atSlot(2).dx, 1));
     final restingWidth = tester.getSize(indicator).width;
-    final drag = await tester.startGesture(atSlot(1));
-    await drag.moveTo(atSlot(2.5));
-    await drag.moveTo(atSlot(1.7));
+    final drag = await tester.startGesture(atSlot(2));
+    await drag.moveTo(atSlot(0.5));
     await drag.moveTo(atSlot(1.3));
+    await drag.moveTo(atSlot(1.7));
     await tester.pump();
-    expect(indicatorX(), closeTo(atSlot(1.3).dx, 1));
+    expect(indicatorX(), closeTo(atSlot(1.7).dx, 1));
     expect(
       tester.getSize(indicator).width,
       greaterThan(restingWidth),
     );
-    expect(selectedIndex(), 1);
+    expect(selectedIndex(), 2);
 
     await drag.up();
     await tester.pumpAndSettle();
-    expect(selectedIndex(), 1);
-    expect(indicatorX(), closeTo(atSlot(1).dx, 1));
-    expect(tester.getSize(indicator).width, restingWidth);
-    expect(
-      find
-          .descendant(
-            of: find.byType(ToolsPage),
-            matching: find.byType(TextField),
-          )
-          .hitTestable(),
-      findsOneWidget,
-    );
-
-    final cancelled = await tester.startGesture(atSlot(1));
-    await cancelled.moveTo(atSlot(2.5));
-    await cancelled.moveTo(atSlot(2));
-    await tester.pump();
+    expect(selectedIndex(), 2);
     expect(indicatorX(), closeTo(atSlot(2).dx, 1));
+    expect(tester.getSize(indicator).width, restingWidth);
+    expect(find.text('实时坐标图'), findsOneWidget);
+
+    final cancelled = await tester.startGesture(atSlot(2));
+    await cancelled.moveTo(atSlot(0.5));
+    await cancelled.moveTo(atSlot(1));
+    await tester.pump();
+    expect(indicatorX(), closeTo(atSlot(1).dx, 1));
     await cancelled.cancel();
     await tester.pumpAndSettle();
-    expect(selectedIndex(), 1);
-    expect(indicatorX(), closeTo(atSlot(1).dx, 1));
+    expect(selectedIndex(), 2);
+    expect(indicatorX(), closeTo(atSlot(2).dx, 1));
 
-    await tester.dragFrom(atSlot(1), const Offset(0, -80));
+    await tester.dragFrom(atSlot(2), const Offset(0, -80));
     await tester.pumpAndSettle();
-    expect(selectedIndex(), 1);
+    expect(selectedIndex(), 2);
 
     final settingsTab = find.descendant(
       of: barFinder,
@@ -97,5 +88,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(selectedIndex(), 3);
     expect(indicatorX(), closeTo(atSlot(3).dx, 1));
+
+    final calcTab = find.descendant(
+      of: barFinder,
+      matching: find.text('计算器'),
+    );
+    await tester.tap(calcTab);
+    await tester.pumpAndSettle();
+    expect(find.byType(GlassNavBar), findsNothing);
+    expect(find.byKey(const ValueKey('calc-exit-to-home')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('calc-exit-to-home')));
+    await tester.pumpAndSettle();
+    expect(find.byType(GlassNavBar), findsOneWidget);
+    expect(selectedIndex(), 0);
   });
 }

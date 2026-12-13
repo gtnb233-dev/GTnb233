@@ -102,6 +102,7 @@ void main() {
   }
 
   testWidgets('土方方格网逐格明细（25 格 + 导出按钮）在 320×640 / 1.3 倍字体下不溢出', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await _pumpPage(tester, const EarthworkPage());
     await tester.tap(find.text('方格网法'));
     await tester.pumpAndSettle();
@@ -122,6 +123,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('表格'));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 250));
+    await waitForSurveyResults(tester);
     expect(find.text('四角施工高度'), findsOneWidget);
     expect(find.byType(ExportCsvButton), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -277,10 +280,10 @@ void main() {
         find.descendant(
             of: header,
             matching: find.byKey(const ValueKey('measurement-units-button'))),
-        findsOneWidget);
+        findsNothing);
     expect(find.descendant(of: header, matching: find.byTooltip('更多操作')),
         findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('measurement-length-segment')));
+    await tester.tap(find.byKey(const ValueKey('inline-length-cm')));
     await tester.pumpAndSettle();
     expect(settings.lengthUnit.symbol, 'cm');
 
@@ -403,13 +406,14 @@ void main() {
       final bottomNav =
           find.byKey(const ValueKey('android-portrait-bottom-nav'));
       final wide = size.width > size.height;
+      final isTablet = size.shortestSide >= 600 && size.width >= 720;
       expect(desktopBar, findsNothing);
       expect(dock, findsNothing);
       expect(rootHeader, findsNothing);
       expect(bottomNav, findsNothing);
       expect(find.byType(Drawer, skipOffstage: false), findsNothing);
-      final overlay = !wide || size.width < 720;
-      expect(tester.getRect(sidebar).top, wide ? 24 : 0);
+      final overlay = !isTablet && (!wide || size.width < 720);
+      expect(tester.getRect(sidebar).top, (wide || isTablet) ? 24 : 0);
       final content = find.byKey(const ValueKey('workspace-content'));
       expect(tester.getRect(content).left,
           overlay ? 0 : tester.getRect(sidebar).right);
@@ -459,10 +463,10 @@ void main() {
   }
 
   testWidgets(
-      'Android portrait tablet fades one tab at a time and slides the indicator',
+      'Android portrait phone fades one tab at a time and slides the indicator',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final settings = AppSettings();
@@ -479,32 +483,40 @@ void main() {
     Finder tab(String title) =>
         find.descendant(of: nav, matching: find.text(title));
     final initial = tester.getCenter(indicator).dx;
-    expect(tester.getCenter(nav).dx, closeTo(400, 1));
-    await tester.tap(tab('工具库'));
+    expect(tester.getCenter(nav).dx, closeTo(195, 1));
+    // 验证底栏 4 槽位：首页 | 计算器 | LivePlot | 设置，且切 LivePlot 淡入与指示条滑动流畅
+    await tester.tap(tab('LivePlot'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
     expect(find.byType(HomePage), findsOneWidget);
-    expect(find.byType(ToolsPage), findsNothing);
+    expect(find.byType(WorkspaceLivePlotPanel), findsNothing);
     await tester.pump(const Duration(milliseconds: 40));
     expect(find.byType(HomePage), findsNothing);
-    expect(find.byType(ToolsPage), findsOneWidget);
-    final toolOpacity = find
-        .ancestor(of: find.byType(ToolsPage), matching: find.byType(Opacity))
+    expect(find.byType(WorkspaceLivePlotPanel), findsOneWidget);
+    final plotOpacity = find
+        .ancestor(
+          of: find.byType(WorkspaceLivePlotPanel),
+          matching: find.byType(Opacity),
+        )
         .first;
-    expect(tester.widget<Opacity>(toolOpacity).opacity,
+    expect(tester.widget<Opacity>(plotOpacity).opacity,
         inExclusiveRange(0.0, 1.0));
     expect(tester.getCenter(indicator).dx, greaterThan(initial));
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsNothing);
-    await tester.tap(tab('LivePlot'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspaceLivePlotPanel), findsOneWidget);
     await tester.tap(tab('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
-    await tester.tap(tab('首页'));
+    // 点击「计算器」全屏隐藏底栏释放按键面积，点左上角返回按钮一键回首页
+    await tester.tap(tab('计算器'));
+    await tester.pumpAndSettle();
+    expect(nav, findsNothing);
+    final exitCalc = find.byKey(const ValueKey('calc-exit-to-home'));
+    expect(exitCalc, findsOneWidget);
+    await tester.tap(exitCalc);
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
+    expect(nav, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -526,5 +538,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'Overflow in $lang');
     }
+  });
+
+  testWidgets('Android 平板横屏展开贴边右侧手风琴侧边栏（含 LivePlot 与控制点速查）',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.chinese);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: SurveyApp(settings: settings, drafts: DraftStore()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('workspace-liveplot-split')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('rail-liveplot')));
+    await tester.pumpAndSettle();
+
+    final split = find.byKey(const ValueKey('workspace-liveplot-split'));
+    expect(split, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: split,
+        matching: find.byKey(const ValueKey('workspace-framed-canvas')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(WorkspaceAccordionSidebar), findsOneWidget);
+    expect(find.byType(WorkspaceLivePlotPanel), findsOneWidget);
+    expect(find.byKey(const ValueKey('accordion-section-points')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('accordion-section-control-points')),
+      findsOneWidget,
+    );
+
+    // Expanding control-point search and toggling left sidebar preserves accordion state.
+    await tester.tap(find.byKey(const ValueKey('accordion-toggle-control-points')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('accordion-cp-search')),
+      'BM1',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sidebar-toggle-btn')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byKey(const ValueKey('accordion-cp-search')))
+          .controller!
+          .text,
+      'BM1',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('accordion-sidebar-close')));
+    await tester.pumpAndSettle();
+    expect(split, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

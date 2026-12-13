@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/survey_strings.dart';
 import '../../theme/tokens.dart';
-import 'liquid_glass.dart';
+import '../../theme/workspace_layout.dart';
 import 'compact_controls.dart';
+import 'haptics.dart';
+import 'liquid_glass.dart';
 import 'value_reveal.dart';
 
 /// 卡片基调。
@@ -19,7 +21,7 @@ enum CardTone {
 }
 
 /// 通用卡片。FlClash 的卡片靠底色分层与细边框，而不是投影。
-class SurfaceCard extends StatelessWidget {
+class SurfaceCard extends StatefulWidget {
   const SurfaceCard({
     super.key,
     required this.child,
@@ -44,16 +46,24 @@ class SurfaceCard extends StatelessWidget {
   final double glowOpacity;
 
   @override
+  State<SurfaceCard> createState() => _SurfaceCardState();
+}
+
+class _SurfaceCardState extends State<SurfaceCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isLight = scheme.brightness == Brightness.light;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     // 卡片底色跟着主题的 cardTheme 走，而不是写死白色：
     // 经典风格 cardTheme 是白（FlClash 的观感），Miuix / Material 是 tonal 容器色，
     // 这样莫奈换种子时浅色下卡片也会跟着染色。
     final cardColor = theme.cardTheme.color ?? scheme.surfaceContainerLow;
     final plainCard = cardColor == Colors.white;
-    final bg = switch (tone) {
+    final bg = switch (widget.tone) {
       CardTone.normal => cardColor,
       CardTone.raised =>
         isLight && plainCard ? Colors.white : scheme.surfaceContainerHigh,
@@ -64,44 +74,81 @@ class SurfaceCard extends StatelessWidget {
     final shapeSide = theme.cardTheme.shape is OutlinedBorder
         ? (theme.cardTheme.shape! as OutlinedBorder).side
         : BorderSide.none;
-    final border = shapeSide != BorderSide.none
+    final baseBorder = shapeSide != BorderSide.none
         ? shapeSide
         : BorderSide(
             color: scheme.outlineVariant,
             width: 1.0,
           );
+    final interactive = widget.onTap != null;
+    final activeHover = interactive && _hovered;
+    final border = activeHover
+        ? baseBorder.copyWith(
+            color: Color.alphaBlend(
+              scheme.primary.withValues(alpha: isLight ? 0.32 : 0.40),
+              baseBorder.color,
+            ),
+          )
+        : baseBorder;
     final compact = usesWorkspaceControls(context);
     final decoration = BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(widget.radius),
       // 桌面端与安卓端统一保留 1px 细线描边，确保深色 Graphite 卡片层次清晰。
       border: Border.fromBorderSide(border),
       boxShadow: [
         if (isLight && !compact)
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: tone == CardTone.raised ? 8 : 2,
-            offset: Offset(0, tone == CardTone.raised ? 2 : 1),
+            color: Colors.black.withValues(alpha: activeHover ? 0.08 : 0.04),
+            blurRadius:
+                activeHover ? 10 : (widget.tone == CardTone.raised ? 8 : 2),
+            offset: Offset(
+                0, activeHover ? 3 : (widget.tone == CardTone.raised ? 2 : 1)),
           ),
       ],
     );
-    final content = Padding(padding: padding, child: child);
-    final card = Container(
-      margin: margin,
+    final content = Padding(padding: widget.padding, child: widget.child);
+    if (!interactive) {
+      return Container(
+        margin: widget.margin,
+        decoration: decoration,
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+    final android = WorkspaceHost.isAndroid(context);
+    final innerCard = AnimatedContainer(
+      duration:
+          android || reduceMotion ? Duration.zero : Motion.quick,
+      curve: Motion.ease,
+      margin: widget.margin,
       decoration: decoration,
       clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? content
-          : Material(
-              color: Colors.transparent,
-              child: InkWell(onTap: onTap, child: content),
-            ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () {
+            SurveyHaptics.selection(context);
+            widget.onTap?.call();
+          },
+          child: content,
+        ),
+      ),
     );
+    final card = android
+        ? innerCard
+        : MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: innerCard,
+          );
     return SpringPress(
-        scaleDown: .985,
-        duration: const Duration(milliseconds: 80),
-        enabled: onTap != null,
-        child: card);
+      scaleDown: .985,
+      duration: const Duration(milliseconds: 80),
+      enabled: true,
+      child: card,
+    );
   }
 }
 
@@ -225,11 +272,16 @@ class Pill extends StatelessWidget {
       PillTone.info => IosColors.blue(b),
     };
     final fg = isDark ? base.withValues(alpha: 0.95) : base;
+    final flatDesktop = theme.platform == TargetPlatform.windows;
     final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: EdgeInsets.symmetric(
+        horizontal: flatDesktop ? 8 : 10,
+        vertical: 3,
+      ),
       decoration: BoxDecoration(
         color: base.withValues(alpha: isDark ? 0.14 : 0.09),
-        borderRadius: BorderRadius.circular(Radii.chip),
+        borderRadius:
+            BorderRadius.circular(flatDesktop ? Radii.chip : Radii.pill),
         border: Border.all(
           color: base.withValues(alpha: isDark ? 0.24 : 0.18),
           width: 0.8,

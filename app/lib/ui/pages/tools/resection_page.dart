@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:survey_core/survey_core.dart';
 
+import '../../../engine/rust_bridge.dart';
 import '../../../export/export_service.dart';
 import '../../../l10n/survey_strings.dart';
 import '../../../nav/tools.dart';
 import '../../../state/drafts.dart';
 import '../../../state/live_plot_controller.dart';
+import '../../../state/recent_results.dart';
 import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../page_scaffold.dart';
@@ -34,10 +36,13 @@ class ResectionPage extends StatefulWidget {
   State<ResectionPage> createState() => _ResectionPageState();
 }
 
-class _ResectionPageState extends State<ResectionPage>
-    with DraftMixin<ResectionPage> {
+class _ResectionPageState extends DraftFormState<ResectionPage> {
   final _inputs = {
     for (final key in _defaults.keys) key: TextEditingController(),
+  };
+  final _focusNodes = {
+    for (final key in const ['ax', 'ay', 'bx', 'by', 'cx', 'cy'])
+      key: FocusNode(),
   };
   final _ab = GlobalKey<AngleFieldState>();
   final _bc = GlobalKey<AngleFieldState>();
@@ -50,26 +55,16 @@ class _ResectionPageState extends State<ResectionPage>
   @override
   Map<String, TextEditingController> get draftFields => _inputs;
 
-  @override
-  Map<String, String> get draftDefaults => const {};
-
   bool get _isBlank => _inputs.values.every((c) => c.text.trim().isEmpty);
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _calculate();
-    });
+  void onFormReady() {
+    applyCarriedPoint(_inputs['ax']!, _inputs['ay']!, toolId: 'resection');
+    _calculate();
   }
 
   @override
-  void dispose() {
-    super.dispose();
-    for (final input in _inputs.values) {
-      input.dispose();
-    }
-  }
+  Iterable<FocusNode> get fieldFocusNodes => _focusNodes.values;
 
   void _calculate() {
     final settings = SettingsScope.read(context);
@@ -86,7 +81,7 @@ class _ResectionPageState extends State<ResectionPage>
     final bc = _bc.currentState?.value;
     final nextControl = control.length == 3 ? control : <Point2>[];
     final nextPos = nextControl.length == 3 && ab != null && bc != null
-        ? angularResection(
+        ? SurveyHybridEngine.instance.computeAngularResection(
             a: nextControl[0],
             b: nextControl[1],
             c: nextControl[2],
@@ -97,6 +92,15 @@ class _ResectionPageState extends State<ResectionPage>
       _control = nextControl;
       _position = nextPos;
     });
+    if (nextPos != null) {
+      RecentResultScope.maybeRead(context)?.recordPoint(
+        name: 'P',
+        xMeters: nextPos.x,
+        yMeters: nextPos.y,
+        sourceToolId: 'resection',
+        sourceLabel: context.tr('三点后方交会'),
+      );
+    }
     _pushLivePlot(settings, nextControl, nextPos);
   }
 
@@ -134,16 +138,6 @@ class _ResectionPageState extends State<ResectionPage>
         unit: unit.symbol,
       ),
     );
-  }
-
-  Future<void> _pickControlPoint(String id) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final unit = SettingsScope.read(context).lengthUnit;
-    final digits = unit.displayDigits(SettingsScope.read(context).coordDigits);
-    _inputs['${id}x']!.text = fmt(unit.fromMeters(cp.x), digits);
-    _inputs['${id}y']!.text = fmt(unit.fromMeters(cp.y), digits);
-    _calculate();
   }
 
   void _loadExample() {
@@ -199,29 +193,32 @@ class _ResectionPageState extends State<ResectionPage>
     return DetailScaffold(
       title: '三点后方交会',
       subtitle: '在未知测站 P 顺时针观测 A→B 和 B→C 的水平角',
-      toolbar: PageActions(
-          pageId: draftPageId,
-          buildTable: _table,
-          showAngleSelector: true,
-          showUnitSelector: true,
-          canUndo: canUndo,
-          canRedo: canRedo,
-          onUndo: () {
-            undoDraft();
-            _calculate();
-          },
-          onRedo: () {
-            redoDraft();
-            _calculate();
-          },
-          onLoadSample: _loadExample,
-          onClear: () {
-            clearDraft();
-            _calculate();
-          },
-          onUnitChanged: _calculate),
+      toolbar: PageActions.forDraft(
+        this,
+        refresh: _calculate,
+        refreshHistory: true,
+        showAngleSelector: true,
+        buildTable: _table,
+        onLoadSample: _loadExample,
+      ),
       sideVisual: _isBlank
-          ? EmptyResultCard(onLoadSample: _loadExample)
+          ? EmptyResultCard(
+              onLoadSample: _loadExample,
+              missingFields: [
+                for (final id in ['a', 'b', 'c']) ...[
+                  if (double.tryParse(_inputs['${id}x']!.text.trim()) == null)
+                    MissingFieldSpec(
+                      label: '${id.toUpperCase()} X',
+                      focusNode: _focusNodes['${id}x']!,
+                    ),
+                  if (double.tryParse(_inputs['${id}y']!.text.trim()) == null)
+                    MissingFieldSpec(
+                      label: '${id.toUpperCase()} Y',
+                      focusNode: _focusNodes['${id}y']!,
+                    ),
+                ],
+              ],
+            )
           : p == null
               ? const SurveyAlert(
                   tone: AlertTone.warning,
@@ -251,6 +248,18 @@ class _ResectionPageState extends State<ResectionPage>
                       unit: unit.symbol),
                 ]),
                 const SizedBox(height: Insets.s),
+                PointResultActions(
+                  excludeToolId: 'resection',
+                  point: RecentComputedPoint(
+                    name: 'P',
+                    xMeters: p.x,
+                    yMeters: p.y,
+                    sourceToolId: 'resection',
+                    sourceLabel: context.tr('三点后方交会'),
+                    createdAt: DateTime.now(),
+                  ),
+                ),
+                const SizedBox(height: Insets.s),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.tonalIcon(
@@ -277,35 +286,27 @@ class _ResectionPageState extends State<ResectionPage>
         InputCard(
           step: 1,
           title: '已知控制点 A、B、C',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calculate,
           fields: [
             for (final id in ['a', 'b', 'c'])
-              Row(
-                children: [
-                  for (final axis in ['x', 'y']) ...[
-                    if (axis == 'y') const SizedBox(width: Insets.s),
-                    Expanded(
-                        child: NumberField(
-                      controller: _inputs['$id$axis']!,
-                      label: '${id.toUpperCase()} ${axis.toUpperCase()}',
-                      lengthUnit: unit,
-                      onChanged: (_) => _calculate(),
-                    )),
-                  ],
-                  const SizedBox(width: Insets.xs),
-                  IconButton(
-                    tooltip: SurveyStrings.of(context).languageCode == 'zh'
-                        ? '从控制点库选择'
-                        : 'Pick from control points',
-                    icon: const Icon(Icons.place_outlined, size: 18),
-                    onPressed: () => _pickControlPoint(id),
-                  ),
-                ],
+              controlPointInput(
+                context,
+                title: '控制点 ${id.toUpperCase()}',
+                xController: _inputs['${id}x']!,
+                yController: _inputs['${id}y']!,
+                xFocusNode: _focusNodes['${id}x'],
+                yFocusNode: _focusNodes['${id}y'],
+                onChanged: _calculate,
+                labelPrefix: id.toUpperCase(),
               ),
           ],
         ),
         InputCard(
           step: 2,
           title: '测站水平角',
+          showAngleModeToggle: true,
+          onUnitChanged: _calculate,
           fields: [
             AngleField(
                 key: _ab,

@@ -12,17 +12,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.view.Choreographer
+import android.view.Display
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -47,12 +59,64 @@ class MainActivity : FlutterActivity() {
         private const val REQUEST_GNSS_CONNECT = 4103
         private const val MAX_GGA_AGE_MS = 10_000L
         private const val MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
+        // Android 15+ (API 35) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH = -4.0f
+        private const val VIEW_FRAME_RATE_CATEGORY_HIGH = -4.0f
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private val setRequestedFrameRateMethod by lazy {
+            runCatching {
+                View::class.java.getMethod(
+                    "setRequestedFrameRate",
+                    Float::class.javaPrimitiveType,
+                )
+            }.getOrNull()
+        }
+        private val setFrameRateBoostOnTouchMethod by lazy {
+            runCatching {
+                Window::class.java.getMethod(
+                    "setFrameRateBoostOnTouchEnabled",
+                    Boolean::class.javaPrimitiveType,
+                )
+            }.getOrNull()
+        }
     }
 
     private var pendingPickDocumentResult: MethodChannel.Result? = null
     private var pendingReceiverList: MethodChannel.Result? = null
     private var fullscreenBackGesture = false
+    private var themeChannel: MethodChannel? = null
+    private var displayManager: DisplayManager? = null
+    private var lastReportedRefreshRate = 0.0
+    private var targetFrameRateHz = 0f
+    private var forceMaxRefreshRate = true
+    private var preferredModeCapHz: Float? = null
+    private var fallbackProbeToken = 0
+    private var boundSurfaceHolder: SurfaceHolder? = null
+    private var lastExclusionRects: List<Rect>? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val surfaceFrameRateCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            applySurfaceFrameRate(holder.surface, targetFrameRateHz)
+        }
+
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            applySurfaceFrameRate(holder.surface, targetFrameRateHz)
+        }
+
+        override fun surfaceDestroyed(holder: SurfaceHolder) {}
+    }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            val active = currentActivityDisplay() ?: return
+            if (displayId == active.displayId) {
+                // 仅同步回报实时刷新率给 Flutter，不再在 onDisplayChanged 中重复写 window.attributes，
+                // 避免 LTPO / HyperOS 动态调频时触发模式切换反馈抖动。
+                val liveHz = active.refreshRate.toDouble()
+                mainHandler.post { notifyRefreshRateIfChanged(liveHz) }
+            }
+        }
+    }
     private val gnssExecutor = Executors.newSingleThreadExecutor()
     private val gnssReader = Executors.newSingleThreadExecutor()
     private val gnssLock = Any()
@@ -65,6 +129,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 10-17 统一启用 Edge-to-Edge 全面屏绘制，交由 Flutter SafeArea 精确避让系统栏。
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        displayManager = (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.also {
+            it.registerDisplayListener(displayListener, mainHandler)
+        }
+        syncDisplayRefreshRate()
+        window?.decorView?.post { bindFlutterSurfaceFrameRate() }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val content = findViewById<View>(android.R.id.content)
         content.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -72,30 +143,266 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        notifyRefreshRateIfChanged(syncDisplayRefreshRate())
+        window?.decorView?.post { bindFlutterSurfaceFrameRate() }
+        window?.decorView?.postDelayed({ bindFlutterSurfaceFrameRate() }, 280L)
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        // FlutterSurfaceView 仅在引擎首帧绘制前后才完成挂载，必须在此补绑并重申原生高刷投票。
+        notifyRefreshRateIfChanged(syncDisplayRefreshRate())
+        bindFlutterSurfaceFrameRate()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            notifyRefreshRateIfChanged(syncDisplayRefreshRate())
+            bindFlutterSurfaceFrameRate()
+        }
+    }
+
+    private fun currentActivityDisplay(): Display? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+    }
+
+    private fun findFirstSurfaceView(view: View?): SurfaceView? {
+        if (view is SurfaceView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findFirstSurfaceView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun applySurfaceFrameRate(surface: Surface?, hz: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (surface == null || !surface.isValid) return
+        val rate = if (forceMaxRefreshRate && hz.isFinite() && hz >= 30f) hz else 0f
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val compatibility = if (rate > 60.5f) {
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+                } else {
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+                }
+                val changeStrategy = if (rate > 60.5f) {
+                    Surface.CHANGE_FRAME_RATE_ALWAYS
+                } else {
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                }
+                surface.setFrameRate(rate, compatibility, changeStrategy)
+            } else {
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            }
+        }
+    }
+
+    private fun applyWindowTouchBoost(enable: Boolean) {
+        if (Build.VERSION.SDK_INT < 35) return
+        val w = window ?: return
+        runCatching {
+            setFrameRateBoostOnTouchMethod?.invoke(w, enable)
+        }
+    }
+
+    private fun applyViewRequestedFrameRate(view: View?, highPriority: Boolean) {
+        if (Build.VERSION.SDK_INT < 35 || view == null) return
+        val rate = if (highPriority) VIEW_FRAME_RATE_CATEGORY_HIGH else Float.NaN
+        runCatching {
+            setRequestedFrameRateMethod?.invoke(view, rate)
+        }
+    }
+
+    private fun bindFlutterSurfaceFrameRate() {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val highPriority = powerManager?.isPowerSaveMode != true
+        applyWindowTouchBoost(highPriority)
+        val root = window?.decorView
+        val sv = findFirstSurfaceView(root)
+        applyViewRequestedFrameRate(root, highPriority)
+        applyViewRequestedFrameRate(findViewById(android.R.id.content), highPriority)
+        if (sv != null) {
+            applyViewRequestedFrameRate(sv, highPriority)
+            applyViewRequestedFrameRate(sv.parent as? View, highPriority)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val holder = sv.holder
+                if (holder != null) {
+                    if (boundSurfaceHolder !== holder) {
+                        boundSurfaceHolder?.removeCallback(surfaceFrameRateCallback)
+                        boundSurfaceHolder = holder
+                        holder.addCallback(surfaceFrameRateCallback)
+                    }
+                    applySurfaceFrameRate(holder.surface, targetFrameRateHz)
+                }
+            }
+        }
+    }
+
+    /// 针对 ColorOS / Oplus 等高刷白名单机型：若非白名单应用强设 165Hz modeId 被系统拒批回落 60Hz，
+    /// 通过 Choreographer 采样 6 次连续 VSync 间隔实测实际节拍；若跌回 <=66Hz 自动回落至下一档高刷（如 144/120Hz）。
+    private fun scheduleHighRefreshFallbackProbe(
+        attemptedHz: Float,
+        sameResModes: List<Display.Mode>,
+    ) {
+        if (!forceMaxRefreshRate || attemptedHz <= 120.5f) return
+        val lowerHighModes = sameResModes
+            .filter { it.refreshRate < attemptedHz - 0.5f && it.refreshRate > 66f }
+            .sortedByDescending { it.refreshRate }
+        if (lowerHighModes.isEmpty()) return
+
+        val token = ++fallbackProbeToken
+        mainHandler.postDelayed({
+            if (token != fallbackProbeToken || isFinishing || isDestroyed || !forceMaxRefreshRate) {
+                return@postDelayed
+            }
+            val choreographer = Choreographer.getInstance()
+            val timestamps = ArrayList<Long>(7)
+            val callback = object : Choreographer.FrameCallback {
+                override fun doFrame(frameTimeNanos: Long) {
+                    if (token != fallbackProbeToken || isFinishing || isDestroyed) return
+                    timestamps.add(frameTimeNanos)
+                    if (timestamps.size < 7) {
+                        choreographer.postFrameCallback(this)
+                        return
+                    }
+                    val totalNs = timestamps.last() - timestamps.first()
+                    if (totalNs <= 0L) return
+                    val measuredHz = ((timestamps.size - 1) * 1_000_000_000.0) / totalNs.toDouble()
+                    if (measuredHz <= 66.0) {
+                        preferredModeCapHz = lowerHighModes.first().refreshRate
+                        notifyRefreshRateIfChanged(syncDisplayRefreshRate())
+                    }
+                }
+            }
+            choreographer.postFrameCallback(callback)
+        }, 550L)
+    }
+
+    /// 帧率同步策略：
+    /// 1) 省电模式下释放强制刷新率锁并关闭触摸提频；
+    /// 2) forceMaxRefreshRate=false（跟随系统）时清零 preferredDisplayModeId / preferredRefreshRate，
+    ///    同时保留 Android 15+/17 触摸提频与 CATEGORY_HIGH，交由系统动态高刷干净调度；
+    /// 3) forceMaxRefreshRate=true（原生最高刷）时优先选用同分辨率最高刷新率档位，并在 ColorOS 拒批超高刷时
+    ///    经 Choreographer 实测回落至 144/120Hz，避免反锁 60Hz。
+    private fun syncDisplayRefreshRate(): Double {
+        val activeDisplay = currentActivityDisplay() ?: return 60.0
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return activeDisplay.refreshRate.toDouble()
+        }
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val attrs = window.attributes
+        if (powerManager?.isPowerSaveMode == true || !forceMaxRefreshRate) {
+            fallbackProbeToken++
+            targetFrameRateHz = 0f
+            if (attrs.preferredDisplayModeId != 0 || attrs.preferredRefreshRate != 0f) {
+                attrs.preferredDisplayModeId = 0
+                attrs.preferredRefreshRate = 0f
+                window.attributes = attrs
+            }
+            bindFlutterSurfaceFrameRate()
+            return activeDisplay.refreshRate.toDouble()
+        }
+
+        val currentMode = activeDisplay.mode
+        val sameResModes = activeDisplay.supportedModes.filter {
+            it.physicalWidth == currentMode.physicalWidth &&
+                it.physicalHeight == currentMode.physicalHeight
+        }
+        if (sameResModes.size <= 1) {
+            targetFrameRateHz = currentMode.refreshRate
+            bindFlutterSurfaceFrameRate()
+            return currentMode.refreshRate.toDouble()
+        }
+
+        val cap = preferredModeCapHz
+        val targetMode = if (cap != null) {
+            sameResModes
+                .filter { it.refreshRate <= cap + 0.5f }
+                .maxByOrNull { it.refreshRate }
+                ?: sameResModes.maxByOrNull { it.refreshRate }
+                ?: currentMode
+        } else {
+            sameResModes.maxByOrNull { it.refreshRate } ?: currentMode
+        }
+
+        targetFrameRateHz = targetMode.refreshRate
+        if (attrs.preferredDisplayModeId != targetMode.modeId ||
+            kotlin.math.abs(attrs.preferredRefreshRate - targetMode.refreshRate) > 0.1f
+        ) {
+            attrs.preferredDisplayModeId = targetMode.modeId
+            attrs.preferredRefreshRate = targetMode.refreshRate
+            window.attributes = attrs
+        }
+        bindFlutterSurfaceFrameRate()
+        scheduleHighRefreshFallbackProbe(targetMode.refreshRate, sameResModes)
+        return activeDisplay.refreshRate.toDouble().takeIf { it >= 30.0 }
+            ?: targetMode.refreshRate.toDouble()
+    }
+
+    private fun notifyRefreshRateIfChanged(hz: Double) {
+        if (!hz.isFinite() || hz < 1.0) return
+        if (kotlin.math.abs(hz - lastReportedRefreshRate) < 0.2) return
+        lastReportedRefreshRate = hz
+        themeChannel?.invokeMethod("displayRefreshRateChanged", hz)
+    }
+
     private fun updateBackGestureExclusion(view: View) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val landscape = view.width > view.height
-        if ((!fullscreenBackGesture && landscape) || view.height == 0) {
-            view.systemGestureExclusionRects = emptyList()
-            return
+        val next = if ((!fullscreenBackGesture && landscape) || view.height == 0) {
+            emptyList()
+        } else {
+            // Reserve only the middle of the leading edge for Cupertino Back.
+            val density = view.resources.displayMetrics.density
+            val height = minOf(view.height, (200 * density).roundToInt())
+            val top = (view.height - height) / 2
+            val width = (20 * density).roundToInt()
+            val left = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) view.width - width else 0
+            listOf(Rect(left, top, left + width, top + height))
         }
-        // Reserve only the middle of the leading edge for Cupertino Back.
-        val density = view.resources.displayMetrics.density
-        val height = minOf(view.height, (200 * density).roundToInt())
-        val top = (view.height - height) / 2
-        val width = (20 * density).roundToInt()
-        val left = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) view.width - width else 0
-        view.systemGestureExclusionRects = listOf(Rect(left, top, left + width, top + height))
+        if (lastExclusionRects == next) return
+        lastExclusionRects = next
+        view.systemGestureExclusionRects = next
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
-        MethodChannel(messenger, kSurveyThemeChannel)
-            .setMethodCallHandler { call, result ->
+        themeChannel = MethodChannel(messenger, kSurveyThemeChannel)
+        themeChannel?.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "accentColor" -> result.success(systemAccentColor())
+                    "displayRefreshRate" -> {
+                        val hz = currentActivityDisplay()?.refreshRate?.toDouble() ?: 60.0
+                        lastReportedRefreshRate = hz
+                        result.success(hz)
+                    }
+                    "syncDisplayRefreshRate" -> {
+                        val forceMaxArg = call.argument<Boolean>("forceMax")
+                        if (forceMaxArg != null) {
+                            if (forceMaxArg != forceMaxRefreshRate) {
+                                preferredModeCapHz = null
+                            }
+                            forceMaxRefreshRate = forceMaxArg
+                        }
+                        runOnUiThread {
+                            val hz = syncDisplayRefreshRate()
+                            lastReportedRefreshRate = hz
+                            result.success(hz)
+                        }
+                    }
                     "setStartupTheme" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             val mode = when (call.arguments) {
@@ -262,6 +569,13 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        fallbackProbeToken++
+        mainHandler.removeCallbacksAndMessages(null)
+        boundSurfaceHolder?.removeCallback(surfaceFrameRateCallback)
+        boundSurfaceHolder = null
+        displayManager?.unregisterDisplayListener(displayListener)
+        displayManager = null
+        themeChannel = null
         pendingReceiverList?.success(emptyList<Map<String, String>>())
         pendingReceiverList = null
         gnssExecutor.shutdownNow()

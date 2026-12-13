@@ -4,7 +4,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../../state/settings.dart';
 import '../../theme/tokens.dart';
+import 'haptics.dart';
 
 /// Suspends expensive [BackdropFilter] blurs during route or drawer animations.
 class GlassBlurSuspensionScope extends InheritedWidget {
@@ -78,82 +80,77 @@ class LiquidGlassSurface extends StatelessWidget {
       content = Padding(padding: padding!, child: content);
     }
 
-    if (blurSigma > 0) {
-      final suspendBlur = (!kIsWeb && Platform.isAndroid) ||
-          GlassBlurSuspensionScope.isSuspended(context);
-      final translucent = !suspendBlur;
+    final useGlass = blurSigma > 0;
+    final suspendBlur = GlassBlurSuspensionScope.isSuspended(context);
+    final translucent = useGlass && !suspendBlur;
+    // 安卓端限制高斯模糊半径在 16 以内，兼顾通透磨砂感与高刷 120Hz 帧率。
+    final effectiveSigma = useGlass
+        ? ((!kIsWeb && Platform.isAndroid)
+            ? blurSigma.clamp(0.0, 16.0)
+            : blurSigma)
+        : 0.0;
+    final showBackdrop = translucent && effectiveSigma > 0;
+
+    final BoxDecoration outerDecoration;
+    final BoxDecoration innerDecoration;
+    if (useGlass) {
       final glassAlpha =
-          isDark ? (translucent ? 0.82 : 0.94) : (translucent ? 0.88 : 0.96);
+          isDark ? (translucent ? 0.62 : 0.86) : (translucent ? 0.72 : 0.92);
       final glassFill = tintColor != null
           ? tintColor!.withValues(alpha: glassAlpha)
           : (isDark
-              ? Color.fromRGBO(36, 36, 40, glassAlpha)
+              ? Color.fromRGBO(32, 34, 40, glassAlpha)
               : Color.fromRGBO(255, 255, 255, glassAlpha));
-      final innerBox = DecoratedBox(
-        decoration: BoxDecoration(
-          color: glassFill,
-          borderRadius: innerBorderRadius,
-          border: isDark
-              ? Border(
-                  top: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 1.0,
-                  ),
-                )
-              : null,
+      final highlightAlpha = isDark ? 0.16 : 0.55;
+      final rimColor = isDark
+          ? Colors.white.withValues(alpha: translucent ? 0.22 : 0.14)
+          : Colors.white.withValues(alpha: translucent ? 0.88 : 0.65);
+      outerDecoration = BoxDecoration(
+        color: Colors.transparent,
+        borderRadius: effectiveBorderRadius,
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: translucent ? 0.16 : 0.10)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 1.0,
         ),
-        child: content,
-      );
-      if (translucent) {
-        content = ClipRRect(
-          borderRadius: effectiveBorderRadius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-            child: innerBox,
-          ),
-        );
-      } else {
-        content = innerBox;
-      }
-
-      return Container(
-        width: width,
-        height: height,
-        margin: margin,
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: effectiveBorderRadius,
-          border: Border.all(
-            color: IosColors.separator(brightness),
-            width: 1.0,
-          ),
-          boxShadow: elevated && !isDark
-              ? const [
-                  BoxShadow(
-                    color: Color.fromRGBO(0, 0, 0, 0.06),
-                    blurRadius: 12,
-                    offset: Offset(0, 3),
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: isDark ? 0.26 : 0.09,
                   ),
-                ]
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: content,
+                  blurRadius: isDark ? 16 : 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       );
-    }
-
-    final fill = tintColor ??
-        (isDark
-            ? (interactiveHighlight
-                ? IosColors.darkQuaternary
-                : IosColors.darkCard)
-            : (interactiveHighlight ? IosColors.lightFill : Colors.white));
-
-    return Container(
-      width: width,
-      height: height,
-      margin: margin,
-      decoration: BoxDecoration(
+      innerDecoration = BoxDecoration(
+        color: glassFill,
+        borderRadius: innerBorderRadius,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: highlightAlpha * 0.55),
+            Colors.transparent,
+            Colors.black.withValues(alpha: isDark ? 0.10 : 0.03),
+          ],
+          stops: const [0.0, 0.36, 1.0],
+        ),
+        border: Border(
+          top: BorderSide(color: rimColor, width: 1.0),
+        ),
+      );
+    } else {
+      final fill = tintColor ??
+          (isDark
+              ? (interactiveHighlight
+                  ? IosColors.darkQuaternary
+                  : IosColors.darkCard)
+              : (interactiveHighlight ? IosColors.lightFill : Colors.white));
+      outerDecoration = BoxDecoration(
         color: fill,
         borderRadius: effectiveBorderRadius,
         border: Border.all(
@@ -169,9 +166,38 @@ class LiquidGlassSurface extends StatelessWidget {
                 ),
               ]
             : null,
-      ),
+      );
+      innerDecoration = const BoxDecoration();
+    }
+
+    // 固定 Stack 槽位：模糊层独立位于 Positioned.fill 底层，
+    // 切换模糊/动画暂停时绝不重挂载 content 子树（保留焦点与内部状态）。
+    return Container(
+      width: width,
+      height: height,
+      margin: margin,
+      decoration: outerDecoration,
       clipBehavior: Clip.antiAlias,
-      child: content,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned.fill(
+            child: showBackdrop
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: effectiveSigma,
+                      sigmaY: effectiveSigma,
+                    ),
+                    child: const ColoredBox(color: Colors.transparent),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          DecoratedBox(
+            decoration: innerDecoration,
+            child: content,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -199,46 +225,35 @@ class SpringPress extends StatefulWidget {
 
 class _SpringPressState extends State<SpringPress> {
   bool _pressed = false;
-  bool _animating = false;
 
   void _setPressed(bool v) {
     if (_pressed == v || !mounted) return;
-    setState(() {
-      _pressed = v;
-      _animating = !MediaQuery.disableAnimationsOf(context);
-    });
+    setState(() => _pressed = v);
   }
 
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final scaled = AnimatedScale(
-      scale: _pressed && !reduceMotion ? widget.scaleDown : 1.0,
-      duration: reduceMotion
-          ? Duration.zero
-          : (_pressed ? widget.duration : Motion.exit),
-      curve: _pressed ? Motion.ease : Motion.exitCurve,
-      onEnd: () {
-        if (_animating) setState(() => _animating = false);
-      },
-      child: GlassBlurSuspensionScope(
-        suspended: (_animating && !reduceMotion) ||
-            GlassBlurSuspensionScope.isSuspended(context),
-        child: widget.onTap == null
-            ? widget.child
-            : GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: widget.onTap,
-                child: widget.child,
-              ),
-      ),
-    );
+    final inner = widget.onTap == null
+        ? widget.child
+        : GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: widget.onTap,
+            child: widget.child,
+          );
     return Listener(
       onPointerDown: (_) => _setPressed(true),
       onPointerUp: (_) => _setPressed(false),
       onPointerCancel: (_) => _setPressed(false),
-      child: scaled,
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? widget.scaleDown : 1.0,
+        duration: reduceMotion
+            ? Duration.zero
+            : (_pressed ? widget.duration : Motion.exit),
+        curve: _pressed ? Motion.ease : Motion.exitCurve,
+        child: inner,
+      ),
     );
   }
 }
@@ -280,20 +295,26 @@ class WorkspaceGlassButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: label,
-        onPressed: onPressed,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        icon: LiquidGlassSurface(
-          width: 40,
-          height: 40,
-          borderRadius: BorderRadius.circular(20),
-          elevated: false,
-          blurSigma: 12,
-          child: Center(child: Icon(icon, size: 18)),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final glassOn = SettingsScope.maybeOf(context)?.floatingGlassNav ?? true;
+    return IconButton(
+      tooltip: label,
+      onPressed: () {
+        SurveyHaptics.selection(context);
+        onPressed();
+      },
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      icon: LiquidGlassSurface(
+        width: 40,
+        height: 40,
+        borderRadius: BorderRadius.circular(20),
+        elevated: glassOn,
+        blurSigma: glassOn ? 14 : 0,
+        child: Center(child: Icon(icon, size: 18)),
+      ),
+    );
+  }
 }
 
 class _GlassIconOrbState extends State<GlassIconOrb> {

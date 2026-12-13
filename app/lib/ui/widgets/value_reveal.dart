@@ -7,7 +7,7 @@ class ValueReveal extends StatefulWidget {
     super.key,
     required this.value,
     required this.child,
-    this.fromOpacity = 0.56,
+    this.fromOpacity = 0.92,
     this.fromScale = 1,
   });
 
@@ -24,7 +24,7 @@ class _ValueRevealState extends State<ValueReveal>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
+    duration: const Duration(milliseconds: 120),
     value: 1,
   );
 
@@ -32,7 +32,8 @@ class _ValueRevealState extends State<ValueReveal>
   void didUpdateWidget(covariant ValueReveal oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value != widget.value) {
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if ((widget.fromOpacity >= 1.0 && widget.fromScale == 1.0) ||
+          MediaQuery.disableAnimationsOf(context)) {
         _motion.value = 1;
       } else {
         _motion.forward(from: 0);

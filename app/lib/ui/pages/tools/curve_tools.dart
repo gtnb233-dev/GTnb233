@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:survey_core/survey_core.dart';
 
+import '../../../engine/rust_bridge.dart';
 import '../../../export/export_service.dart';
 import '../../../export/survey_forms.dart';
 import '../../../export/xlsx_writer.dart';
@@ -39,13 +40,14 @@ class CircularCurvePage extends StatefulWidget {
   State<CircularCurvePage> createState() => _CircularCurvePageState();
 }
 
-class _CircularCurvePageState extends State<CircularCurvePage>
-    with DraftMixin<CircularCurvePage> {
+class _CircularCurvePageState extends DraftFormState<CircularCurvePage> {
   final _alphaKey = GlobalKey<AngleFieldState>();
   final _alphaCtrl = TextEditingController();
   final _r = _ctrl('');
   final _jd = _ctrl('');
   final _arc = _ctrl('');
+  final _rFocus = FocusNode();
+  final _jdFocus = FocusNode();
   CircularCurveResult? _res;
 
   static const _sampleDefaults = <String, String>{
@@ -59,15 +61,12 @@ class _CircularCurvePageState extends State<CircularCurvePage>
   String get draftPageId => 'circular_curve';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'r': _r,
-        'jd': _jd,
-        'arc': _arc,
-        'alpha': _alphaCtrl,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'r': _r,
+    'jd': _jd,
+    'arc': _arc,
+    'alpha': _alphaCtrl,
+  };
 
   /// 导出：曲线要素 + 主点里程。
   SheetTable _exportTable() {
@@ -140,18 +139,19 @@ class _CircularCurvePageState extends State<CircularCurvePage>
       ],
       formSheetsBuilder: c != null
           ? () {
-              final qzPt = circularCurveOffset(
+              final qzPt = SurveyHybridEngine.instance.computeCircularCurveOffset(
                 radius: c.radius,
                 arcLength: c.curveLength / 2,
               );
-              final yzPt = circularCurveOffset(
+              final yzPt = SurveyHybridEngine.instance.computeCircularCurveOffset(
                 radius: c.radius,
                 arcLength: c.curveLength,
               );
               final curvePath = <({double x, double y})>[
                 for (var i = 0; i <= 36; i++)
                   () {
-                    final off = circularCurveOffset(
+                    final off =
+                        SurveyHybridEngine.instance.computeCircularCurveOffset(
                       radius: c.radius,
                       arcLength: c.curveLength * (i / 36.0),
                     );
@@ -244,18 +244,10 @@ class _CircularCurvePageState extends State<CircularCurvePage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
-  }
+  void onFormReady() => _calc();
 
   @override
-  void dispose() {
-    for (final c in [_r, _jd, _arc]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes => [_rFocus, _jdFocus];
 
   void _loadSample() {
     _alphaCtrl.text = _sampleDefaults['alpha']!;
@@ -276,17 +268,17 @@ class _CircularCurvePageState extends State<CircularCurvePage>
       setState(() => _res = null);
       return;
     }
-    final c = _validCurve(() => circularCurve(
+    final c = _validCurve(() => SurveyHybridEngine.instance.computeCircularCurve(
       alphaDeg: alpha,
       radius: u.toMeters(rRaw),
       jdStation: u.toMeters(jdRaw),
     ));
     setState(() => _res = c);
     if (c == null) return;
-    final yzPt =
-        circularCurveOffset(radius: c.radius, arcLength: c.curveLength);
-    final qzPt =
-        circularCurveOffset(radius: c.radius, arcLength: c.curveLength / 2);
+    final yzPt = SurveyHybridEngine.instance
+        .computeCircularCurveOffset(radius: c.radius, arcLength: c.curveLength);
+    final qzPt = SurveyHybridEngine.instance.computeCircularCurveOffset(
+        radius: c.radius, arcLength: c.curveLength / 2);
     final zySnap = LivePlotPointData(
       x: 0,
       y: 0,
@@ -326,7 +318,8 @@ class _CircularCurvePageState extends State<CircularCurvePage>
             points: [
               for (var i = 0; i <= 36; i++)
                 () {
-                  final off = circularCurveOffset(
+                  final off =
+                      SurveyHybridEngine.instance.computeCircularCurveOffset(
                     radius: c.radius,
                     arcLength: c.curveLength * (i / 36.0),
                   );
@@ -371,8 +364,8 @@ class _CircularCurvePageState extends State<CircularCurvePage>
       label: 'JD',
       draggable: false,
     );
-    final yzPt =
-        circularCurveOffset(radius: c.radius, arcLength: c.curveLength);
+    final yzPt = SurveyHybridEngine.instance
+        .computeCircularCurveOffset(radius: c.radius, arcLength: c.curveLength);
     final yz = PlotPoint(
       x: u.fromMeters(yzPt.x),
       y: u.fromMeters(yzPt.y),
@@ -380,7 +373,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
       emphasis: true,
       draggable: false,
     );
-    final qzPt = circularCurveOffset(
+    final qzPt = SurveyHybridEngine.instance.computeCircularCurveOffset(
       radius: c.radius,
       arcLength: c.curveLength / 2,
     );
@@ -400,7 +393,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
     final samples = <PlotPoint>[
       for (var i = 0; i <= 36; i++)
         () {
-          final off = circularCurveOffset(
+          final off = SurveyHybridEngine.instance.computeCircularCurveOffset(
             radius: c.radius,
             arcLength: c.curveLength * (i / 36.0),
           );
@@ -415,7 +408,8 @@ class _CircularCurvePageState extends State<CircularCurvePage>
 
     PlotPoint? stakePt;
     if (arcM != null && arcM >= 0 && arcM <= c.curveLength * 1.2) {
-      final off = circularCurveOffset(radius: c.radius, arcLength: arcM);
+      final off = SurveyHybridEngine.instance
+          .computeCircularCurveOffset(radius: c.radius, arcLength: arcM);
       stakePt = PlotPoint(
         x: u.fromMeters(off.x),
         y: u.fromMeters(off.y),
@@ -491,7 +485,15 @@ class _CircularCurvePageState extends State<CircularCurvePage>
         u == LengthUnit.meter ? null : '= ${fmt(meters, 3)} m';
 
     final sideVisual = c == null
-        ? null
+        ? EmptyResultCard(
+            onLoadSample: _loadSample,
+            missingFields: [
+              if (_num(_r) == null)
+                MissingFieldSpec(label: '半径 R', focusNode: _rFocus),
+              if (_num(_jd) == null)
+                MissingFieldSpec(label: '交点里程', focusNode: _jdFocus),
+            ],
+          )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -581,22 +583,13 @@ class _CircularCurvePageState extends State<CircularCurvePage>
     return DetailScaffold(
       title: _cvl(context, '圆曲线', 'Circular Curve'),
       subtitle: 'T = R·tan(α/2)，L = R·α，E = R(sec(α/2) − 1)',
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refresh: _calc,
         buildTable: _exportTable,
-        showUnitSelector: true,
         showAngleSelector: true,
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       reserveSideVisual: true,
       sideVisual: sideVisual,
@@ -616,6 +609,8 @@ class _CircularCurvePageState extends State<CircularCurvePage>
           step: 1,
           icon: Icons.architecture_outlined,
           title: _cvl(context, '设计参数', 'Design Parameters'),
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: _cvl(
             context,
             '输入转角 α、半径 R 与交点 JD 里程',
@@ -631,6 +626,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
             ),
             NumberField(
               controller: _r,
+              focusNode: _rFocus,
               label: _cvl(context, '半径 R', 'Radius R'),
               prefixTag: 'R',
               lengthUnit: u,
@@ -639,6 +635,7 @@ class _CircularCurvePageState extends State<CircularCurvePage>
             ),
             NumberField(
               controller: _jd,
+              focusNode: _jdFocus,
               label: _cvl(context, '交点里程', 'PI Station'),
               prefixTag: 'JD',
               lengthUnit: u,
@@ -674,8 +671,9 @@ class _CircularCurvePageState extends State<CircularCurvePage>
           if (arcM != null && arcM >= 0)
             Builder(
               builder: (_) {
-                final off = _validCurve(() =>
-                    circularCurveOffset(radius: c.radius, arcLength: arcM));
+                final off = _validCurve(() => SurveyHybridEngine.instance
+                    .computeCircularCurveOffset(
+                        radius: c.radius, arcLength: arcM));
                 if (off == null) return const SizedBox.shrink();
                 return ResultGrid(
                   items: [
@@ -709,8 +707,7 @@ class ClothoidPage extends StatefulWidget {
   State<ClothoidPage> createState() => _ClothoidPageState();
 }
 
-class _ClothoidPageState extends State<ClothoidPage>
-    with DraftMixin<ClothoidPage> {
+class _ClothoidPageState extends DraftFormState<ClothoidPage> {
   final _alphaKey = GlobalKey<AngleFieldState>();
   final _alphaCtrl = TextEditingController();
   final _r = _ctrl('');
@@ -729,15 +726,12 @@ class _ClothoidPageState extends State<ClothoidPage>
   String get draftPageId => 'clothoid';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'r': _r,
-        'ls': _ls,
-        'jd': _jd,
-        'alpha': _alphaCtrl,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'r': _r,
+    'ls': _ls,
+    'jd': _jd,
+    'alpha': _alphaCtrl,
+  };
 
   /// 导出：缓和曲线要素 + 五个主点里程。
   SheetTable _exportTable() {
@@ -841,7 +835,8 @@ class _ClothoidPageState extends State<ClothoidPage>
               final entry = <({double x, double y})>[
                 for (var i = 0; i <= 14; i++)
                   () {
-                    final off = clothoidOffset(
+                    final off =
+                        SurveyHybridEngine.instance.computeClothoidOffset(
                       radius: r,
                       transitionLength: ls,
                       arcLength: ls * (i / 14.0),
@@ -849,7 +844,7 @@ class _ClothoidPageState extends State<ClothoidPage>
                     return (x: off.x, y: off.y);
                   }(),
               ];
-              final hyPtM = clothoidOffset(
+              final hyPtM = SurveyHybridEngine.instance.computeClothoidOffset(
                 radius: r,
                 transitionLength: ls,
                 arcLength: ls,
@@ -871,7 +866,8 @@ class _ClothoidPageState extends State<ClothoidPage>
               final exit = <({double x, double y})>[
                 for (var i = 14; i >= 0; i--)
                   () {
-                    final off = clothoidOffset(
+                    final off =
+                        SurveyHybridEngine.instance.computeClothoidOffset(
                       radius: r,
                       transitionLength: ls,
                       arcLength: ls * (i / 14.0),
@@ -991,18 +987,7 @@ class _ClothoidPageState extends State<ClothoidPage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_r, _ls, _jd]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  void onFormReady() => _calc();
 
   void _loadSample() {
     _alphaCtrl.text = _sampleDefaults['alpha']!;
@@ -1027,7 +1012,7 @@ class _ClothoidPageState extends State<ClothoidPage>
       setState(() => _res = null);
       return;
     }
-    final res = _validCurve(() => clothoidCurve(
+    final res = _validCurve(() => SurveyHybridEngine.instance.computeClothoidCurve(
       alphaDeg: alpha,
       radius: u.toMeters(rRaw),
       transitionLength: u.toMeters(lsRaw),
@@ -1058,7 +1043,8 @@ class _ClothoidPageState extends State<ClothoidPage>
       emphasis: true,
       draggable: false,
     );
-    final hyPtM = clothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
+    final hyPtM = SurveyHybridEngine.instance
+        .computeClothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
     final hySnap = LivePlotPointData(
       x: u.fromMeters(hyPtM.x),
       y: u.fromMeters(hyPtM.y),
@@ -1119,7 +1105,7 @@ class _ClothoidPageState extends State<ClothoidPage>
 
     final entry = <PlotPoint>[];
     for (var i = 0; i <= 14; i++) {
-      final off = clothoidOffset(
+      final off = SurveyHybridEngine.instance.computeClothoidOffset(
         radius: r,
         transitionLength: ls,
         arcLength: ls * (i / 14.0),
@@ -1133,8 +1119,8 @@ class _ClothoidPageState extends State<ClothoidPage>
         ),
       );
     }
-    final hyPtM =
-        clothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
+    final hyPtM = SurveyHybridEngine.instance
+        .computeClothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
     final hy = PlotPoint(
       x: u.fromMeters(hyPtM.x),
       y: u.fromMeters(hyPtM.y),
@@ -1173,7 +1159,7 @@ class _ClothoidPageState extends State<ClothoidPage>
     final hzXM = c.tangent + c.tangent * cosA;
     final hzYM = c.tangent * sinA;
     for (var i = 14; i >= 0; i--) {
-      final off = clothoidOffset(
+      final off = SurveyHybridEngine.instance.computeClothoidOffset(
         radius: r,
         transitionLength: ls,
         arcLength: ls * (i / 14.0),
@@ -1241,7 +1227,7 @@ class _ClothoidPageState extends State<ClothoidPage>
         u == LengthUnit.meter ? null : '= ${fmt(meters, d)} m';
 
     final sideVisual = c == null
-        ? null
+        ? EmptyResultCard(onLoadSample: _loadSample)
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1356,22 +1342,13 @@ class _ClothoidPageState extends State<ClothoidPage>
         '基本型：缓和曲线 + 圆曲线 + 缓和曲线',
         'Spiral–Curve–Spiral (SCS)',
       ),
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refresh: _calc,
         buildTable: _exportTable,
-        showUnitSelector: true,
         showAngleSelector: true,
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       reserveSideVisual: true,
       sideVisual: sideVisual,
@@ -1389,6 +1366,8 @@ class _ClothoidPageState extends State<ClothoidPage>
           step: 1,
           icon: Icons.architecture_outlined,
           title: _cvl(context, '设计参数', 'Design Parameters'),
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: _cvl(
             context,
             '输入转角 α、圆曲线半径 R、缓和段长 ls 与交点里程',
@@ -1459,8 +1438,7 @@ class VerticalCurvePage extends StatefulWidget {
   State<VerticalCurvePage> createState() => _VerticalCurvePageState();
 }
 
-class _VerticalCurvePageState extends State<VerticalCurvePage>
-    with DraftMixin<VerticalCurvePage> {
+class _VerticalCurvePageState extends DraftFormState<VerticalCurvePage> {
   final _i1 = _ctrl('');
   final _i2 = _ctrl('');
   final _r = _ctrl('');
@@ -1482,17 +1460,14 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
   String get draftPageId => 'vertical_curve';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'i1': _i1,
-        'i2': _i2,
-        'r': _r,
-        'vpiSta': _vpiSta,
-        'vpiEle': _vpiEle,
-        'sta': _sta,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'i1': _i1,
+    'i2': _i2,
+    'r': _r,
+    'vpiSta': _vpiSta,
+    'vpiEle': _vpiEle,
+    'sta': _sta,
+  };
 
   /// 导出：竖曲线要素 + BVC/EVC + 指定桩号设计高程。
   SheetTable _exportTable() {
@@ -1503,7 +1478,8 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
     final staRaw = _num(_sta);
     final staM = staRaw == null ? null : u.toMeters(staRaw);
     final queryEle = (c != null && staM != null)
-        ? verticalElevationAt(curve: c, station: staM)
+        ? SurveyHybridEngine.instance
+            .computeVerticalElevationAt(curve: c, station: staM)
         : null;
     return SheetTable(
       title: isZh ? '竖曲线要素' : 'Vertical Curve Elements',
@@ -1583,7 +1559,8 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
                         (c.evcStation - c.bvcStation) * (i / 30.0);
                     return (
                       x: s,
-                      y: verticalElevationAt(curve: c, station: s),
+                      y: SurveyHybridEngine.instance
+                          .computeVerticalElevationAt(curve: c, station: s),
                     );
                   }(),
               ];
@@ -1712,18 +1689,7 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_i1, _i2, _r, _vpiSta, _vpiEle, _sta]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  void onFormReady() => _calc();
 
   void _loadSample() {
     _i1.text = _sampleDefaults['i1']!;
@@ -1745,7 +1711,7 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
       setState(() => _res = null);
       return;
     }
-    final c = verticalCurve(
+    final c = SurveyHybridEngine.instance.computeVerticalCurve(
       gradeIn: i1 / 100,
       gradeOut: i2 / 100,
       radius: u.toMeters(rRaw),
@@ -1794,7 +1760,8 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
                       c.bvcStation + (c.evcStation - c.bvcStation) * (i / 24.0);
                   return LivePlotPointData(
                     x: u.fromMeters(s),
-                    y: u.fromMeters(verticalElevationAt(curve: c, station: s)),
+                    y: u.fromMeters(SurveyHybridEngine.instance
+                        .computeVerticalElevationAt(curve: c, station: s)),
                     label: '',
                     draggable: false,
                   );
@@ -1820,14 +1787,15 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
     final staRaw = _num(_sta);
     final staM = staRaw == null ? null : u.toMeters(staRaw);
     final queryElevM = (c != null && staM != null)
-        ? verticalElevationAt(curve: c, station: staM)
+        ? SurveyHybridEngine.instance
+            .computeVerticalElevationAt(curve: c, station: staM)
         : null;
     final queryElevDisp = queryElevM == null ? null : u.fromMeters(queryElevM);
     String? mNote(double meters) =>
         u == LengthUnit.meter ? null : '= ${fmt(meters, 3)} m';
     final scheme = Theme.of(context).colorScheme;
     final sideVisual = c == null
-        ? null
+        ? EmptyResultCard(onLoadSample: _loadSample)
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1909,20 +1877,11 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
         'L = R·|ω|，T = L/2，E = T²/(2R)；坡度以 % 输入',
         'L = R·|ω|, T = L/2, E = T²/(2R); grades in %',
       ),
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refresh: _calc,
         buildTable: _exportTable,
-        showUnitSelector: true,
-        onUnitChanged: _calc,
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       reserveSideVisual: true,
       sideVisual: sideVisual,
@@ -1941,6 +1900,8 @@ class _VerticalCurvePageState extends State<VerticalCurvePage>
           step: 1,
           icon: Icons.show_chart_outlined,
           title: _cvl(context, '设计参数', 'Design Parameters'),
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: _cvl(
             context,
             '输入前后坡度（%）与竖曲线半径、变坡点里程高程',
@@ -2092,8 +2053,7 @@ class RouteStakePage extends StatefulWidget {
   State<RouteStakePage> createState() => _RouteStakePageState();
 }
 
-class _RouteStakePageState extends State<RouteStakePage>
-    with DraftMixin<RouteStakePage> {
+class _RouteStakePageState extends DraftFormState<RouteStakePage> {
   final _r = _ctrl('');
   final _ls = _ctrl('');
   final _l = _ctrl('');
@@ -2108,14 +2068,11 @@ class _RouteStakePageState extends State<RouteStakePage>
   String get draftPageId => 'route_stake';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'r': _r,
-        'ls': _ls,
-        'l': _l,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'r': _r,
+    'ls': _ls,
+    'l': _l,
+  };
 
   /// 支距解算（先按当前量级折算成米，输出也统一为米制，供渲染与导出共用）。
   ({CurveOffset? off, double deflectDeg, String segment}) _solve(
@@ -2135,19 +2092,22 @@ class _RouteStakePageState extends State<RouteStakePage>
     }
     if (ls <= 0) {
       return (
-        off: circularCurveOffset(radius: r, arcLength: l),
+        off: SurveyHybridEngine.instance
+            .computeCircularCurveOffset(radius: r, arcLength: l),
         deflectDeg: (l / r) * 180 / math.pi,
         segment: isZh ? '圆曲线' : 'Circular Curve',
       );
     }
     if (l <= ls) {
       return (
-        off: clothoidOffset(radius: r, transitionLength: ls, arcLength: l),
+        off: SurveyHybridEngine.instance.computeClothoidOffset(
+            radius: r, transitionLength: ls, arcLength: l),
         deflectDeg: (l * l / (2 * r * ls)) * 180 / math.pi,
         segment: isZh ? '缓和曲线段' : 'Spiral Segment',
       );
     }
-    final hy = clothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
+    final hy = SurveyHybridEngine.instance
+        .computeClothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
     final beta0 = ls / (2 * r);
     final phi = (l - ls) / r;
     return (
@@ -2162,10 +2122,7 @@ class _RouteStakePageState extends State<RouteStakePage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pushLivePlot());
-  }
+  void onFormReady() => _pushLivePlot();
 
   void _loadSample() {
     _r.text = _sampleDefaults['r']!;
@@ -2301,13 +2258,14 @@ class _RouteStakePageState extends State<RouteStakePage>
           final ss = maxL * (i / 24.0);
           late final CurveOffset pt;
           if (ls <= 0) {
-            pt = circularCurveOffset(radius: rM, arcLength: ss);
+            pt = SurveyHybridEngine.instance
+                .computeCircularCurveOffset(radius: rM, arcLength: ss);
           } else if (ss <= ls) {
-            pt =
-                clothoidOffset(radius: rM, transitionLength: ls, arcLength: ss);
+            pt = SurveyHybridEngine.instance.computeClothoidOffset(
+                radius: rM, transitionLength: ls, arcLength: ss);
           } else {
-            final hy =
-                clothoidOffset(radius: rM, transitionLength: ls, arcLength: ls);
+            final hy = SurveyHybridEngine.instance.computeClothoidOffset(
+                radius: rM, transitionLength: ls, arcLength: ls);
             final beta0 = ls / (2 * rM);
             final phi = (ss - ls) / rM;
             pt = CurveOffset(
@@ -2341,14 +2299,6 @@ class _RouteStakePageState extends State<RouteStakePage>
     );
   }
 
-  @override
-  void dispose() {
-    for (final c in [_r, _ls, _l]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
   Widget _buildStakePlot(
     double r,
     double ls,
@@ -2362,12 +2312,14 @@ class _RouteStakePageState extends State<RouteStakePage>
       final s = maxL * (i / 24.0);
       late final CurveOffset pt;
       if (ls <= 0) {
-        pt = circularCurveOffset(radius: r, arcLength: s);
+        pt = SurveyHybridEngine.instance
+            .computeCircularCurveOffset(radius: r, arcLength: s);
       } else if (s <= ls) {
-        pt = clothoidOffset(radius: r, transitionLength: ls, arcLength: s);
+        pt = SurveyHybridEngine.instance.computeClothoidOffset(
+            radius: r, transitionLength: ls, arcLength: s);
       } else {
-        final hy =
-            clothoidOffset(radius: r, transitionLength: ls, arcLength: ls);
+        final hy = SurveyHybridEngine.instance.computeClothoidOffset(
+            radius: r, transitionLength: ls, arcLength: ls);
         final beta0 = ls / (2 * r);
         final phi = (s - ls) / r;
         pt = CurveOffset(
@@ -2508,24 +2460,14 @@ class _RouteStakePageState extends State<RouteStakePage>
         '以 ZH(ZY) 为原点、切线为 x 轴，用支距法放出曲线中线点',
         'Origin at ZH (TS) / ZY (PC), tangent along +x',
       ),
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
         buildTable: _exportTable,
-        showUnitSelector: true,
-        onUnitChanged: () {
+        refresh: () {
           setState(() {});
           _pushLivePlot();
         },
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          setState(() {});
-          _pushLivePlot();
-        },
       ),
       reserveSideVisual: true,
       sideVisual: sideVisual,
@@ -2544,6 +2486,11 @@ class _RouteStakePageState extends State<RouteStakePage>
           step: 1,
           icon: Icons.route_outlined,
           title: _cvl(context, '曲线参数', 'Curve Parameters'),
+          showLengthUnitToggle: true,
+          onUnitChanged: () {
+            setState(() {});
+            _pushLivePlot();
+          },
           caption: _cvl(
             context,
             '无缓和曲线时 ls 填 0；输入距起点曲线长 l 即刻求解支距',

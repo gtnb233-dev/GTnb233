@@ -13,6 +13,7 @@ import 'package:survey_pro/state/live_plot_controller.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/tools/batch_tools.dart';
+import 'package:survey_pro/ui/pages/tools/control_points_page.dart';
 import 'package:survey_pro/ui/pages/tools/resection_page.dart';
 import 'package:survey_pro/ui/tool_router.dart';
 import 'package:survey_pro/ui/widgets/gnss_chip.dart';
@@ -177,8 +178,8 @@ EOF
     });
   });
 
-  group('All 20 tools header import button', () {
-    testWidgets('all 20 kTools pages render ValueKey(header-import-btn)',
+  group('All 23 tools header import button', () {
+    testWidgets('all 23 kTools pages render ValueKey(header-import-btn)',
         (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -187,7 +188,7 @@ EOF
         tester.view.resetDevicePixelRatio();
       });
 
-      expect(kTools.length, 20);
+      expect(kTools.length, 23);
       final settings = AppSettings();
       await settings.load();
       final drafts = DraftStore();
@@ -577,6 +578,49 @@ EOF
       expect(sampledY, isNotNull);
       expect(sampledH, closeTo(12.35, 1e-2));
 
+      // GB/T 18314-2024: BeiDou $GBGGA autonomous fix (fixQuality=1) fills coords and emits non-RTK warning
+      final bdsSingle = buildSimulatedGpgga(
+        latDeg: 27.725600,
+        lonDeg: 106.927400,
+        altitudeM: 865.40,
+        fixQuality: 1,
+        hdop: 1.8,
+        talker: 'GB',
+      );
+      expect(bdsSingle, startsWith(r'$GBGGA,'));
+      final parsedBds = parseGpgga(bdsSingle);
+      expect(parsedBds, isNotNull);
+      expect(parsedBds!.talkerId, 'GB');
+      expect(parsedBds.isRtkFixed, isFalse);
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel(kSurveyGnssChannel),
+        (call) async {
+          if (call.method == 'isAvailable') return true;
+          if (call.method == 'readLatestGga') {
+            return <String, dynamic>{
+              'connected': true,
+              'simulated': false,
+              'deviceName': 'MockBDS',
+              'rawGga': bdsSingle,
+            };
+          }
+          return null;
+        },
+      );
+      sampledX = null;
+      sampledY = null;
+      sampledH = null;
+      await tester.tap(find.byKey(const ValueKey('gnss-sample-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(sampledX, isNotNull);
+      expect(sampledY, isNotNull);
+      expect(sampledH, closeTo(865.40, 1e-2));
+      expect(find.textContaining('非固定解'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+
       // Layered DXF output
       const table = SheetTable(
         title: 'Traverse',
@@ -727,6 +771,81 @@ EOF
       );
       expect(_cjkPattern.hasMatch(dxfOut), isFalse,
           reason: 'CJK found in DXF output');
+    });
+
+    test('导出指纹写入 TXT/CSV 并被 SmartImportParser 准确识别且不污染坐标行', () {
+      const table = SheetTable(
+        title: '面积计算',
+        toolId: 'area',
+        rows: [
+          ['点名', 'X (m)', 'Y (m)'],
+          ['A', '100.000', '200.000'],
+          ['B', '150.000', '200.000'],
+          ['C', '150.000', '260.000'],
+        ],
+      );
+      final txt = ExportService.toText(table);
+      expect(txt, contains('# SurveyGT-Tool: area'));
+      final parsedTxt = SmartImportParser.parse(txt);
+      expect(parsedTxt.detectedToolId, 'area');
+      expect(parsedTxt.points.length, 3);
+
+      final csv = ExportService.toCsv(table);
+      expect(csv, contains('# SurveyGT-Tool,area'));
+      final parsedCsv = SmartImportParser.parse(csv);
+      expect(parsedCsv.detectedToolId, 'area');
+      expect(parsedCsv.points.length, 3);
+
+      // 无指纹的 CASS .dat 也能自动识别为 cass_dat
+      final cassParsed = SmartImportParser.parse(
+        'P1,JZD,500120.500,3420100.250,50.100\nP2,JZD,500180.000,3420150.000,51.200',
+      );
+      expect(cassParsed.detectedToolId, 'cass_dat');
+      expect(cassParsed.points.length, 2);
+    });
+
+    testWidgets('控制点库支持多选勾选并一键发往批量放样工具草稿', (tester) async {
+      SharedPreferences.setMockInitialValues(const <String, Object>{});
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+      final drafts = DraftStore();
+      await drafts.load();
+      final cpStore = ControlPointStore();
+      await cpStore.load();
+      await cpStore.add(name: 'K1', x: 1000.0, y: 2000.0, h: 50.0);
+      await cpStore.add(name: 'K2', x: 1120.0, y: 2080.0, h: 52.5);
+
+      await tester.pumpWidget(
+        AppScope(
+          settings: settings,
+          drafts: drafts,
+          controlPoints: cpStore,
+          child: const MaterialApp(home: ControlPointsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('cp-multiselect-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('cp-dispatch-bar')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('cp-select-K1')));
+      await tester.tap(find.byKey(const ValueKey('cp-select-K2')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('cp-dispatch-batch_stakeout')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BatchStakeoutPage), findsOneWidget);
+      final targets = drafts.value('batch_stakeout', 'targets') ?? '';
+      expect(targets, contains('K1'));
+      expect(targets, contains('K2'));
+      expect(tester.takeException(), isNull);
     });
   });
 }

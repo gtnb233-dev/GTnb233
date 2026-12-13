@@ -3,9 +3,52 @@ import 'package:flutter/services.dart';
 import 'package:survey_core/survey_core.dart';
 
 import '../../l10n/survey_strings.dart';
+import '../../state/control_points.dart';
+import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import 'input_focus_traversal.dart';
+import 'measurement_units_button.dart';
 import 'overlays.dart';
+import 'touch_keypad_bar.dart';
+
+/// 自由格式角度文本智能规整（失焦时触发）。
+///
+/// 兼容 `48 43 18`、`48:43:18`、`48.4318`、`48度43分18秒`、`48°43′18″` 等外业写法；
+/// 解析成功时按当前角度制规整为规范字符串（DMS 模式下规整为 `°′″`），无法解析时原样保留。
+String smartNormalizeAngleText(
+  String raw, {
+  AngleInputMode mode = AngleInputMode.dmsCompact,
+  int secDigits = 1,
+}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final normalized = trimmed
+      .replaceAll('。', '.')
+      .replaceAll('．', '.')
+      .replaceAll('－', '-')
+      .replaceAll('−', '-')
+      .replaceAll('：', ':')
+      .replaceAll('\u3000', ' ')
+      .replaceAll('度', '°')
+      .replaceAll('分', '′')
+      .replaceAll('秒', '″')
+      .replaceAll("'", '′')
+      .replaceAll('"', '″');
+  // 兼容 `48:43:18` 冒号分隔写法
+  final candidate = normalized.contains(':')
+      ? normalized.replaceAll(':', ' ')
+      : normalized;
+  try {
+    final deg = parseAngle(candidate, mode: mode);
+    if (!deg.isFinite) return raw;
+    if (mode == AngleInputMode.decimalDegrees) {
+      return mode.encodeDegrees(deg);
+    }
+    return fmtAngle(deg, secDigits: secDigits);
+  } catch (_) {
+    return raw;
+  }
+}
 
 /// 根据已有行点名自动推导下一个递增点名（如 `P1, P2, P3 -> P4`，`A, B, C -> D`，`TP1-TP2 -> TP2-TP3`）。
 String nextAutoPointName(
@@ -151,6 +194,7 @@ class TableInputColumn {
     this.autoNamePrefix = 'P',
     this.autoNameSingleLetter = false,
     this.isCellEnabled,
+    this.disabledHint,
   });
 
   final String title;
@@ -168,6 +212,9 @@ class TableInputColumn {
 
   /// 按行号和总行数动态控制单元格是否可编辑（如附合导线末行转折角、末行断面间距置灰）。
   final bool Function(int rowIndex, int rowCount)? isCellEnabled;
+
+  /// 单元格禁用时的简短占位提示（如「终点边」）。
+  final String? disabledHint;
 }
 
 class _SignedNumberFormatter extends TextInputFormatter {
@@ -345,6 +392,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
   int _nextRowId = 1;
   bool _textMode = false;
   bool _syncingExternal = false;
+  FieldEntryController? _fieldEntryCtrl;
   bool _disposed = false;
 
   @override
@@ -354,6 +402,16 @@ class _TableInputSheetState extends State<TableInputSheet> {
       c.addListener(_onExternalControllerChanged);
     }
     _pullFromControllers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = FieldEntryScope.maybeRead(context);
+    if (next != _fieldEntryCtrl) {
+      _fieldEntryCtrl?.unregister(_addRow);
+      _fieldEntryCtrl = next;
+    }
   }
 
   @override
@@ -375,6 +433,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
   @override
   void dispose() {
     _disposed = true;
+    _fieldEntryCtrl?.unregister(_addRow);
     for (final c in widget.controllers) {
       c.removeListener(_onExternalControllerChanged);
     }
@@ -384,6 +443,72 @@ class _TableInputSheetState extends State<TableInputSheet> {
     _hScroll.dispose();
     _vScroll.dispose();
     super.dispose();
+  }
+
+  /// 回车 / 下一格推进：行内左→右，行尾切下一行首格；末行末格且本行已填数据时自动新增一行并聚焦。
+  void _advanceCell(int rowIndex, int colIndex) {
+    if (rowIndex < 0 || rowIndex >= _rows.length) return;
+    // 1) 本行后续可编辑列
+    for (var c = colIndex + 1; c < widget.columns.length; c++) {
+      final enabled =
+          widget.columns[c].isCellEnabled?.call(rowIndex, _rows.length) ?? true;
+      if (enabled) {
+        _rows[rowIndex].focuses[c].requestFocus();
+        return;
+      }
+    }
+    // 2) 后续行首个可编辑列（优先跳到非自动点名的数据列）
+    for (var r = rowIndex + 1; r < _rows.length; r++) {
+      for (var c = 0; c < widget.columns.length; c++) {
+        final col = widget.columns[c];
+        final enabled = col.isCellEnabled?.call(r, _rows.length) ?? true;
+        if (enabled && !col.autoName) {
+          _rows[r].focuses[c].requestFocus();
+          return;
+        }
+      }
+      for (var c = 0; c < widget.columns.length; c++) {
+        final enabled =
+            widget.columns[c].isCellEnabled?.call(r, _rows.length) ?? true;
+        if (enabled) {
+          _rows[r].focuses[c].requestFocus();
+          return;
+        }
+      }
+    }
+    // 3) 已到末行末格：若本行已输入有效数据则自动新增一行并聚焦，否则收起焦点
+    final rowHasData = _rows[rowIndex].cells.asMap().entries.any(
+          (e) =>
+              !widget.columns[e.key].autoName &&
+              e.value.text.trim().isNotEmpty,
+        );
+    if (rowHasData) {
+      _addRow();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  void _normalizeAngleCellOnBlur(int rowIndex, int colIndex) {
+    if (!mounted || _disposed) return;
+    if (rowIndex < 0 || rowIndex >= _rows.length) return;
+    if (colIndex < 0 || colIndex >= widget.columns.length) return;
+    if (widget.columns[colIndex].kind != TableCellKind.angle) return;
+    final ctrl = _rows[rowIndex].cells[colIndex];
+    final raw = ctrl.text.trim();
+    if (raw.isEmpty) return;
+    final s = SettingsScope.maybeRead(context);
+    final mode = s?.angleMode ?? AngleInputMode.dmsCompact;
+    final secDigits = s?.angleSecDigits ?? 1;
+    final formatted = smartNormalizeAngleText(
+      raw,
+      mode: mode,
+      secDigits: secDigits,
+    );
+    if (formatted != ctrl.text) {
+      ctrl.text = formatted;
+      _syncToControllers(notify: true);
+    }
   }
 
   bool _listEquals(
@@ -669,90 +794,15 @@ class _TableInputSheetState extends State<TableInputSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 6),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (widget.unit != null && widget.unit!.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (isDark
-                                  ? IosColors.darkQuaternary
-                                  : IosColors.lightTertiary)
-                              .withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          widget.unit!,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary
-                            .withValues(alpha: isDark ? 0.22 : 0.12),
-                        borderRadius: BorderRadius.circular(Radii.pill),
-                      ),
-                      child: Text(
-                        countText,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.primary,
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    if (widget.textFallbackBuilder != null)
-                      _ModeTogglePill(
-                        textMode: _textMode,
-                        onSelect: _toggleMode,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        _tableHeading(
+          context,
+          label: widget.label,
+          countText: countText,
+          unit: widget.unit,
+          textMode: _textMode,
+          onSelect: widget.textFallbackBuilder == null ? null : _toggleMode,
+          hasAngles: widget.columns.any((c) => c.kind == TableCellKind.angle),
+          onChanged: widget.onChanged,
         ),
         if (_textMode && widget.textFallbackBuilder != null)
           widget.textFallbackBuilder!(context)
@@ -1030,8 +1080,6 @@ class _TableInputSheetState extends State<TableInputSheet> {
                 final col = widget.columns[c];
                 final enabled =
                     col.isCellEnabled?.call(rowIndex, _rows.length) ?? true;
-                final isLastCol = c == widget.columns.length - 1;
-                final isLastRow = rowIndex == _rows.length - 1;
                 return wrapCol(
                   col,
                   Container(
@@ -1046,63 +1094,143 @@ class _TableInputSheetState extends State<TableInputSheet> {
                     ),
                     alignment: Alignment.center,
                     child: enabled
-                        ? TextField(
-                            controller: entry.cells[c],
-                            focusNode: entry.focuses[c],
-                            keyboardType: col.kind == TableCellKind.number
-                                ? const TextInputType.numberWithOptions(
-                                    signed: true,
-                                    decimal: true,
-                                  )
-                                : TextInputType.text,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            textAlign: col.kind == TableCellKind.text
-                                ? TextAlign.left
-                                : TextAlign.right,
-                            textInputAction: (isLastCol && isLastRow)
-                                ? TextInputAction.done
-                                : TextInputAction.next,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: col.kind == TableCellKind.text
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: scheme.onSurface,
-                              fontFeatures: col.kind == TableCellKind.text
-                                  ? null
-                                  : const [FontFeature.tabularFigures()],
-                            ),
-                            inputFormatters: _formattersFor(col.kind),
-                            onChanged: (_) => _syncToControllers(notify: true),
-                            decoration: InputDecoration(
-                              hintText: col.hint ?? '',
-                              hintStyle: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w400,
-                                color: scheme.onSurfaceVariant
-                                    .withValues(alpha: 0.45),
+                        ? Focus(
+                            skipTraversal: true,
+                            canRequestFocus: false,
+                            onFocusChange: (hasFocus) {
+                              if (!mounted || _disposed) return;
+                              if (hasFocus) {
+                                _fieldEntryCtrl?.register(onAddRow: _addRow);
+                              } else if (col.kind == TableCellKind.angle) {
+                                _normalizeAngleCellOnBlur(rowIndex, c);
+                              }
+                            },
+                            child: TextField(
+                              controller: entry.cells[c],
+                              focusNode: entry.focuses[c],
+                              keyboardType: col.kind == TableCellKind.number
+                                  ? const TextInputType.numberWithOptions(
+                                      signed: true,
+                                      decimal: true,
+                                    )
+                                  : TextInputType.text,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textAlign: col.kind == TableCellKind.text
+                                  ? TextAlign.left
+                                  : TextAlign.right,
+                              textInputAction: TextInputAction.next,
+                              onEditingComplete: () {
+                                if (col.kind == TableCellKind.angle) {
+                                  _normalizeAngleCellOnBlur(rowIndex, c);
+                                }
+                                _advanceCell(rowIndex, c);
+                              },
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: col.kind == TableCellKind.text
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                fontFamily: col.kind == TableCellKind.text
+                                    ? null
+                                    : kSurveyMono,
+                                fontFamilyFallback: const ['Noto Sans SC'],
+                                color: scheme.onSurface,
+                                fontFeatures: col.kind == TableCellKind.text
+                                    ? null
+                                    : const [FontFeature.tabularFigures()],
                               ),
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              disabledBorder: InputBorder.none,
-                              errorBorder: InputBorder.none,
-                              focusedErrorBorder: InputBorder.none,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 10,
+                              inputFormatters: _formattersFor(col.kind),
+                              onChanged: (val) {
+                                if (c == 0 &&
+                                    col.kind == TableCellKind.text &&
+                                    widget.columns.length >= 3 &&
+                                    widget.columns[1].kind ==
+                                        TableCellKind.number &&
+                                    widget.columns[2].kind ==
+                                        TableCellKind.number) {
+                                  final t1 =
+                                      widget.columns[1].title.toUpperCase();
+                                  final t2 =
+                                      widget.columns[2].title.toUpperCase();
+                                  final looksCoord = (t1.contains('X') ||
+                                          t1.contains('北') ||
+                                          t1.contains('N')) &&
+                                      (t2.contains('Y') ||
+                                          t2.contains('东') ||
+                                          t2.contains('E'));
+                                  if (looksCoord &&
+                                      entry.cells[1].text.trim().isEmpty &&
+                                      entry.cells[2].text.trim().isEmpty) {
+                                    final cp =
+                                        ControlPointScope.maybeRead(context)
+                                            ?.byName(val);
+                                    if (cp != null) {
+                                      final s =
+                                          SettingsScope.maybeRead(context);
+                                      final u =
+                                          s?.lengthUnit ?? LengthUnit.meter;
+                                      final digits =
+                                          u.displayDigits(s?.coordDigits ?? 3);
+                                      entry.cells[1].text = u
+                                          .fromMeters(cp.x)
+                                          .toStringAsFixed(digits);
+                                      entry.cells[2].text = u
+                                          .fromMeters(cp.y)
+                                          .toStringAsFixed(digits);
+                                      if (cp.h != null &&
+                                          widget.columns.length >= 4 &&
+                                          widget.columns[3].kind ==
+                                              TableCellKind.number &&
+                                          entry.cells[3].text.trim().isEmpty) {
+                                        final t3 = widget.columns[3].title
+                                            .toUpperCase();
+                                        if (t3.contains('H') ||
+                                            t3.contains('Z') ||
+                                            t3.contains('高')) {
+                                          entry.cells[3].text = u
+                                              .fromMeters(cp.h!)
+                                              .toStringAsFixed(digits);
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                                _syncToControllers(notify: true);
+                              },
+                              decoration: InputDecoration(
+                                hintText: col.hint ?? '',
+                                hintStyle: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w400,
+                                  color: scheme.onSurfaceVariant
+                                      .withValues(alpha: 0.45),
+                                ),
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
                               ),
                             ),
                           )
                         : Text(
-                            '—',
+                            col.disabledHint != null
+                                ? context.tr(col.disabledHint!)
+                                : '—',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: col.disabledHint != null ? 11.5 : 13,
                               color: scheme.onSurfaceVariant
-                                  .withValues(alpha: 0.4),
+                                  .withValues(alpha: 0.55),
                             ),
                           ),
                   ),
@@ -1379,6 +1507,17 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
     widget.onChanged?.call('');
   }
 
+  void _toggleMode(bool toText) {
+    if (_textMode == toText) return;
+    if (toText) {
+      _syncOut(notify: false);
+      setState(() => _textMode = true);
+    } else {
+      setState(() => _textMode = false);
+      _pullFromExternal();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1393,99 +1532,14 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 6),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (widget.unit != null && widget.unit!.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (isDark
-                                  ? IosColors.darkQuaternary
-                                  : IosColors.lightTertiary)
-                              .withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          widget.unit!,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary
-                            .withValues(alpha: isDark ? 0.22 : 0.12),
-                        borderRadius: BorderRadius.circular(Radii.pill),
-                      ),
-                      child: Text(
-                        countText,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.primary,
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    if (widget.textFallbackBuilder != null)
-                      _ModeTogglePill(
-                        textMode: _textMode,
-                        onSelect: (toText) {
-                          if (_textMode == toText) return;
-                          if (toText) {
-                            _syncOut(notify: false);
-                            setState(() => _textMode = true);
-                          } else {
-                            setState(() => _textMode = false);
-                            _pullFromExternal();
-                          }
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        _tableHeading(
+          context,
+          label: widget.label,
+          countText: countText,
+          unit: widget.unit,
+          textMode: _textMode,
+          onSelect: widget.textFallbackBuilder == null ? null : _toggleMode,
+          onChanged: () => widget.onChanged?.call(widget.controller.text),
         ),
         if (_textMode && widget.textFallbackBuilder != null)
           widget.textFallbackBuilder!(context)
@@ -1768,6 +1822,110 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
       ],
     );
   }
+}
+
+Widget _tableHeading(
+  BuildContext context, {
+  required String label,
+  required String countText,
+  required String? unit,
+  required bool textMode,
+  required ValueChanged<bool>? onSelect,
+  required VoidCallback? onChanged,
+  bool hasAngles = false,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final isDark = scheme.brightness == Brightness.dark;
+  final lengthUnit = unit != null &&
+      const ['m', 'cm', 'mm'].any((u) => unit == u || unit.contains('· $u'));
+  return Padding(
+    padding: const EdgeInsets.only(left: 2, bottom: 6),
+    child: SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (hasAngles && SettingsScope.maybeOf(context) != null)
+                InlineAngleModeChip(onChanged: onChanged),
+              if (lengthUnit && SettingsScope.maybeOf(context) != null)
+                InlineLengthUnitChip(onChanged: onChanged)
+              else if (unit != null && unit.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isDark
+                            ? IosColors.darkQuaternary
+                            : IosColors.lightTertiary)
+                        .withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    unit,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.12),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                ),
+                child: Text(
+                  countText,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                    fontFamily: kSurveyMono,
+                    fontFamilyFallback: const ['Noto Sans SC'],
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              if (onSelect != null)
+                _ModeTogglePill(
+                  textMode: textMode,
+                  onSelect: onSelect,
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ModeTogglePill extends StatelessWidget {

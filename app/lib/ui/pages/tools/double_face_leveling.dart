@@ -7,6 +7,7 @@ import '../../../l10n/survey_strings.dart';
 
 import '../../../export/export_service.dart';
 import '../../../export/leveling_handbook_xlsx.dart';
+import '../../../state/live_plot_controller.dart';
 import '../../../theme/tokens.dart';
 import '../../widgets/point_names_dialog.dart';
 import '../../widgets/widgets.dart';
@@ -215,12 +216,51 @@ class DoubleFaceLevelingViewState extends State<DoubleFaceLevelingView> {
       });
       return;
     }
+    final res = doubleStaffLeveling(observations);
     setState(() {
-      _result = doubleStaffLeveling(observations);
+      _result = res;
       _last = observations;
       _stationPairs = pairs;
       _error = null;
     });
+    if (res.stations.isNotEmpty) {
+      final pointNames = <String>[
+        pairs.isNotEmpty ? pairs.first.$1 : _startPoint,
+        for (var i = 0; i < res.stations.length; i++)
+          i < pairs.length ? pairs[i].$2 : _defaultToPoint(i),
+      ];
+      var h = 0.0;
+      final heights = <double>[h];
+      final dists = <double>[];
+      final diffsMm = <double>[];
+      final errs = <int>{};
+      for (var i = 0; i < res.stations.length; i++) {
+        final st = res.stations[i];
+        h += st.meanDiffMm / 1000.0;
+        heights.add(h);
+        dists.add(st.backDistanceM + st.frontDistanceM);
+        diffsMm.add(st.meanDiffMm);
+        if (!st.ok) errs.add(i);
+      }
+      final closed = pointNames.length >= 3 &&
+          pointNames.last.trim() == pointNames.first.trim();
+      LivePlotScope.maybeRead(context)?.updateSnapshot(
+        buildLevelingLivePlotSnapshot(
+          title: context.tr('双面尺手簿'),
+          sourceToolId: 'leveling',
+          sourceLabel: context.tr(closed ? '闭合水准环' : '双面尺手簿'),
+          pointNames: pointNames,
+          heightsM: heights,
+          distancesM: dists,
+          stationDiffsMm: diffsMm,
+          isClosed: closed,
+          misclosureMm: closed ? h * 1000.0 : null,
+          errorStations: errs,
+          closedCenterLabel: context.tr('闭合环'),
+          closureArcLabel: context.tr('闭合'),
+        ),
+      );
+    }
     if (notify) {
       SurveyToast.calcSuccess(context, context.tr('四等水准计算并检核成功'));
     }

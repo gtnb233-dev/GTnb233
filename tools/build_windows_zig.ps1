@@ -129,6 +129,18 @@ Write-Log ('version from pubspec.yaml: ' + $VersionString)
 Write-Log '1/6 flutter assemble release_bundle_windows-x64_assets'
 $appSo    = Join-Path $Build 'windows\app.so'
 $assets   = Join-Path $Build 'flutter_assets'
+# 清除上次增量构建残留的资产 stamp 与图标子集，防止仅改 Dart 新增 Icons.* 时
+# flutter assemble 跳过 font-subset 导致新图标在 Windows 端缺字（渲染成方框）。
+$dartBuildCache = Join-Path $App '.dart_tool\flutter_build'
+if (Test-Path -LiteralPath $dartBuildCache) {
+    Get-ChildItem -LiteralPath $dartBuildCache -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -in @('release_bundle_windows-x64_assets.stamp', 'flutter_assets.d') } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+}
+$staleIconFont = Join-Path $assets 'fonts\MaterialIcons-Regular.otf'
+if (Test-Path -LiteralPath $staleIconFont) {
+    Remove-Item -LiteralPath $staleIconFont -Force -ErrorAction SilentlyContinue
+}
 $env:PATH = $FlutterBin + ';' + $env:PATH
 $env:DART_DEFINES = $DartDefines
 $flutterBat = Join-Path $FlutterBin 'flutter.bat'

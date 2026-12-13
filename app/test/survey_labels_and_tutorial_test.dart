@@ -74,6 +74,7 @@ void main() {
     await tester.ensureVisible(calculate);
     await tester.tap(calculate);
     await tester.pumpAndSettle();
+    await waitForSurveyResults(tester);
     expect(find.text('净方量'), findsOneWidget);
     final height = find.widgetWithText(TextField, '设计高程（m）');
     await tester.ensureVisible(height);

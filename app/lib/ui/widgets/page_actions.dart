@@ -9,10 +9,12 @@ import '../../state/drafts.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import '../../theme/workspace_layout.dart';
+import 'draft_mixin.dart';
 import 'liquid_glass.dart';
 import 'compact_controls.dart';
 import 'overlays.dart';
 import 'snapshot_diff_sheet.dart';
+import 'survey_export_header_modal.dart';
 
 /// 计算页顶部工具条：草稿保存状态 + 量级选择 (m/cm/mm) + 角度格式切换 + 导出 + 清空草稿。
 class PageActions extends StatefulWidget {
@@ -35,6 +37,52 @@ class PageActions extends StatefulWidget {
     this.canUndo = false,
     this.canRedo = false,
   });
+
+  /// 手簿由自己的历史栈驱动。普通计算页仅在需要时于撤销、重做后同步重算。
+  factory PageActions.forDraft(
+    DraftMixin<StatefulWidget> draft, {
+    required SheetTable Function() buildTable,
+    required VoidCallback onLoadSample,
+    required VoidCallback refresh,
+    bool refreshHistory = false,
+    bool confirmClear = false,
+    bool showUnitSelector = true,
+    bool showAngleSelector = false,
+    VoidCallback? onAngleModeChanged,
+    VoidCallback? onPointNames,
+    VoidCallback? onClear,
+    List<(double, double, double)?> Function()? windowsDxfPoints,
+  }) {
+    VoidCallback? historyAction(bool enabled, VoidCallback restore) {
+      if (!refreshHistory) return enabled ? restore : null;
+      return () {
+        restore();
+        refresh();
+      };
+    }
+
+    return PageActions(
+      pageId: draft.draftPageId,
+      buildTable: buildTable,
+      windowsDxfPoints: windowsDxfPoints,
+      onLoadSample: onLoadSample,
+      onPointNames: onPointNames,
+      showUnitSelector: showUnitSelector,
+      onUnitChanged: showUnitSelector ? refresh : null,
+      showAngleSelector: showAngleSelector,
+      onAngleModeChanged: onAngleModeChanged,
+      confirmClear: confirmClear,
+      onClear: onClear ??
+          () {
+            draft.clearDraft();
+            refresh();
+          },
+      canUndo: draft.canUndo,
+      canRedo: draft.canRedo,
+      onUndo: historyAction(draft.canUndo, draft.undoDraft),
+      onRedo: historyAction(draft.canRedo, draft.redoDraft),
+    );
+  }
 
   final String pageId;
   final SheetTable Function()? buildTable;
@@ -70,22 +118,33 @@ class PageActions extends StatefulWidget {
     BuildContext context, {
     required SheetTable Function() buildTable,
     required ExportFormat format,
+    String? toolId,
   }) async {
     try {
       final drafts = DraftScope.maybeOf(context);
       await drafts?.flushAll();
       if (!context.mounted) return;
       final strings = SurveyStrings.of(context);
-      final table = buildTable().localizeLabels(strings.translate);
-      final onlyHeaderRow = table.rows.length <= 1 &&
-          table.xlsxBuilder == null &&
-          table.formSheetsBuilder == null;
-      if (table.isEmpty || onlyHeaderRow) {
+      final rawBuilt = buildTable();
+      final rawTable = (toolId != null &&
+              toolId.trim().isNotEmpty &&
+              (rawBuilt.toolId == null || rawBuilt.toolId!.isEmpty))
+          ? rawBuilt.withToolId(toolId)
+          : rawBuilt;
+      final onlyHeaderRow = rawTable.rows.length <= 1 &&
+          rawTable.xlsxBuilder == null &&
+          rawTable.formSheetsBuilder == null;
+      if (rawTable.isEmpty || onlyHeaderRow) {
         if (context.mounted) {
           SurveyToast.info(context, '当前暂无可导出的计算成果，请先完善输入');
         }
         return;
       }
+      final settings = SettingsScope.maybeRead(context);
+      final localized = rawTable.localizeLabels(strings.translate);
+      final table = settings != null
+          ? settings.decorateExportTable(localized, strings.translate)
+          : localized;
       final result =
           await ExportService.export(table, format: format, strings: strings);
       if (!context.mounted) return;
@@ -125,10 +184,13 @@ class PageActions extends StatefulWidget {
     String title,
     List<(double, double, double)?> points,
   ) async {
-    final result = await ExportService.exportSurveyDxf(points, context.tr(title));
+    final result =
+        await ExportService.exportSurveyDxf(points, context.tr(title));
     if (!context.mounted) return;
     if (result.path case final path?) {
-      SurveyToast.success(context, context.tr('已导出 DXF：{path}', {'path': path}),
+      SurveyToast.success(
+        context,
+        context.tr('已导出 DXF：{path}', {'path': path}),
         duration: const Duration(seconds: 4),
         actionLabel: '打开文件夹',
         onAction: () => ExportService.openFolder(path),
@@ -209,7 +271,12 @@ class _PageActionsState extends State<PageActions> {
     if (build == null || _busy) return;
     setState(() => _busy = true);
     try {
-      await PageActions.runExport(context, buildTable: build, format: format);
+      await PageActions.runExport(
+        context,
+        buildTable: build,
+        format: format,
+        toolId: widget.pageId,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -396,13 +463,41 @@ class _PageActionsState extends State<PageActions> {
           ),
         ),
       if (hasTable)
-        PopupMenuButton<ExportFormat>(
+        PopupMenuButton<Object>(
           enabled: !_busy,
-          onSelected: _export,
+          onSelected: (value) {
+            if (value == kExportHeaderMenuValue) {
+              showSurveyExportHeaderModal(
+                context,
+                exporters: {
+                  for (final f in ExportFormat.values) f: () => _export(f),
+                },
+              );
+            } else if (value is ExportFormat) {
+              _export(value);
+            }
+          },
           tooltip: context.tr('导出表格'),
           itemBuilder: (context) => [
+            PopupMenuItem<Object>(
+              value: kExportHeaderMenuValue,
+              child: Row(
+                children: [
+                  const Icon(Icons.assignment_outlined, size: 16),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      context.tr('工程表头设置（可选）'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(height: 8),
             for (final f in ExportFormat.values)
-              PopupMenuItem(
+              PopupMenuItem<Object>(
                 value: f,
                 child: Row(
                   children: [

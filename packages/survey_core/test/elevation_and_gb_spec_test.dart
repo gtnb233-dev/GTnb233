@@ -125,6 +125,94 @@ void main() {
       expect(cumRes.stations[2].cumulativeOk, isFalse); // 6.0 > 5.0
       expect(cumRes.stations[2].ok, isFalse);
     });
+
+    test('二等水准（GB/T 12897—2006）：光学与电子水准仪限差及电子报错文案对齐', () {
+      final secondElectronic = levelingSpecFor(
+        grade: LevelingGrade.second,
+        electronic: true,
+      );
+      expect(secondElectronic.sightLimitM, 50.0);
+      expect(secondElectronic.distanceDiffToleranceM, 1.5);
+      expect(secondElectronic.cumulativeToleranceM, 6.0);
+      expect(secondElectronic.constantToleranceMm, 0.4);
+      expect(secondElectronic.heightDifferenceLimitMm, 0.6);
+      expect(secondElectronic.closureLengthCoefficient, 4.0);
+      expect(secondElectronic.minSightHeightMm, 300.0);
+
+      final secondOptical = levelingSpecFor(
+        grade: LevelingGrade.second,
+        electronic: false,
+      );
+      expect(secondOptical.sightLimitM, 50.0);
+      expect(secondOptical.distanceDiffToleranceM, 1.0);
+      expect(secondOptical.cumulativeToleranceM, 3.0);
+      expect(secondOptical.constantToleranceMm, 0.4);
+      expect(secondOptical.heightDifferenceLimitMm, 0.6);
+      expect(secondOptical.closureLengthCoefficient, 4.0);
+      expect(secondOptical.minSightHeightMm, 300.0);
+
+      // 真实二等电子水准测站（2026-07-07 第 1 站）：K=0 合格，且视线高 1.29 m > 0.3 m
+      const okElectronicObs = DoubleStaffObservation(
+        backUpper: 0,
+        backLower: 0,
+        frontUpper: 0,
+        frontLower: 0,
+        backDirectM: 49.1,
+        frontDirectM: 49.4,
+        backBlack: 1293.10,
+        backRed: 1293.07,
+        frontBlack: 1365.44,
+        frontRed: 1365.39,
+        kBack: 0,
+        kFront: 0,
+      );
+      // 真实异常站（2025-12-28 第 5 站）：后尺两次读数差 -4.04 mm、高差之差 -3.99 mm 超限
+      const badElectronicObs = DoubleStaffObservation(
+        backUpper: 0,
+        backLower: 0,
+        frontUpper: 0,
+        frontLower: 0,
+        backDirectM: 10.9,
+        frontDirectM: 10.5,
+        backBlack: 581.47,
+        backRed: 585.51,
+        frontBlack: 1485.64,
+        frontRed: 1485.69,
+        kBack: 0,
+        kFront: 0,
+      );
+      final res = doubleStaffLeveling(
+        const [okElectronicObs, badElectronicObs],
+        constantToleranceMm: secondElectronic.constantToleranceMm,
+        distanceDiffToleranceM: secondElectronic.distanceDiffToleranceM,
+        cumulativeToleranceM: secondElectronic.cumulativeToleranceM,
+        sightLimitM: secondElectronic.sightLimitM,
+        minSightHeightMm: secondElectronic.minSightHeightMm,
+        heightDifferenceLimitMm: secondElectronic.heightDifferenceLimitMm,
+      );
+      expect(res.stations[0].electronic, isTrue);
+      expect(res.stations[0].ok, isTrue);
+      expect(res.stations[0].meanDiffMm, closeTo(-72.33, 1e-6));
+
+      expect(res.stations[1].electronic, isTrue);
+      expect(res.stations[1].ok, isFalse);
+      expect(res.stations[1].issueText, contains('后尺两次读数之差超限'));
+      expect(res.stations[1].issueText, contains('两次观测高差之差超限'));
+      expect(res.stations[1].issueText, isNot(contains('K+黑−红')));
+      expect(
+        res.stations[1].structuredIssues.map((e) => e.code),
+        containsAll([
+          SurveyErrorCode.levelingBackElectronicDiffExceeded,
+          SurveyErrorCode.levelingElectronicHeightDiffExceeded,
+        ]),
+      );
+
+      // 二等闭合差限差 ±4√L
+      expect(
+        levelingMisclosureLimitMm(grade: LevelingGrade.second, lengthKm: 1.4722),
+        closeTo(4.0 * math.sqrt(1.4722), 1e-9),
+      );
+    });
   });
 
   group('levelingElevationChain 水准高程连续推算', () {

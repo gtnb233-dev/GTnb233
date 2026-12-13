@@ -1,9 +1,11 @@
 #include "flutter_window.h"
 
 #include <commdlg.h>
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -45,6 +47,34 @@ std::optional<int64_t> ReadWindowsAccentColor() {
   const int64_t argb =
       static_cast<int64_t>(0xFF000000u | (r << 16) | (g << 8) | b);
   return argb;
+}
+
+double ReadMonitorRefreshRateHz(HWND hwnd) {
+  HMONITOR monitor = hwnd
+                         ? ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+                         : ::MonitorFromPoint(POINT{0, 0},
+                                              MONITOR_DEFAULTTOPRIMARY);
+  if (monitor) {
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    if (::GetMonitorInfoW(monitor, &mi)) {
+      DEVMODEW dm{};
+      dm.dmSize = sizeof(dm);
+      if (::EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) &&
+          dm.dmDisplayFrequency > 1) {
+        return static_cast<double>(dm.dmDisplayFrequency);
+      }
+    }
+  }
+  DWM_TIMING_INFO timing{};
+  timing.cbSize = sizeof(timing);
+  if (SUCCEEDED(::DwmGetCompositionTimingInfo(nullptr, &timing)) &&
+      timing.rateRefresh.uiDenominator > 0 &&
+      timing.rateRefresh.uiNumerator > 0) {
+    return static_cast<double>(timing.rateRefresh.uiNumerator) /
+           static_cast<double>(timing.rateRefresh.uiDenominator);
+  }
+  return 60.0;
 }
 
 std::wstring BuildWin32FileFilter(const std::string& filter_label,
@@ -269,6 +299,17 @@ bool FlutterWindow::OnCreate() {
           result->Success();
           return;
         }
+        if (method == "displayRefreshRate") {
+          const double hz = ReadMonitorRefreshRateHz(GetHandle());
+          last_refresh_rate_hz_ = hz;
+          result->Success(flutter::EncodableValue(hz));
+          return;
+        }
+        if (method == "syncDisplayRefreshRate") {
+          SyncDisplayRefreshRate(false);
+          result->Success(flutter::EncodableValue(last_refresh_rate_hz_));
+          return;
+        }
         result->NotImplemented();
       });
 
@@ -314,7 +355,29 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  last_monitor_ = ::MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST);
+  last_refresh_rate_hz_ = ReadMonitorRefreshRateHz(GetHandle());
+
   return true;
+}
+
+void FlutterWindow::SyncDisplayRefreshRate(bool force_redraw) {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+  last_monitor_ = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  const double hz = ReadMonitorRefreshRateHz(hwnd);
+  const bool changed = std::fabs(hz - last_refresh_rate_hz_) >= 0.2;
+  last_refresh_rate_hz_ = hz;
+  if (force_redraw && flutter_controller_) {
+    flutter_controller_->ForceRedraw();
+  }
+  if (changed && theme_channel_) {
+    theme_channel_->InvokeMethod(
+        "displayRefreshRateChanged",
+        std::make_unique<flutter::EncodableValue>(hz));
+  }
 }
 
 void FlutterWindow::OnDestroy() {
@@ -351,6 +414,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_DISPLAYCHANGE:
+    case WM_DPICHANGED:
+      SyncDisplayRefreshRate(true);
+      break;
+    case WM_MOVE: {
+      HMONITOR current = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      if (current != nullptr && current != last_monitor_) {
+        SyncDisplayRefreshRate(true);
+      }
+      break;
+    }
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

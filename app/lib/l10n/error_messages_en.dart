@@ -37,6 +37,10 @@ const errorEnglishMessages = <String, String>{
       'Backsight staff K+black−red exceeds limit ({diff} mm)',
   'levelingFrontConstantExceeded':
       'Foresight staff K+black−red exceeds limit ({diff} mm)',
+  'levelingBackElectronicDiffExceeded':
+      'Backsight twice-reading difference exceeds limit ({diff} mm)',
+  'levelingFrontElectronicDiffExceeded':
+      'Foresight twice-reading difference exceeds limit ({diff} mm)',
   'levelingDistanceDiffExceeded':
       'Stadia distance difference exceeds limit ({diff} m)',
   'levelingCumulativeDiffExceeded':
@@ -45,7 +49,9 @@ const errorEnglishMessages = <String, String>{
       'Sight length exceeds limit (BS {back} m, FS {front} m)',
   'levelingHeightDiffExceeded':
       'Black/red face height difference exceeds limit',
-  'levelingSightHeightTooLow': 'Sight height ≤ 0.2 m',
+  'levelingElectronicHeightDiffExceeded':
+      'Twice-observation height difference exceeds limit',
+  'levelingSightHeightTooLow': 'Sight height below minimum limit',
 
   // projection.dart
   'projectionLonOutOfRange': 'Longitude is outside [-180°, 180°]',

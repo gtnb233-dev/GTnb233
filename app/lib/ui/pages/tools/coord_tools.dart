@@ -7,15 +7,16 @@ import 'package:survey_core/survey_core.dart';
 
 import '../../../l10n/survey_strings.dart';
 import '../../../nav/tools.dart';
+import '../../../engine/rust_bridge.dart';
 import '../../../export/export_service.dart';
 import '../../../export/survey_forms.dart';
 import '../../../export/xlsx_writer.dart';
 import '../../../state/live_plot_controller.dart';
+import '../../../state/recent_results.dart';
 import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../page_scaffold.dart';
 import '../../widgets/draft_mixin.dart';
-import '../../widgets/gnss_chip.dart';
 import '../../widgets/page_actions.dart';
 import '../../widgets/tutorial_panel.dart';
 import '../../widgets/widgets.dart';
@@ -51,27 +52,27 @@ class InversePage extends StatefulWidget {
   State<InversePage> createState() => _InversePageState();
 }
 
-class _InversePageState extends State<InversePage>
-    with DraftMixin<InversePage> {
+class _InversePageState extends DraftFormState<InversePage> {
   final _ax = _ctrl('');
   final _ay = _ctrl('');
   final _bx = _ctrl('');
   final _by = _ctrl('');
+  final _axFocus = FocusNode();
+  final _ayFocus = FocusNode();
+  final _bxFocus = FocusNode();
+  final _byFocus = FocusNode();
   InverseResult? _r;
 
   @override
   String get draftPageId => 'inverse';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'ax': _ax,
-        'ay': _ay,
-        'bx': _bx,
-        'by': _by,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'ax': _ax,
+    'ay': _ay,
+    'bx': _bx,
+    'by': _by,
+  };
 
   void _loadSample() {
     _ax.text = '1000.000';
@@ -180,18 +181,14 @@ class _InversePageState extends State<InversePage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
+  void onFormReady() {
+    applyCarriedPoint(_ax, _ay);
+    _calc();
   }
 
   @override
-  void dispose() {
-    for (final c in [_ax, _ay, _bx, _by]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes =>
+      [_axFocus, _ayFocus, _bxFocus, _byFocus];
 
   /// 拖点回写：实时更新控制器文本并重算。
   void _onDrag(int index, double x, double y) {
@@ -248,24 +245,6 @@ class _InversePageState extends State<InversePage>
     }
   }
 
-  Future<void> _pickInverseControlPoint(bool isA) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final d = u.displayDigits(s.coordDigits);
-    final xStr = fmt(u.fromMeters(cp.x), d);
-    final yStr = fmt(u.fromMeters(cp.y), d);
-    if (isA) {
-      _ax.text = xStr;
-      _ay.text = yStr;
-    } else {
-      _bx.text = xStr;
-      _by.text = yStr;
-    }
-    _calc();
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
@@ -279,26 +258,12 @@ class _InversePageState extends State<InversePage>
     return DetailScaffold(
       title: '坐标反算',
       subtitle: '由两点坐标计算水平距离与方位角',
-      toolbar: PageActions(
-        pageId: draftPageId,
-        showUnitSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         buildTable: _exportTable,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       sideVisual: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -384,7 +349,19 @@ class _InversePageState extends State<InversePage>
             ),
           ] else ...[
             const SizedBox(height: Insets.l),
-            EmptyResultCard(onLoadSample: _loadSample),
+            EmptyResultCard(
+              onLoadSample: _loadSample,
+              missingFields: [
+                if (_num(_ax) == null)
+                  MissingFieldSpec(label: 'A 点 X', focusNode: _axFocus),
+                if (_num(_ay) == null)
+                  MissingFieldSpec(label: 'A 点 Y', focusNode: _ayFocus),
+                if (_num(_bx) == null)
+                  MissingFieldSpec(label: 'B 点 X', focusNode: _bxFocus),
+                if (_num(_by) == null)
+                  MissingFieldSpec(label: 'B 点 Y', focusNode: _byFocus),
+              ],
+            ),
           ],
         ],
       ),
@@ -404,6 +381,8 @@ class _InversePageState extends State<InversePage>
         InputCard(
           step: 1,
           title: '已知两点坐标',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: context.tr('X 为纵轴（北向），Y 为横轴（东向）；当前量级：{unit}',
               {'unit': '${context.tr(u.label)} (${u.symbol})'}),
           trailing: TextButton.icon(
@@ -413,63 +392,25 @@ class _InversePageState extends State<InversePage>
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
           ),
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _ax,
-                    label: 'A 点 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _ay,
-                    label: 'A 点 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickInverseControlPoint(true),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: 'A 点',
+              xController: _ax,
+              yController: _ay,
+              xFocusNode: _axFocus,
+              yFocusNode: _ayFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _bxFocus.requestFocus(),
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _bx,
-                    label: 'B 点 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _by,
-                    label: 'B 点 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickInverseControlPoint(false),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: 'B 点',
+              xController: _bx,
+              yController: _by,
+              xFocusNode: _bxFocus,
+              yFocusNode: _byFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _calc(notify: true),
             ),
           ],
           action: PrimaryAction(
@@ -490,10 +431,13 @@ class PolarPage extends StatefulWidget {
   State<PolarPage> createState() => _PolarPageState();
 }
 
-class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
+class _PolarPageState extends DraftFormState<PolarPage> {
   final _x = _ctrl('');
   final _y = _ctrl('');
   final _dist = _ctrl('');
+  final _xFocus = FocusNode();
+  final _yFocus = FocusNode();
+  final _distFocus = FocusNode();
   final _azKey = GlobalKey<AngleFieldState>();
 
   /// 方位角文本也交给草稿：AngleField(controller:) 直接读写它。
@@ -505,15 +449,12 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
   String get draftPageId => 'polar';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'x': _x,
-        'y': _y,
-        'dist': _dist,
-        'az': _azCtrl,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'x': _x,
+    'y': _y,
+    'dist': _dist,
+    'az': _azCtrl,
+  };
 
   void _loadSample() {
     _x.text = '1000.000';
@@ -598,18 +539,13 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
+  void onFormReady() {
+    applyCarriedPoint(_x, _y);
+    _calc();
   }
 
   @override
-  void dispose() {
-    for (final c in [_x, _y, _dist, _azCtrl]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes => [_xFocus, _yFocus, _distFocus];
 
   /// 拖点回写：0=测站（写 X/Y），1=待定点（反算方位角与距离）。
   void _onDrag(int index, double x, double y) {
@@ -649,6 +585,13 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
       u.toMeters(d),
     );
     setState(() => _p = p);
+    RecentResultScope.maybeRead(context)?.recordPoint(
+      name: 'P',
+      xMeters: p.x,
+      yMeters: p.y,
+      sourceToolId: 'polar',
+      sourceLabel: context.tr('坐标正算'),
+    );
     final stPt = LivePlotPointData(x: x, y: y, label: context.tr('测站'));
     final pPt = LivePlotPointData(
       x: u.fromMeters(p.x),
@@ -673,17 +616,6 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
     }
   }
 
-  Future<void> _pickPolarControlPoint() async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final digits = u.displayDigits(s.coordDigits);
-    _x.text = fmt(u.fromMeters(cp.x), digits);
-    _y.text = fmt(u.fromMeters(cp.y), digits);
-    _calc();
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
@@ -703,21 +635,11 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
     return DetailScaffold(
       title: '坐标正算',
       subtitle: '由起点、方位角与距离推算点位',
-      toolbar: PageActions(
-        pageId: draftPageId,
-        showUnitSelector: true,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         showAngleSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
         onLoadSample: _loadSample,
@@ -797,6 +719,30 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
                 ),
               ],
             ),
+            PointResultActions(
+              excludeToolId: 'polar',
+              point: RecentComputedPoint(
+                name: 'P',
+                xMeters: p.x,
+                yMeters: p.y,
+                sourceToolId: 'polar',
+                sourceLabel: context.tr('坐标正算'),
+                createdAt: DateTime.now(),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: Insets.l),
+            EmptyResultCard(
+              onLoadSample: _loadSample,
+              missingFields: [
+                if (_num(_x) == null)
+                  MissingFieldSpec(label: '起点 X', focusNode: _xFocus),
+                if (_num(_y) == null)
+                  MissingFieldSpec(label: '起点 Y', focusNode: _yFocus),
+                if (_num(_dist) == null)
+                  MissingFieldSpec(label: '水平距离', focusNode: _distFocus),
+              ],
+            ),
           ],
         ],
       ),
@@ -814,43 +760,19 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
         InputCard(
           step: 1,
           title: '起算测站',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           // Length unit is displayed inline on each NumberField.
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _x,
-                    label: '起点 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _y,
-                    label: '起点 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: _pickPolarControlPoint,
-                ),
-              ],
-            ),
-            GnssSampleChip(
-              onSample: (x, y, _) {
-                _x.text = fmt(u.fromMeters(x), digits);
-                _y.text = fmt(u.fromMeters(y), digits);
-                _calc();
-              },
+            controlPointInput(
+              context,
+              title: '起点',
+              xController: _x,
+              yController: _y,
+              xFocusNode: _xFocus,
+              yFocusNode: _yFocus,
+              onChanged: _calc,
+              allowGnss: true,
             ),
           ],
         ),
@@ -871,6 +793,7 @@ class _PolarPageState extends State<PolarPage> with DraftMixin<PolarPage> {
             ),
             NumberField(
               controller: _dist,
+              focusNode: _distFocus,
               label: '水平距离',
               lengthUnit: u,
               allowNegative: false,
@@ -895,31 +818,33 @@ class StakeoutPage extends StatefulWidget {
   State<StakeoutPage> createState() => _StakeoutPageState();
 }
 
-class _StakeoutPageState extends State<StakeoutPage>
-    with DraftMixin<StakeoutPage> {
+class _StakeoutPageState extends DraftFormState<StakeoutPage> {
   final _sx = _ctrl('');
   final _sy = _ctrl('');
   final _bx = _ctrl('');
   final _by = _ctrl('');
   final _tx = _ctrl('');
   final _ty = _ctrl('');
+  final _sxFocus = FocusNode();
+  final _syFocus = FocusNode();
+  final _bxFocus = FocusNode();
+  final _byFocus = FocusNode();
+  final _txFocus = FocusNode();
+  final _tyFocus = FocusNode();
   StakeoutResult? _r;
 
   @override
   String get draftPageId => 'stakeout';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'sx': _sx,
-        'sy': _sy,
-        'bx': _bx,
-        'by': _by,
-        'tx': _tx,
-        'ty': _ty,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'sx': _sx,
+    'sy': _sy,
+    'bx': _bx,
+    'by': _by,
+    'tx': _tx,
+    'ty': _ty,
+  };
 
   void _loadSample() {
     _sx.text = '1000.000';
@@ -1038,18 +963,14 @@ class _StakeoutPageState extends State<StakeoutPage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
+  void onFormReady() {
+    applyCarriedPoint(_sx, _sy);
+    _calc();
   }
 
   @override
-  void dispose() {
-    for (final c in [_sx, _sy, _bx, _by, _tx, _ty]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes =>
+      [_sxFocus, _syFocus, _bxFocus, _byFocus, _txFocus, _tyFocus];
 
   /// 拖点回写：0=测站、1=后视、2=目标。
   void _onDrag(int index, double x, double y) {
@@ -1112,27 +1033,6 @@ class _StakeoutPageState extends State<StakeoutPage>
     }
   }
 
-  Future<void> _pickStakeoutControlPoint(String which) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final d = u.displayDigits(s.coordDigits);
-    final xStr = fmt(u.fromMeters(cp.x), d);
-    final yStr = fmt(u.fromMeters(cp.y), d);
-    if (which == 's') {
-      _sx.text = xStr;
-      _sy.text = yStr;
-    } else if (which == 'b') {
-      _bx.text = xStr;
-      _by.text = yStr;
-    } else {
-      _tx.text = xStr;
-      _ty.text = yStr;
-    }
-    _calc();
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
@@ -1161,28 +1061,14 @@ class _StakeoutPageState extends State<StakeoutPage>
     return DetailScaffold(
       title: '放样要素',
       subtitle: '测站与后视定向后，计算目标点的水平角与距离',
-      toolbar: PageActions(
-        pageId: draftPageId,
-        showUnitSelector: true,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         showAngleSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       sideVisual: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1282,6 +1168,25 @@ class _StakeoutPageState extends State<StakeoutPage>
                 ),
               ],
             ),
+          ] else ...[
+            const SizedBox(height: Insets.l),
+            EmptyResultCard(
+              onLoadSample: _loadSample,
+              missingFields: [
+                if (_num(_sx) == null)
+                  MissingFieldSpec(label: '测站 X', focusNode: _sxFocus),
+                if (_num(_sy) == null)
+                  MissingFieldSpec(label: '测站 Y', focusNode: _syFocus),
+                if (_num(_bx) == null)
+                  MissingFieldSpec(label: '后视 X', focusNode: _bxFocus),
+                if (_num(_by) == null)
+                  MissingFieldSpec(label: '后视 Y', focusNode: _byFocus),
+                if (_num(_tx) == null)
+                  MissingFieldSpec(label: '目标 X', focusNode: _txFocus),
+                if (_num(_ty) == null)
+                  MissingFieldSpec(label: '目标 Y', focusNode: _tyFocus),
+              ],
+            ),
           ],
         ],
       ),
@@ -1299,6 +1204,8 @@ class _StakeoutPageState extends State<StakeoutPage>
         InputCard(
           step: 1,
           title: '测站与后视定向',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: orientAz == null
               ? _l(
                   context,
@@ -1311,70 +1218,26 @@ class _StakeoutPageState extends State<StakeoutPage>
                   'BS azimuth α₀ = ${fmtAzimuth(orientAz, secDigits: s.angleSecDigits)} · unit: ${u.symbol}',
                 ),
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _sx,
-                    label: '测站 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _sy,
-                    label: '测站 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickStakeoutControlPoint('s'),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '测站',
+              xController: _sx,
+              yController: _sy,
+              xFocusNode: _sxFocus,
+              yFocusNode: _syFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _bxFocus.requestFocus(),
+              allowGnss: true,
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _bx,
-                    label: '后视 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _by,
-                    label: '后视 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickStakeoutControlPoint('b'),
-                ),
-              ],
-            ),
-            GnssSampleChip(
-              onSample: (x, y, _) {
-                _sx.text = fmt(u.fromMeters(x), digits);
-                _sy.text = fmt(u.fromMeters(y), digits);
-                _calc();
-              },
+            controlPointInput(
+              context,
+              title: '后视',
+              xController: _bx,
+              yController: _by,
+              xFocusNode: _bxFocus,
+              yFocusNode: _byFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _txFocus.requestFocus(),
             ),
           ],
         ),
@@ -1382,34 +1245,16 @@ class _StakeoutPageState extends State<StakeoutPage>
           step: 2,
           title: '放样目标点',
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _tx,
-                    label: '目标 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _ty,
-                    label: '目标 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickStakeoutControlPoint('t'),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '目标点',
+              xController: _tx,
+              yController: _ty,
+              xFocusNode: _txFocus,
+              yFocusNode: _tyFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _calc(notify: true),
+              labelPrefix: '目标',
             ),
           ],
           action: PrimaryAction(
@@ -1435,8 +1280,7 @@ class IntersectionPage extends StatefulWidget {
   State<IntersectionPage> createState() => _IntersectionPageState();
 }
 
-class _IntersectionPageState extends State<IntersectionPage>
-    with DraftMixin<IntersectionPage> {
+class _IntersectionPageState extends DraftFormState<IntersectionPage> {
   // 初值直接取教材算例，页面一进来就是完整示例。
   static const double _textbookXa = 659.232;
   static const double _textbookYa = 355.537;
@@ -1451,6 +1295,12 @@ class _IntersectionPageState extends State<IntersectionPage>
   final _by = _ctrl('');
   final _ap = _ctrl('');
   final _bp = _ctrl('');
+  final _axFocus = FocusNode();
+  final _ayFocus = FocusNode();
+  final _bxFocus = FocusNode();
+  final _byFocus = FocusNode();
+  final _apFocus = FocusNode();
+  final _bpFocus = FocusNode();
   final _alphaKey = GlobalKey<AngleFieldState>();
   final _betaKey = GlobalKey<AngleFieldState>();
 
@@ -1463,19 +1313,16 @@ class _IntersectionPageState extends State<IntersectionPage>
   String get draftPageId => 'intersection';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'ax': _ax,
-        'ay': _ay,
-        'bx': _bx,
-        'by': _by,
-        'ap': _ap,
-        'bp': _bp,
-        'alpha': _alphaCtrl,
-        'beta': _betaCtrl,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'ax': _ax,
+    'ay': _ay,
+    'bx': _bx,
+    'by': _by,
+    'ap': _ap,
+    'bp': _bp,
+    'alpha': _alphaCtrl,
+    'beta': _betaCtrl,
+  };
 
   /// 导出：教材表格 9 行逐格 + 交会角与 AP/BP。
   SheetTable _exportTable() {
@@ -1540,18 +1387,14 @@ class _IntersectionPageState extends State<IntersectionPage>
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
+  void onFormReady() {
+    applyCarriedPoint(_ax, _ay);
+    _calc();
   }
 
   @override
-  void dispose() {
-    for (final c in [_ax, _ay, _bx, _by, _ap, _bp]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes =>
+      [_axFocus, _ayFocus, _bxFocus, _byFocus, _apFocus, _bpFocus];
 
   /// 一键回填教材算例。
   void _loadTextbook() {
@@ -1613,7 +1456,7 @@ class _IntersectionPageState extends State<IntersectionPage>
       final beta = _betaKey.currentState?.value;
       final table = (alpha == null || beta == null)
           ? null
-          : forwardIntersectionTable(
+          : SurveyHybridEngine.instance.computeForwardIntersectionTable(
               a: aMeters,
               b: bMeters,
               alphaDeg: alpha,
@@ -1632,6 +1475,13 @@ class _IntersectionPageState extends State<IntersectionPage>
             : null;
       });
       if (table != null) {
+        RecentResultScope.maybeRead(context)?.recordPoint(
+          name: 'P',
+          xMeters: table.xp,
+          yMeters: table.yp,
+          sourceToolId: 'intersection',
+          sourceLabel: context.tr('测角交会'),
+        );
         final aPt = LivePlotPointData(x: a.x, y: a.y, label: 'A');
         final bPt = LivePlotPointData(x: b.x, y: b.y, label: 'B');
         final pPt = LivePlotPointData(
@@ -1662,7 +1512,7 @@ class _IntersectionPageState extends State<IntersectionPage>
       final ap = _num(_ap), bp = _num(_bp);
       final dist = (ap == null || bp == null)
           ? null
-          : distanceIntersection(
+          : SurveyHybridEngine.instance.computeDistanceIntersection(
               a: aMeters,
               b: bMeters,
               distanceAp: u.toMeters(ap),
@@ -1675,6 +1525,13 @@ class _IntersectionPageState extends State<IntersectionPage>
         _error = null;
       });
       if (dist != null && dist.ok && dist.solutions.isNotEmpty) {
+        RecentResultScope.maybeRead(context)?.recordPoint(
+          name: 'P1',
+          xMeters: dist.solutions.first.x,
+          yMeters: dist.solutions.first.y,
+          sourceToolId: 'intersection',
+          sourceLabel: context.tr('距离交会'),
+        );
         final aPt = LivePlotPointData(x: a.x, y: a.y, label: 'A');
         final bPt = LivePlotPointData(x: b.x, y: b.y, label: 'B');
         final sols = [
@@ -1707,24 +1564,6 @@ class _IntersectionPageState extends State<IntersectionPage>
         SurveyToast.calcSuccess(context, context.tr('距离交会计算成功'));
       }
     }
-  }
-
-  Future<void> _pickIntersectionControlPoint(bool isA) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final d = u.displayDigits(s.coordDigits);
-    final xStr = fmt(u.fromMeters(cp.x), d);
-    final yStr = fmt(u.fromMeters(cp.y), d);
-    if (isA) {
-      _ax.text = xStr;
-      _ay.text = yStr;
-    } else {
-      _bx.text = xStr;
-      _by.text = yStr;
-    }
-    _calc();
   }
 
   /// 图上的点：A、B 与待定点（测角 P 或距离 P1/P2，只读，随量级缩放与 A/B 同图）。
@@ -1964,28 +1803,14 @@ class _IntersectionPageState extends State<IntersectionPage>
       title: '测角交会',
       subtitle: '前方交会按教材表格逐格计算；交会角 γ 宜在 30°–150°',
       mobileSubtitle: _mode == 0 ? '前方交会 · 30°–150°' : '距离交会',
-      toolbar: PageActions(
-        pageId: draftPageId,
-        showUnitSelector: true,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         showAngleSelector: _mode == 0,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         buildTable: _exportTable,
         onLoadSample: _loadTextbook,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       sideVisual: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2061,6 +1886,17 @@ class _IntersectionPageState extends State<IntersectionPage>
                 ),
               ],
             ),
+            PointResultActions(
+              excludeToolId: 'intersection',
+              point: RecentComputedPoint(
+                name: 'P',
+                xMeters: t.xp,
+                yMeters: t.yp,
+                sourceToolId: 'intersection',
+                sourceLabel: context.tr('测角交会'),
+                createdAt: DateTime.now(),
+              ),
+            ),
             if (hint != null) ...[
               const SizedBox(height: Insets.m),
               SurveyAlert(
@@ -2069,6 +1905,25 @@ class _IntersectionPageState extends State<IntersectionPage>
                 message: hint,
               ),
             ],
+          ] else if (_dist == null) ...[
+            const SizedBox(height: Insets.l),
+            EmptyResultCard(
+              onLoadSample: _loadTextbook,
+              missingFields: [
+                if (_num(_ax) == null)
+                  MissingFieldSpec(label: 'A X', focusNode: _axFocus),
+                if (_num(_ay) == null)
+                  MissingFieldSpec(label: 'A Y', focusNode: _ayFocus),
+                if (_num(_bx) == null)
+                  MissingFieldSpec(label: 'B X', focusNode: _bxFocus),
+                if (_num(_by) == null)
+                  MissingFieldSpec(label: 'B Y', focusNode: _byFocus),
+                if (_mode == 1 && _num(_ap) == null)
+                  MissingFieldSpec(label: 'AP', focusNode: _apFocus),
+                if (_mode == 1 && _num(_bp) == null)
+                  MissingFieldSpec(label: 'BP', focusNode: _bpFocus),
+              ],
+            ),
           ],
         ],
       ),
@@ -2167,6 +2022,26 @@ class _IntersectionPageState extends State<IntersectionPage>
                           ),
                         ),
                       ),
+                    if (_dist!.solutions.isNotEmpty) ...[
+                      () {
+                        final pickedIdx = _distPick == 'P2' &&
+                                _dist!.solutions.length > 1
+                            ? 1
+                            : 0;
+                        final sol = _dist!.solutions[pickedIdx];
+                        return PointResultActions(
+                          excludeToolId: 'intersection',
+                          point: RecentComputedPoint(
+                            name: 'P${pickedIdx + 1}',
+                            xMeters: sol.x,
+                            yMeters: sol.y,
+                            sourceToolId: 'intersection',
+                            sourceLabel: context.tr('距离交会'),
+                            createdAt: DateTime.now(),
+                          ),
+                        );
+                      }(),
+                    ],
                   ],
                 ],
               ],
@@ -2217,6 +2092,8 @@ class _IntersectionPageState extends State<IntersectionPage>
         InputCard(
           step: 1,
           title: '已知控制点 A、B',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
           caption: abLenDisp == null
               ? null
               : _l(
@@ -2229,63 +2106,26 @@ class _IntersectionPageState extends State<IntersectionPage>
             child: const LocalText('教材算例'),
           ),
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _ax,
-                    label: 'A X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _ay,
-                    label: 'A Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickIntersectionControlPoint(true),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '控制点 A',
+              xController: _ax,
+              yController: _ay,
+              xFocusNode: _axFocus,
+              yFocusNode: _ayFocus,
+              onChanged: _calc,
+              onFieldSubmitted: () => _bxFocus.requestFocus(),
+              labelPrefix: 'A',
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _bx,
-                    label: 'B X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _by,
-                    label: 'B Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickIntersectionControlPoint(false),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '控制点 B',
+              xController: _bx,
+              yController: _by,
+              xFocusNode: _bxFocus,
+              yFocusNode: _byFocus,
+              onChanged: _calc,
+              labelPrefix: 'B',
             ),
           ],
         ),
@@ -2326,6 +2166,7 @@ class _IntersectionPageState extends State<IntersectionPage>
             fields: [
               NumberField(
                 controller: _ap,
+                focusNode: _apFocus,
                 label: 'AP',
                 lengthUnit: u,
                 allowNegative: false,
@@ -2333,6 +2174,7 @@ class _IntersectionPageState extends State<IntersectionPage>
               ),
               NumberField(
                 controller: _bp,
+                focusNode: _bpFocus,
                 label: 'BP',
                 lengthUnit: u,
                 allowNegative: false,

@@ -130,8 +130,13 @@ class ControlPointStore extends ChangeNotifier {
 
   ControlPoint? byName(String name) {
     final normalized = name.trim();
+    if (normalized.isEmpty) return null;
     for (final p in _points) {
       if (p.name.trim() == normalized) return p;
+    }
+    final lower = normalized.toLowerCase();
+    for (final p in _points) {
+      if (p.name.trim().toLowerCase() == lower) return p;
     }
     return null;
   }

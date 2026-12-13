@@ -117,11 +117,16 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
     _startCtrl = TextEditingController(text: widget.startName ?? '');
     _backRodCtrl = TextEditingController(text: widget.backRodLabel);
     _frontRodCtrl = TextEditingController(text: widget.frontRodLabel);
-    _prefix = TextEditingController(text: widget.sequencePrefix);
+    _prefix = TextEditingController(text: widget.sequencePrefix ?? 'TP');
     _step = TextEditingController(text: widget.sequenceStep.toString());
     _nameCtrls = [
       for (final n in widget.pointNames) TextEditingController(text: n),
     ];
+  }
+
+  String get _fallbackPrefix {
+    final trimmed = _prefix.text.trim();
+    return trimmed.isNotEmpty ? trimmed : 'TP';
   }
 
   @override
@@ -137,8 +142,17 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
     super.dispose();
   }
 
-  void _applyPrefix(String prefix, {bool closeToStart = false, int step = 1}) {
+  void _applyPrefix(
+    String prefix, {
+    bool closeToStart = false,
+    int step = 1,
+    bool syncInputs = false,
+  }) {
     final start = _startCtrl.text.trim();
+    if (syncInputs) {
+      _prefix.text = prefix;
+      _step.text = step.toString();
+    }
     for (var i = 0; i < _nameCtrls.length; i++) {
       if (closeToStart && i == _nameCtrls.length - 1 && start.isNotEmpty) {
         _nameCtrls[i].text = start;
@@ -147,6 +161,44 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
       }
     }
     setState(() {});
+  }
+
+  Widget _labeledField({
+    required String label,
+    required TextEditingController controller,
+    String? hint,
+    TextInputType? keyboardType,
+    ValueChanged<String>? onChanged,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          context.tr(label),
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 5),
+        TextField(
+          controller: controller,
+          onChanged: onChanged,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(
+            hintText: hint == null ? null : context.tr(hint),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 9,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -178,23 +230,26 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: _labeledField(
+                  label: '点号前缀',
                   controller: _prefix,
+                  hint: 'TP',
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(labelText: context.tr('点号前缀')),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: Insets.s),
               Expanded(
-                child: TextField(
+                child: _labeledField(
+                  label: '递增步长',
                   controller: _step,
-                  onChanged: (_) => setState(() {}),
+                  hint: '1',
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: context.tr('递增步长')),
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -231,22 +286,31 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
                 label: Text(context.tr('转点 TP1, TP2…'),
                     style: const TextStyle(fontSize: 11.5)),
                 visualDensity: VisualDensity.compact,
-                onPressed: () =>
-                    _applyPrefix('TP', closeToStart: widget.isClosed),
+                onPressed: () => _applyPrefix(
+                  'TP',
+                  closeToStart: widget.isClosed,
+                  syncInputs: true,
+                ),
               ),
               ActionChip(
                 label: Text(context.tr('水准点 BM1, BM2…'),
                     style: const TextStyle(fontSize: 11.5)),
                 visualDensity: VisualDensity.compact,
-                onPressed: () =>
-                    _applyPrefix('BM', closeToStart: widget.isClosed),
+                onPressed: () => _applyPrefix(
+                  'BM',
+                  closeToStart: widget.isClosed,
+                  syncInputs: true,
+                ),
               ),
               ActionChip(
                 label: Text(context.tr('测点 P1, P2…'),
                     style: const TextStyle(fontSize: 11.5)),
                 visualDensity: VisualDensity.compact,
-                onPressed: () =>
-                    _applyPrefix('P', closeToStart: widget.isClosed),
+                onPressed: () => _applyPrefix(
+                  'P',
+                  closeToStart: widget.isClosed,
+                  syncInputs: true,
+                ),
               ),
               if (_nameCtrls.isNotEmpty && widget.startName != null)
                 ActionChip(
@@ -263,14 +327,11 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
         ),
         const SizedBox(height: Insets.m),
         if (widget.startName != null) ...[
-          TextField(
+          _labeledField(
+            label: widget.startLabel,
             controller: _startCtrl,
+            hint: '如 BM1',
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.tr(widget.startLabel),
-              hintText: context.tr('如 BM1'),
-              isDense: true,
-            ),
           ),
           const SizedBox(height: Insets.s),
         ],
@@ -278,24 +339,18 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: _labeledField(
+                  label: '后尺号（可选）',
                   controller: _backRodCtrl,
-                  decoration: InputDecoration(
-                    labelText: context.tr('后尺号（可选）'),
-                    hintText: context.tr('如 5'),
-                    isDense: true,
-                  ),
+                  hint: '如 5',
                 ),
               ),
               const SizedBox(width: Insets.s),
               Expanded(
-                child: TextField(
+                child: _labeledField(
+                  label: '前尺号（可选）',
                   controller: _frontRodCtrl,
-                  decoration: InputDecoration(
-                    labelText: context.tr('前尺号（可选）'),
-                    hintText: context.tr('如 6'),
-                    isDense: true,
-                  ),
+                  hint: '如 6',
                 ),
               ),
             ],
@@ -325,7 +380,7 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
                             i == 0
                                 ? startVal
                                 : (_nameCtrls[i - 1].text.trim().isEmpty
-                                    ? 'P$i'
+                                    ? '$_fallbackPrefix$i'
                                     : _nameCtrls[i - 1].text.trim()),
                           )
                         : context.tr('第 {n} 站前点', {'n': i + 1}),
@@ -384,12 +439,12 @@ class _PointNamesDialogState extends State<_PointNamesDialog> {
                               : _startCtrl.text.trim(),
                           backRod: _backRodCtrl.text.trim(),
                           frontRod: _frontRodCtrl.text.trim(),
-                          prefix: _prefix.text.trim(),
-                          step: step,
+                          prefix: _fallbackPrefix,
+                          step: step > 0 ? step : 1,
                           names: [
                             for (var i = 0; i < _nameCtrls.length; i++)
                               _nameCtrls[i].text.trim().isEmpty
-                                  ? 'P${i + 1}'
+                                  ? '$_fallbackPrefix${i + 1}'
                                   : _nameCtrls[i].text.trim(),
                           ],
                         ));

@@ -235,6 +235,30 @@ double expectedAngleSum({
       forcedConvention: forcedConvention,
     ).expectedSumDeg;
 
+/// 导线控制等级与成套限差（GB 50026—2020 表 3.3.1 导线测量的主要技术要求）。
+///
+/// 角度闭合差限差为 `±angleLimitCoef·√n`（秒，n 为测站数），
+/// 全长相对闭合差限值为 `1/relativeLimitDenominator`。
+enum TraverseGrade {
+  fourth('四等', angleLimitCoef: 5, relativeLimitDenominator: 35000),
+  grade1('一级', angleLimitCoef: 10, relativeLimitDenominator: 15000),
+  grade2('二级', angleLimitCoef: 16, relativeLimitDenominator: 10000),
+  grade3('三级', angleLimitCoef: 24, relativeLimitDenominator: 5000),
+  mapping('图根', angleLimitCoef: 40, relativeLimitDenominator: 2000);
+
+  const TraverseGrade(
+    this.label, {
+    required this.angleLimitCoef,
+    required this.relativeLimitDenominator,
+  });
+
+  final String label;
+  final double angleLimitCoef;
+  final double relativeLimitDenominator;
+
+  String get chipLabel => '$label ±${angleLimitCoef.toStringAsFixed(0)}″√n';
+}
+
 /// 导线平差。
 ///
 /// - [anglesDeg]：各导线点的转折角（度）；左角还是右角由 [leftAngles] 决定，

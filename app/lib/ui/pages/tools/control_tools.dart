@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,7 +11,9 @@ import '../../../export/export_service.dart';
 import '../../../export/survey_forms.dart';
 import '../../../export/xlsx_writer.dart';
 import '../../../l10n/survey_strings.dart';
+import '../../../state/control_points.dart';
 import '../../../state/live_plot_controller.dart';
+import '../../../state/recent_results.dart';
 import '../../../state/settings.dart';
 import '../../../theme/tokens.dart';
 import '../../page_scaffold.dart';
@@ -64,12 +67,15 @@ class TraversePage extends StatefulWidget {
   State<TraversePage> createState() => _TraversePageState();
 }
 
-class _TraversePageState extends State<TraversePage>
-    with DraftMixin<TraversePage> {
+class _TraversePageState extends DraftFormState<TraversePage> {
   final _sx = _ctrl('');
   final _sy = _ctrl('');
   final _ex = _ctrl('');
   final _ey = _ctrl('');
+  final _sxFocus = FocusNode();
+  final _syFocus = FocusNode();
+  final _exFocus = FocusNode();
+  final _eyFocus = FocusNode();
   final _angles = _ctrl('');
   final _distances = _ctrl('');
   final _startAzKey = GlobalKey<AngleFieldState>();
@@ -94,7 +100,7 @@ class _TraversePageState extends State<TraversePage>
             .firstOrNull ??
         AngleInputMode.dmsCompact;
     _tableAngleMode = next;
-    if (previous == next) return;
+    if (previous == next || _angles.text.trim().isEmpty) return;
     _angles.text =
         _angles.text.splitMapJoin(RegExp(r'[\n,，;；]+'), onNonMatch: (row) {
       final degrees = _tryParseAngle(row, previous);
@@ -110,19 +116,65 @@ class _TraversePageState extends State<TraversePage>
   String get draftPageId => 'traverse';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'sx': _sx,
-        'sy': _sy,
-        'ex': _ex,
-        'ey': _ey,
-        'angles': _angles,
-        'distances': _distances,
-        'startAz': _startAzCtrl,
-        'endAz': _endAzCtrl,
+  late final Map<String, TextEditingController> draftFields = {
+    'sx': _sx,
+    'sy': _sy,
+    'ex': _ex,
+    'ey': _ey,
+    'angles': _angles,
+    'distances': _distances,
+    'startAz': _startAzCtrl,
+    'endAz': _endAzCtrl,
+  };
+
+  bool _needsReview = false;
+
+  @override
+  Map<String, String> get draftOptions => {
+        'closed': _closed.toString(),
+        'leftAngles': _leftAngles.toString(),
+        'forcedConvention': _forcedConvention?.name ?? 'auto',
+        'traverseGrade': _traverseGrade.name,
+        'distribution': _distribution.name,
+        'optionsConfirmed': (!_needsReview).toString(),
       };
 
   @override
-  Map<String, String> get draftDefaults => const {};
+  void restoreDraftOptions(Map<String, String> snapshot) {
+    final closed = bool.tryParse(snapshot['closed'] ?? '');
+    final left = bool.tryParse(snapshot['leftAngles'] ?? '');
+    final convention = AngleConvention.values
+        .where((v) => v.name == snapshot['forcedConvention']).firstOrNull;
+    final grade = TraverseGrade.values
+        .where((v) => v.name == snapshot['traverseGrade']).firstOrNull;
+    final distribution = MisclosureDistribution.values
+        .where((v) => v.name == snapshot['distribution']).firstOrNull;
+    _closed = closed ?? true;
+    _leftAngles = left ?? true;
+    _forcedConvention = convention;
+    _traverseGrade = grade ?? TraverseGrade.mapping;
+    _distribution = distribution ?? MisclosureDistribution.byLength;
+    // 左右角取反仍可能通过闭合差检核，不能从精度评定猜测旧草稿的方向。
+    final hasObservations = ['angles', 'distances'].any(
+      (key) => snapshot[key]?.trim().isNotEmpty ?? false,
+    );
+    _needsReview = snapshot['optionsConfirmed'] == 'false' ||
+        (hasObservations &&
+            (closed == null || left == null || grade == null ||
+                distribution == null ||
+                (convention == null && snapshot['forcedConvention'] != 'auto')));
+  }
+
+  @override
+  void onDraftRestored(Map<String, String> snapshot) {
+    _calc();
+  }
+
+  void _updateOptions(VoidCallback change) {
+    change();
+    saveDraftOptions();
+    _calc();
+  }
 
   /// 导出：起算数据与判定（附注）＋ 12 列成果表。
   SheetTable _exportTable() {
@@ -218,8 +270,8 @@ class _TraversePageState extends State<TraversePage>
   /// 闭合导线角度条件口径：null = 自动在 (n−2)·180° 与 (n+2)·180° 间择近判定。
   AngleConvention? _forcedConvention;
 
-  /// 角度闭合差限差系数（秒）：常见 ±24″√n（二级）、±40″√n（图根，默认）、±60″√n（三级）。
-  double _angleLimitCoef = 40;
+  /// GB 50026-2020 导线精度等级（角度闭合差与全长相对闭合差成套联动，默认图根级）。
+  TraverseGrade _traverseGrade = TraverseGrade.mapping;
 
   /// 坐标闭合差分配口径（默认按边长，与 1.0.1 及以前的数值完全一致）。
   MisclosureDistribution _distribution = MisclosureDistribution.byLength;
@@ -303,20 +355,21 @@ class _TraversePageState extends State<TraversePage>
   void initState() {
     super.initState();
     _angles.addListener(() {
+      if (_angles.text.isEmpty) return;
       if (_tableAngleMode case final mode?) {
         drafts.put(draftPageId, 'tableAngleMode', mode.name);
       }
     });
-    afterWorkspaceEntrance(this, _calc);
+    afterWorkspaceEntrance(this, () {
+      if (!mounted) return;
+      applyCarriedPoint(_sx, _sy);
+      _calc();
+    });
   }
 
   @override
-  void dispose() {
-    for (final c in [_sx, _sy, _ex, _ey, _angles, _distances]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Iterable<FocusNode> get fieldFocusNodes =>
+      [_sxFocus, _syFocus, _exFocus, _eyFocus];
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
@@ -328,10 +381,11 @@ class _TraversePageState extends State<TraversePage>
         _distances.text.trim().isEmpty &&
         _startAzCtrl.text.trim().isEmpty &&
         _endAzCtrl.text.trim().isEmpty;
-    if (allBlank) {
+    if (allBlank || _needsReview) {
       setState(() {
         _r = null;
         _sketchPngBytes = null;
+        _selectedTraversePoint = null;
         _error = null;
       });
       return;
@@ -380,7 +434,7 @@ class _TraversePageState extends State<TraversePage>
       });
       return;
     }
-    double? ex, ey;
+    double? ex, ey, endAz;
     if (!_closed) {
       ex = _num(_ex);
       ey = _num(_ey);
@@ -393,26 +447,32 @@ class _TraversePageState extends State<TraversePage>
         });
         return;
       }
+      endAz = _endAzKey.currentState?.value ??
+          _tryParseAngle(_endAzCtrl.text, s.angleMode);
+      if (endAz == null) {
+        setState(() {
+          _r = null;
+          _sketchPngBytes = null;
+          _error = _l(context, '附合导线需填写终止方位角',
+              'Connecting traverse requires end azimuth');
+        });
+        return;
+      }
     }
-    // 角别与导线类型直接交给 core：1.0.2 起闭合导线的右角按 Σβ右 = (n+2)·180° 检核，
-    // 不再需要页面侧把右角换算成左角；闭合差分配口径也由 distribution 决定。
-    final r = traverseAdjust(
+    // 优先经 Rust ABI v8 内核执行完整导线平差（自动回退 Dart survey_core）。
+    final r = SurveyHybridEngine.instance.computeTraverseAdjust(
       start: Point2(u.toMeters(sx), u.toMeters(sy)),
       end: _closed ? null : Point2(u.toMeters(ex!), u.toMeters(ey!)),
       startAzimuthDeg: azStart,
-      endAzimuthDeg: _closed
-          ? null
-          : (_endAzKey.currentState?.value ??
-              _tryParseAngle(_endAzCtrl.text, s.angleMode) ??
-              90),
+      endAzimuthDeg: _closed ? null : endAz,
       anglesDeg: angles,
       distances: [for (final d in dists) u.toMeters(d)],
       leftAngles: _leftAngles,
       closed: _closed,
-      angleLimitCoefficient: _angleLimitCoef,
+      angleLimitCoefficient: _traverseGrade.angleLimitCoef,
+      relativeLimitDenominator: _traverseGrade.relativeLimitDenominator,
       forcedConvention: _closed ? _forcedConvention : null,
       distribution: _distribution,
-      adjustCoordinates: SurveyHybridEngine.instance.distributeLargeTraverse,
     );
     setState(() {
       _r = r;
@@ -425,6 +485,16 @@ class _TraversePageState extends State<TraversePage>
         start: Point2(u.toMeters(sx), u.toMeters(sy)),
         result: r,
       );
+      if (pts.length > 1) {
+        final targetIdx = _closed && pts.length > 2 ? pts.length - 2 : pts.length - 1;
+        RecentResultScope.maybeRead(context)?.recordPoint(
+          name: _traversePointName(targetIdx, pts.length),
+          xMeters: pts[targetIdx].x,
+          yMeters: pts[targetIdx].y,
+          sourceToolId: 'traverse',
+          sourceLabel: context.tr('导线平差'),
+        );
+      }
       final plotPts = <LivePlotPointData>[
         for (var i = 0; i < pts.length; i++)
           LivePlotPointData(
@@ -463,22 +533,35 @@ class _TraversePageState extends State<TraversePage>
     }
   }
 
-  Future<void> _pickTraverseControlPoint(bool isStart) async {
-    final cp = await showControlPointPicker(context);
-    if (cp == null || !mounted) return;
-    final s = SettingsScope.read(context);
-    final u = s.lengthUnit;
-    final d = u.displayDigits(s.coordDigits);
-    final xStr = fmt(u.fromMeters(cp.x), d);
-    final yStr = fmt(u.fromMeters(cp.y), d);
-    if (isStart) {
-      _sx.text = xStr;
-      _sy.text = yStr;
-    } else {
-      _ex.text = xStr;
-      _ey.text = yStr;
+  Future<void> _saveTraversePointsToStore(List<Point2> pts) async {
+    final store = ControlPointScope.maybeRead(context);
+    if (store == null || pts.isEmpty) return;
+    final lastExclusive = _closed && pts.length > 2 ? pts.length - 1 : pts.length;
+    var count = 0;
+    for (var i = 1; i < lastExclusive; i++) {
+      final name = _traversePointName(i, pts.length);
+      final existing = store.byName(name);
+      if (existing != null) {
+        await store.update(
+          existing.copyWith(x: pts[i].x, y: pts[i].y, note: '导线平差'),
+        );
+      } else {
+        await store.add(
+          name: name,
+          x: pts[i].x,
+          y: pts[i].y,
+          group: '导线成果',
+          note: '导线平差',
+        );
+      }
+      count++;
     }
-    _calc();
+    if (mounted && count > 0) {
+      SurveyToast.success(
+        context,
+        context.tr('已将 {count} 个平差成果点写入控制点库', {'count': '$count'}),
+      );
+    }
   }
 
   Future<void> _showTraverseAssessment(TraverseResult result) async {
@@ -543,10 +626,19 @@ class _TraversePageState extends State<TraversePage>
     }
   }
 
+  /// 一键回填规范算例：闭合模式载入教材 §2 闭合导线，附合模式载入 4 边 3 角附合导线。
+  void _loadTextbook() {
+    if (!_closed) {
+      _loadConnectingTextbook();
+      return;
+    }
+    _loadClosedTextbook();
+  }
+
   /// 一键回填教材 §2 的闭合导线算例（顺时针导线 + 右角）：
   /// A(536.27, 328.74)、α_A1 = 48°43′18″、5 个右角、5 条边长。
   /// 期望：Σβ = 539°59′00″、fβ = −60.0″、判定内角和、1/4081。
-  void _loadTextbook() {
+  void _loadClosedTextbook() {
     // 按当前角度输入格式写文本，并按当前长度量级换算示例坐标与边长。
     final s = SettingsScope.read(context);
     final mode = s.angleMode;
@@ -571,14 +663,89 @@ class _TraversePageState extends State<TraversePage>
     _angles.text = angles.map(angleText).join('\n');
     const distsM = <double>[115.10, 100.09, 108.32, 94.38, 67.58];
     _distances.text = distsM.map(lenText).join('\n');
-    setState(() {
+    _updateOptions(() {
+      _needsReview = false;
       _closed = true;
       _leftAngles = false;
       _forcedConvention = null;
-      _angleLimitCoef = 40;
+      _traverseGrade = TraverseGrade.mapping;
       _distribution = MisclosureDistribution.byLength;
     });
-    _calc();
+  }
+
+  /// 一键回填附合导线算例（4 边 3 左角，GB 50026-2020 合格）：
+  /// 起点 A(1000.00, 2000.00) α起=60°00′00″ → J1 → J2 → J3 → 终点 B(1161.26, 2461.71) α终=90°00′00″。
+  void _loadConnectingTextbook() {
+    final s = SettingsScope.read(context);
+    final mode = s.angleMode;
+    final u = s.lengthUnit;
+    String angleText(double deg) => mode == AngleInputMode.dmsCompact
+        ? fmtDmsCompact(deg, secDigits: 1)
+        : mode.encodeDegrees(deg);
+    String lenText(double meters) => u == LengthUnit.meter
+        ? meters.toStringAsFixed(3)
+        : fmt(u.fromMeters(meters), u.displayDigits(3));
+
+    _sx.text = lenText(1000.000);
+    _sy.text = lenText(2000.000);
+    _ex.text = lenText(1161.260);
+    _ey.text = lenText(2461.710);
+    _startAzCtrl.text = angleText(60.0);
+    _endAzCtrl.text = angleText(90.0);
+    const angles = <double>[
+      195 + 10 / 3600,
+      165 + 10 / 3600,
+      210 + 10 / 3600,
+    ];
+    _angles.text = angles.map(angleText).join('\n');
+    const distsM = <double>[120.0, 140.0, 130.0, 110.0];
+    _distances.text = distsM.map(lenText).join('\n');
+    _updateOptions(() {
+      _needsReview = false;
+      _closed = false;
+      _leftAngles = true;
+      _forcedConvention = null;
+      _traverseGrade = TraverseGrade.mapping;
+      _distribution = MisclosureDistribution.byLength;
+    });
+  }
+
+  Future<void> _computeAzimuthFromTwoControlPoints(bool isStart) async {
+    final p1 = await showControlPointPicker(
+      context,
+      title: isStart ? '选择起始边后视点' : '选择终止边起点',
+    );
+    if (p1 == null || !mounted) return;
+    final p2 = await showControlPointPicker(
+      context,
+      title: isStart ? '选择起始边前视点' : '选择终止边终点',
+    );
+    if (p2 == null || !mounted) return;
+    final dx = p2.x - p1.x;
+    final dy = p2.y - p1.y;
+    if (dx.abs() < 1e-9 && dy.abs() < 1e-9) {
+      SurveyToast.warning(context, context.tr('两点坐标重合，无法反算方位角'));
+      return;
+    }
+    final deg = azimuthDeg(Point2(p1.x, p1.y), Point2(p2.x, p2.y));
+    if (isStart) {
+      _applyStartAzPreset(deg);
+    } else if (_endAzKey.currentState != null) {
+      _endAzKey.currentState!.setDegrees(deg);
+      setState(() {});
+      _calc();
+    } else {
+      _endAzCtrl.text = SettingsScope.read(context).angleMode.encodeDegrees(deg);
+      setState(() {});
+      _calc();
+    }
+    SurveyToast.success(
+      context,
+      context.tr(
+        '已按 {a} → {b} 反算方位角：{az}',
+        {'a': p1.name, 'b': p2.name, 'az': fmtAngle(deg)},
+      ),
+    );
   }
 
   void _applyStartAzPreset(double deg) {
@@ -592,40 +759,118 @@ class _TraversePageState extends State<TraversePage>
     _calc();
   }
 
-  /// 「观测数据」卡片说明：随左角/右角、闭合/附合、分配口径切换。
+  Widget _buildStartAzAction(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<Object>(
+      key: const ValueKey('traverse-start-az-preset'),
+      tooltip: context.tr('方位角快捷 / 两点反算'),
+      padding: EdgeInsets.zero,
+      onSelected: (v) {
+        if (v is double) {
+          _applyStartAzPreset(v);
+        } else if (v == 'pick2') {
+          unawaited(_computeAzimuthFromTwoControlPoints(true));
+        }
+      },
+      itemBuilder: (ctx) => [
+        for (final (deg, lbl) in const <(double, String)>[
+          (0.0, '0° 正北'),
+          (45.0, '45° 东北'),
+          (90.0, '90° 正东'),
+          (180.0, '180° 正南'),
+          (270.0, '270° 正西'),
+        ])
+          PopupMenuItem<Object>(
+            value: deg,
+            child: Text(ctx.tr(lbl)),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem<Object>(
+          value: 'pick2',
+          child: Row(
+            children: [
+              const Icon(Icons.explore_outlined, size: 16),
+              const SizedBox(width: 8),
+              Text(ctx.tr('点库两点反算')),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.7,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.explore_outlined, size: 13, color: scheme.primary),
+            const SizedBox(width: 3),
+            Text(
+              context.tr('快捷'),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEndAzAction(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: context.tr('点库两点反算'),
+      child: InkWell(
+        key: const ValueKey('traverse-end-az-pick2'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => unawaited(_computeAzimuthFromTwoControlPoints(false)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+              width: 0.7,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.explore_outlined, size: 13, color: scheme.primary),
+              const SizedBox(width: 3),
+              Text(
+                context.tr('两点反算'),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「观测数据」卡片精简一行说明。
   String _observationCaption(BuildContext context) {
-    if (SurveyStrings.of(context).languageCode != 'zh') {
-      final formula = _leftAngles
-          ? 'Formula: α_next = α_prev + β_left + 180°. '
-          : 'Formula: α_next = α_prev − β_right + 180°. ';
-      final distribution = _distribution == MisclosureDistribution.byLength
-          ? 'Distribution: v = −f·D/ΣD (by length).'
-          : 'Distribution: vx = −fx·|Δx|/Σ|Δx|, vy similarly (by ΔX/ΔY).';
-      if (!_closed) {
-        return 'Connecting traverse: angles + 1 = sides; azimuth check via '
-            '${_leftAngles ? 'left' : 'right'} angles. $formula$distribution';
-      }
-      final closedRule = _leftAngles
-          ? 'Angular misclosure checked by interior angle sum; left angles must be interior. '
-          : 'Angular misclosure auto-checked between interior/exterior angle sums. ';
-      return 'Closed traverse: angles = sides. $closedRule$formula$distribution';
-    }
-    final formula = _leftAngles
-        ? '推算公式：α前 = α后 + β左 + 180°（结果超 360° 减 360°）'
-        : '推算公式：α前 = α后 − β右 + 180°（结果小于 0° 加 360°）';
-    final distribution = _distribution == MisclosureDistribution.byLength
-        ? '闭合差分配：v = −f·D/ΣD（按边长成比例）'
-        : '闭合差分配：vx = −fx·|Δx|/Σ|Δx|、vy = −fy·|Δy|/Σ|Δy|（按坐标增量成比例）';
-    if (!_closed) {
-      return '附合导线：转折角数 + 1 = 边数；方位角条件按'
-          '${_leftAngles ? '左角' : '右角'}检核。$formula$distribution';
-    }
-    final closedRule = _leftAngles
-        ? '角度闭合差按多边形内角和检核，所以左角须为内角'
-            '（实测外角先按「360° − 外角」换算）。'
-        : '角度闭合差按实测角和接近的理论角和在内外角和之间自动判定'
-            '（顺时针导线量右角时右角就是内角，逆时针才是外角）。';
-    return '闭合导线：转折角数 = 边数。$closedRule$formula$distribution';
+    final dir = _leftAngles ? context.tr('左角') : context.tr('右角');
+    return _closed
+        ? _l(context, '闭合导线：边数 = 转折角数（当前按$dir推算）',
+            'Closed: sides = angles ($dir)')
+        : _l(context, '附合导线：边数 = 转折角数 + 1（末行转折角留空 · $dir）',
+            'Connecting: sides = angles + 1 (last angle blank · $dir)');
   }
 
   @override
@@ -688,8 +933,10 @@ class _TraversePageState extends State<TraversePage>
     }
     return DetailScaffold(
       title: '导线平差',
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         confirmClear: true,
         buildTable: _exportTable,
         windowsDxfPoints: () => [
@@ -698,32 +945,12 @@ class _TraversePageState extends State<TraversePage>
                 start: result.points.first, result: result))
               (point.x, point.y, 0.0),
         ],
-        showUnitSelector: true,
         showAngleSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onAngleModeChanged: _calc,
         onPointNames: () => _openPointNamesDialog(
           pts.isNotEmpty ? pts.length : math.max(2, angles.length + 1),
         ),
         onLoadSample: _loadTextbook,
-        onClear: () {
-          clearDraft();
-          setState(() {
-            _forcedConvention = null;
-            _angleLimitCoef = 40;
-          });
-          _calc();
-        },
       ),
       subtitle: _l(
         context,
@@ -906,6 +1133,21 @@ class _TraversePageState extends State<TraversePage>
                     'K = ${formattableRelative(r)}，建议复核测站角度与边长录入。',
               ),
             ],
+          ] else ...[
+            const SizedBox(height: Insets.l),
+            EmptyResultCard(
+              onLoadSample: _loadTextbook,
+              missingFields: [
+                if (_num(_sx) == null)
+                  MissingFieldSpec(label: '起点 X', focusNode: _sxFocus),
+                if (_num(_sy) == null)
+                  MissingFieldSpec(label: '起点 Y', focusNode: _syFocus),
+                if (!_closed && _num(_ex) == null)
+                  MissingFieldSpec(label: '终点 X', focusNode: _exFocus),
+                if (!_closed && _num(_ey) == null)
+                  MissingFieldSpec(label: '终点 Y', focusNode: _eyFocus),
+              ],
+            ),
           ],
         ],
       ),
@@ -921,6 +1163,16 @@ class _TraversePageState extends State<TraversePage>
                 SectionHeader(
                   title: '导线成果表',
                   actions: [
+                    TextButton.icon(
+                      key: const ValueKey('traverse-save-control-points'),
+                      onPressed: () =>
+                          unawaited(_saveTraversePointsToStore(pts)),
+                      icon: const Icon(Icons.bookmark_add_outlined, size: 15),
+                      label: Text(
+                        context.tr('存入控制点库'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
                     ExportCsvButton(
                       columns: _traverseCsvColumns,
                       rows: _traverseCsvRows(
@@ -969,59 +1221,216 @@ class _TraversePageState extends State<TraversePage>
             ],
           ],
         ),
-        Row(
+        // 单行紧凑模式栏：路线类型 + 转折角方向 + 平差参数折叠抽屉
+        Wrap(
+          spacing: Insets.s,
+          runSpacing: Insets.s,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: SurveySegmentedControl<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: true, label: LocalText('闭合导线')),
-                  ButtonSegment(value: false, label: LocalText('附合导线')),
-                ],
-                selected: {_closed},
-                onSelectionChanged: (v) => setState(() {
-                  _closed = v.first;
-                  _calc();
-                }),
-              ),
+            SurveySegmentedControl<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: true, label: LocalText('闭合导线')),
+                ButtonSegment(value: false, label: LocalText('附合导线')),
+              ],
+              selected: {_closed},
+              onSelectionChanged: (v) => _updateOptions(() => _closed = v.first),
+            ),
+            SurveySegmentedControl<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: true, label: LocalText('左角')),
+                ButtonSegment(value: false, label: LocalText('右角')),
+              ],
+              selected: {_leftAngles},
+              onSelectionChanged: (v) => _updateOptions(() => _leftAngles = v.first),
             ),
           ],
         ),
+        const SizedBox(height: Insets.s),
+        CollapsibleSpecDrawer(
+          toggleKey: const ValueKey('traverse-spec-toggle'),
+          badge: '平差参数',
+          summary:
+              '${context.tr(_traverseGrade.label)} ±${_traverseGrade.angleLimitCoef.toStringAsFixed(0)}″√n · 1/${_traverseGrade.relativeLimitDenominator.toStringAsFixed(0)} · ${_distribution == MisclosureDistribution.byLength ? context.tr('按边长') : context.tr('按坐标分量')}${_closed ? ' · ${_forcedConvention == null ? context.tr('自动') : context.tr(_forcedConvention!.label)}' : ''}',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_closed) ...[
+                FieldShell(
+                  label: '闭合角条件（可选角）',
+                  helper: switch (_forcedConvention) {
+                    null => '自动：在多边形内角和与外角和理论值之间择近判定',
+                    AngleConvention.interiorSum =>
+                      '强制按多边形内角和理论值 Σβ理 = (n − 2)·180° 检核',
+                    AngleConvention.exteriorSum =>
+                      '强制按多边形外角和理论值 Σβ理 = (n + 2)·180° 检核',
+                  },
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SurveySegmentedControl<AngleConvention?>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment<AngleConvention?>(
+                              value: null,
+                              label: LocalText('自动'),
+                            ),
+                            ButtonSegment<AngleConvention?>(
+                              value: AngleConvention.interiorSum,
+                              label: LocalText('内角和'),
+                            ),
+                            ButtonSegment<AngleConvention?>(
+                              value: AngleConvention.exteriorSum,
+                              label: LocalText('外角和'),
+                            ),
+                          ],
+                          selected: <AngleConvention?>{_forcedConvention},
+                          onSelectionChanged: (v) =>
+                              _updateOptions(() => _forcedConvention = v.first),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Insets.s),
+              ],
+              FieldShell(
+                label: '导线等级限差',
+                helper: _l(
+                  context,
+                  'GB 50026-2020：角度 ±${_traverseGrade.angleLimitCoef.toStringAsFixed(0)}″√n，全长相对闭合差 ≤ 1/${_traverseGrade.relativeLimitDenominator.toStringAsFixed(0)}',
+                  'GB 50026-2020: Angle ±${_traverseGrade.angleLimitCoef.toStringAsFixed(0)}″√n, Rel. K ≤ 1/${_traverseGrade.relativeLimitDenominator.toStringAsFixed(0)}',
+                ),
+                child: Wrap(
+                  spacing: Insets.xs,
+                  runSpacing: Insets.xs,
+                  children: [
+                    for (final g in TraverseGrade.values)
+                      ChoiceChip(
+                        label: Text(
+                          context.tr(g.chipLabel),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        selected: _traverseGrade == g,
+                        onSelected: (_) => _updateOptions(() => _traverseGrade = g),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Insets.s),
+              FieldShell(
+                label: '闭合差分配',
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SurveySegmentedControl<MisclosureDistribution>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: MisclosureDistribution.byLength,
+                            label: LocalText('按边长'),
+                          ),
+                          ButtonSegment(
+                            value: MisclosureDistribution.byCoordinateComponent,
+                            label: LocalText('按坐标分量'),
+                          ),
+                        ],
+                        selected: {_distribution},
+                        onSelectionChanged: (v) =>
+                            _updateOptions(() => _distribution = v.first),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_needsReview)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Insets.s,
+            children: [
+              const LocalText('草稿参数不完整，请核对路线类型、左右角和平差参数。'),
+              TextButton(
+                key: const ValueKey('traverse-confirm-options'),
+                onPressed: () => _updateOptions(() => _needsReview = false),
+                child: const LocalText('确认参数并计算'),
+              ),
+            ],
+          ),
+        if (!_closed) ...[
+          const SizedBox(height: Insets.s),
+          Container(
+            key: const ValueKey('traverse-connecting-guide'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(Radii.field),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.28),
+                width: 0.7,
+              ),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  _l(
+                    context,
+                    '起点(α起) → 边1 → [J1 β1] → … → 末边 → 终点(α终)',
+                    'Start(α0) → S1 → [J1 β1] → … → Last Side → End(αn)',
+                  ),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: kSurveyMono,
+                    fontFamilyFallback: const ['Noto Sans SC'],
+                    color: scheme.onSurface,
+                  ),
+                ),
+                InkWell(
+                  key: const ValueKey('traverse-load-connecting-sample'),
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: _loadConnectingTextbook,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      context.tr('填入附合算例'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: Insets.m),
         InputCard(
           step: 1,
           icon: Icons.flag_outlined,
           title: '起算数据',
-          caption: _closed ? '输入已知起点坐标与起始边方位角' : '输入起算起点与终点坐标、起算边与终边方位角',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
+          caption: _closed ? '已知起点坐标与起始边方位角' : '起算起点/终点坐标及起终边方位角',
           fields: [
-            Row(
-              children: [
-                Expanded(
-                  child: NumberField(
-                    controller: _sx,
-                    label: '起点 X',
-                    prefixTag: 'X',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.s),
-                Expanded(
-                  child: NumberField(
-                    controller: _sy,
-                    label: '起点 Y',
-                    prefixTag: 'Y',
-                    lengthUnit: u,
-                    onChanged: (_) => _calc(),
-                  ),
-                ),
-                const SizedBox(width: Insets.xs),
-                IconButton(
-                  tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                  icon: const Icon(Icons.place_outlined, size: 18),
-                  onPressed: () => _pickTraverseControlPoint(true),
-                ),
-              ],
+            controlPointInput(
+              context,
+              title: '起点',
+              xController: _sx,
+              yController: _sy,
+              xFocusNode: _sxFocus,
+              yFocusNode: _syFocus,
+              onChanged: _calc,
             ),
             AngleField(
               key: _startAzKey,
@@ -1029,71 +1438,18 @@ class _TraversePageState extends State<TraversePage>
               controller: _startAzCtrl,
               mode: s.angleMode,
               secDigits: s.angleSecDigits,
+              headerAction: _buildStartAzAction(context),
               onChanged: (_) => _calc(),
             ),
-            () {
-              final curAz = _startAzKey.currentState?.value ??
-                  _tryParseAngle(_startAzCtrl.text, s.angleMode);
-              return FieldShell(
-                label: _l(
-                  context,
-                  '起始方位角快捷选择（可选角 · 起点红线朝正北 0°）',
-                  'Start azimuth preset (red line = North 0°)',
-                ),
-                child: Wrap(
-                  spacing: Insets.xs,
-                  runSpacing: Insets.xs,
-                  children: [
-                    for (final (deg, lbl) in const <(double, String)>[
-                      (0, '0° 正北'),
-                      (45, '45° 东北'),
-                      (90, '90° 正东'),
-                      (180, '180° 正南'),
-                      (270, '270° 正西'),
-                    ])
-                      ChoiceChip(
-                        label: Text(
-                          context.tr(lbl),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        selected:
-                            curAz != null && ((curAz - deg) % 360).abs() < 1e-4,
-                        onSelected: (_) => _applyStartAzPreset(deg),
-                      ),
-                  ],
-                ),
-              );
-            }(),
             if (!_closed) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _ex,
-                      label: '终点 X',
-                      prefixTag: 'X',
-                      lengthUnit: u,
-                      onChanged: (_) => _calc(),
-                    ),
-                  ),
-                  const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: NumberField(
-                      controller: _ey,
-                      label: '终点 Y',
-                      prefixTag: 'Y',
-                      lengthUnit: u,
-                      onChanged: (_) => _calc(),
-                    ),
-                  ),
-                  const SizedBox(width: Insets.xs),
-                  IconButton(
-                    tooltip: _l(context, '从控制点库选择', 'Pick from control points'),
-                    icon: const Icon(Icons.place_outlined, size: 18),
-                    onPressed: () => _pickTraverseControlPoint(false),
-                  ),
-                ],
+              controlPointInput(
+                context,
+                title: '终点',
+                xController: _ex,
+                yController: _ey,
+                xFocusNode: _exFocus,
+                yFocusNode: _eyFocus,
+                onChanged: _calc,
               ),
               AngleField(
                 key: _endAzKey,
@@ -1101,6 +1457,7 @@ class _TraversePageState extends State<TraversePage>
                 controller: _endAzCtrl,
                 mode: s.angleMode,
                 secDigits: s.angleSecDigits,
+                headerAction: _buildEndAzAction(context),
                 onChanged: (_) => _calc(),
               ),
             ],
@@ -1112,126 +1469,6 @@ class _TraversePageState extends State<TraversePage>
           title: '观测数据',
           caption: _observationCaption(context),
           fields: [
-            // 左角/右角：沿推算方向量取的左/右侧转折角。
-            FieldShell(
-              label: '转折角类型',
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SurveySegmentedControl<bool>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: true, label: LocalText('左角')),
-                        ButtonSegment(value: false, label: LocalText('右角')),
-                      ],
-                      selected: {_leftAngles},
-                      onSelectionChanged: (v) => setState(() {
-                        _leftAngles = v.first;
-                        _calc();
-                      }),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_closed)
-              FieldShell(
-                label: '闭合角条件（可选角）',
-                helper: switch (_forcedConvention) {
-                  null => '自动：在多边形内角和与外角和理论值之间择近判定',
-                  AngleConvention.interiorSum =>
-                    '强制按多边形内角和理论值 Σβ理 = (n − 2)·180° 检核',
-                  AngleConvention.exteriorSum =>
-                    '强制按多边形外角和理论值 Σβ理 = (n + 2)·180° 检核',
-                },
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SurveySegmentedControl<AngleConvention?>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment<AngleConvention?>(
-                            value: null,
-                            label: LocalText('自动'),
-                          ),
-                          ButtonSegment<AngleConvention?>(
-                            value: AngleConvention.interiorSum,
-                            label: LocalText('内角和'),
-                          ),
-                          ButtonSegment<AngleConvention?>(
-                            value: AngleConvention.exteriorSum,
-                            label: LocalText('外角和'),
-                          ),
-                        ],
-                        selected: <AngleConvention?>{_forcedConvention},
-                        onSelectionChanged: (v) => setState(() {
-                          _forcedConvention = v.first;
-                          _calc();
-                        }),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            FieldShell(
-              label: '角度闭合差限差',
-              helper: _l(
-                context,
-                '按限差 ±${_angleLimitCoef.toStringAsFixed(0)}″√n 判定测角精度等级',
-                'Check angular misclosure against ±${_angleLimitCoef.toStringAsFixed(0)}″√n',
-              ),
-              child: Wrap(
-                spacing: Insets.xs,
-                runSpacing: Insets.xs,
-                children: [
-                  for (final (coef, lbl) in const <(double, String)>[
-                    (24, '二级 ±24″√n'),
-                    (40, '图根 ±40″√n'),
-                    (60, '三级 ±60″√n'),
-                  ])
-                    ChoiceChip(
-                      label: Text(
-                        context.tr(lbl),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      selected: (_angleLimitCoef - coef).abs() < 0.1,
-                      onSelected: (_) => setState(() {
-                        _angleLimitCoef = coef;
-                        _calc();
-                      }),
-                    ),
-                ],
-              ),
-            ),
-            // 闭合差分配：按边长 v = −f·D/ΣD，按坐标分量 vx = −fx·|Δx|/Σ|Δx|。
-            FieldShell(
-              label: '闭合差分配',
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SurveySegmentedControl<MisclosureDistribution>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: MisclosureDistribution.byLength,
-                          label: LocalText('按边长'),
-                        ),
-                        ButtonSegment(
-                          value: MisclosureDistribution.byCoordinateComponent,
-                          label: LocalText('按坐标分量'),
-                        ),
-                      ],
-                      selected: {_distribution},
-                      onSelectionChanged: (v) => setState(() {
-                        _distribution = v.first;
-                        _calc();
-                      }),
-                    ),
-                  ),
-                ],
-              ),
-            ),
             TableInputSheet(
               label: _l(
                 context,
@@ -1273,6 +1510,7 @@ class _TraversePageState extends State<TraversePage>
                     AngleInputMode.radians => '1.5707963268',
                   },
                   isCellEnabled: (row, count) => _closed || row < count - 1,
+                  disabledHint: '终点边',
                 ),
                 TableInputColumn(
                   title: _l(
@@ -1321,6 +1559,9 @@ class _TraversePageState extends State<TraversePage>
                     controller: _angles,
                     label: '转折角（每行一个）',
                     unit: s.angleMode.symbol,
+                    formatKind: DataFieldFormatKind.angleLines,
+                    showInlineAngleToggle: true,
+                    onUnitOrAngleChanged: _calc,
                     formatHint: '每行一角，支持空格(90 30 15)、小数点(90.30.15)或 90.3015',
                     hint: switch (s.angleMode) {
                       AngleInputMode.dmsCompact => '90 30 15 或 90.30.15',
@@ -1339,6 +1580,9 @@ class _TraversePageState extends State<TraversePage>
                     label: _l(context, '边长（每行一个，${u.symbol}）',
                         'Side lengths (one per line, ${u.symbol})'),
                     unit: u.symbol,
+                    formatKind: DataFieldFormatKind.numberLines,
+                    showInlineUnitToggle: true,
+                    onUnitOrAngleChanged: _calc,
                     formatHint: _closed ? '闭合导线边数 = 转折角数' : '附合导线边数 = 转折角数 + 1',
                     countLabel: (t) => _l(
                       context,
@@ -1525,8 +1769,7 @@ class LevelingPage extends StatefulWidget {
   State<LevelingPage> createState() => _LevelingPageState();
 }
 
-class _LevelingPageState extends State<LevelingPage>
-    with DraftMixin<LevelingPage> {
+class _LevelingPageState extends DraftFormState<LevelingPage> {
   final _start = _ctrl('');
   final _end = _ctrl('');
   final _diffs = _ctrl('');
@@ -1538,16 +1781,13 @@ class _LevelingPageState extends State<LevelingPage>
   String get draftPageId => 'leveling';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'start': _start,
-        'end': _end,
-        'diffs': _diffs,
-        'km': _km,
-        'coef': _coef,
-      };
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'start': _start,
+    'end': _end,
+    'diffs': _diffs,
+    'km': _km,
+    'coef': _coef,
+  };
 
   void _loadSample() {
     _start.text = '100.000';
@@ -1556,6 +1796,30 @@ class _LevelingPageState extends State<LevelingPage>
     _km.text = '0.5\n0.8\n0.6\n0.7';
     _coef.text = '12';
     setState(() => _closed = true);
+    _calc();
+  }
+
+  Future<void> _pickLevelingControlPoint(bool isStart) async {
+    final cp = await showControlPointPicker(
+      context,
+      title: isStart ? '选择起算水准点' : '选择终测水准点',
+    );
+    if (cp == null || !mounted) return;
+    if (cp.h == null) {
+      SurveyToast.warning(context, context.tr('该控制点未记录高程 H'));
+      return;
+    }
+    final s = SettingsScope.read(context);
+    final u = s.lengthUnit;
+    final d = u.displayDigits(s.coordDigits);
+    final hStr = fmt(u.fromMeters(cp.h!), d);
+    if (isStart) {
+      _start.text = hStr;
+      _startPointName = cp.name;
+    } else {
+      _end.text = hStr;
+    }
+    setState(() {});
     _calc();
   }
 
@@ -1663,7 +1927,7 @@ class _LevelingPageState extends State<LevelingPage>
     if (index == total - 1) {
       return _closed ? _levelingPointName(0, total) : '终点';
     }
-    return 'P$index';
+    return 'TP$index';
   }
 
   Future<void> _openPointNamesDialog(int segments) async {
@@ -1686,6 +1950,7 @@ class _LevelingPageState extends State<LevelingPage>
       stationLabelBuilder: (i, prev) =>
           _l(context, '第 ${i + 1} 段（$prev →）', 'Segment ${i + 1} ($prev →)'),
       isClosed: _closed,
+      sequencePrefix: 'TP',
     );
     if (res == null || !mounted) return;
     setState(() {
@@ -1695,18 +1960,7 @@ class _LevelingPageState extends State<LevelingPage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_start, _end, _diffs, _km, _coef]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  void onFormReady() => _calc();
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
@@ -1768,38 +2022,23 @@ class _LevelingPageState extends State<LevelingPage>
       _lastKm = km;
       _error = null;
     });
-    if (r.elevations.isNotEmpty) {
-      var cumDistM = 0.0;
-      final pts = <LivePlotPointData>[
-        LivePlotPointData(
-            x: 0,
-            y: r.elevations.first,
-            label: _levelingPointName(0, r.elevations.length),
-            emphasis: true),
-        for (var i = 0; i < km.length && i + 1 < r.elevations.length; i++) ...[
-          () {
-            cumDistM += km[i] * 1000.0;
-            return LivePlotPointData(
-              x: cumDistM,
-              y: r.elevations[i + 1],
-              label: _levelingPointName(i + 1, r.elevations.length),
-              emphasis: i + 1 == r.elevations.length - 1,
-            );
-          }(),
-        ],
-      ];
+    if (r.elevations.length >= 2) {
       LivePlotScope.maybeRead(context)?.updateSnapshot(
-        LivePlotSnapshot(
+        buildLevelingLivePlotSnapshot(
           title: context.tr('水准平差'),
           sourceToolId: 'leveling',
-          sourceLabel: context.tr('水准平差'),
-          points: pts,
-          lines: [
-            for (var i = 0; i + 1 < pts.length; i++)
-              LivePlotLineData(from: pts[i], to: pts[i + 1]),
+          sourceLabel: context.tr(_closed ? '闭合水准环' : '水准平差'),
+          pointNames: [
+            for (var i = 0; i < r.elevations.length; i++)
+              _levelingPointName(i, r.elevations.length),
           ],
-          surveyNorthUp: false,
-          unit: 'm',
+          heightsM: r.elevations,
+          distancesM: [for (final d in km) d * 1000.0],
+          stationDiffsMm: [for (final d in diffs) d * 1000.0],
+          isClosed: _closed,
+          misclosureMm: r.misclosureMm,
+          closedCenterLabel: context.tr('闭合环'),
+          closureArcLabel: context.tr('闭合'),
         ),
       );
     }
@@ -1887,30 +2126,16 @@ class _LevelingPageState extends State<LevelingPage>
     return DetailScaffold(
       title: '水准平差',
       subtitle: '闭合差按测段距离成比例分配，限差按 ±系数·√L 评定',
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         confirmClear: true,
         buildTable: _exportTable,
-        showUnitSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onPointNames: () => _openPointNamesDialog(
           r?.adjustedDifferences.length ?? parseNumberList(_diffs.text).length,
         ),
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       reserveSideVisual: true,
       sideVisual: r == null
@@ -2059,6 +2284,38 @@ class _LevelingPageState extends State<LevelingPage>
           step: 1,
           icon: Icons.flag_outlined,
           title: '起算数据',
+          showLengthUnitToggle: true,
+          onUnitChanged: _calc,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Tooltip(
+                message: context.tr('从控制点库选择起点'),
+                child: IconButton(
+                  key: const ValueKey('leveling-pick-start-cp'),
+                  icon: const Icon(Icons.place_outlined, size: 18),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 30, height: 30),
+                  onPressed: () => _pickLevelingControlPoint(true),
+                ),
+              ),
+              if (!_closed)
+                Tooltip(
+                  message: context.tr('从控制点库选择终点'),
+                  child: IconButton(
+                    key: const ValueKey('leveling-pick-end-cp'),
+                    icon: const Icon(Icons.flag_outlined, size: 17),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 30, height: 30),
+                    onPressed: () => _pickLevelingControlPoint(false),
+                  ),
+                ),
+            ],
+          ),
           fields: [
             Row(
               children: [
@@ -2196,6 +2453,9 @@ class _LevelingPageState extends State<LevelingPage>
                     controller: _diffs,
                     label: '各测段高差（每行一个，${u.symbol}）',
                     unit: u.symbol,
+                    formatKind: DataFieldFormatKind.numberLines,
+                    showInlineUnitToggle: true,
+                    onUnitOrAngleChanged: _calc,
                     formatHint: '每行或逗号分隔一条高差（正为上升，负为下降）',
                     hint: u == LengthUnit.meter
                         ? '1.234\n-0.856'
@@ -2210,6 +2470,7 @@ class _LevelingPageState extends State<LevelingPage>
                     controller: _km,
                     label: '各测段长度（每行一个，km）',
                     unit: 'km',
+                    formatKind: DataFieldFormatKind.numberLines,
                     formatHint: '单位千米（km），用于配赋权与 √L 限差',
                     hint: '0.5\n0.8',
                     countLabel: (t) => '${parseNumberList(t).length} 段',
@@ -2296,8 +2557,7 @@ class PrecisionPage extends StatefulWidget {
   State<PrecisionPage> createState() => _PrecisionPageState();
 }
 
-class _PrecisionPageState extends State<PrecisionPage>
-    with DraftMixin<PrecisionPage> {
+class _PrecisionPageState extends DraftFormState<PrecisionPage> {
   final _residuals = _ctrl('');
   PrecisionResult? _r;
 
@@ -2305,11 +2565,9 @@ class _PrecisionPageState extends State<PrecisionPage>
   String get draftPageId => 'precision';
 
   @override
-  Map<String, TextEditingController> get draftFields =>
-      {'residuals': _residuals};
-
-  @override
-  Map<String, String> get draftDefaults => const {};
+  late final Map<String, TextEditingController> draftFields = {
+    'residuals': _residuals,
+  };
 
   void _loadSample() {
     _residuals.text = '0.002\n-0.003\n0.001\n0.000\n-0.002';
@@ -2350,16 +2608,7 @@ class _PrecisionPageState extends State<PrecisionPage>
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calc());
-  }
-
-  @override
-  void dispose() {
-    _residuals.dispose();
-    super.dispose();
-  }
+  void onFormReady() => _calc();
 
   void _calc({bool notify = false}) {
     if (!mounted) return;
@@ -2400,27 +2649,13 @@ class _PrecisionPageState extends State<PrecisionPage>
     return DetailScaffold(
       title: '精度评定',
       subtitle: '按 v = 观测值 − 平均值，中误差 m = √(Σvv/(n−1))',
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        refreshHistory: true,
+        refresh: _calc,
         confirmClear: true,
         buildTable: _exportTable,
-        showUnitSelector: true,
-        canUndo: canUndo,
-        canRedo: canRedo,
-        onUndo: () {
-          undoDraft();
-          _calc();
-        },
-        onRedo: () {
-          redoDraft();
-          _calc();
-        },
-        onUnitChanged: _calc,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
-          _calc();
-        },
       ),
       children: [
         PageTutorial(
@@ -2469,6 +2704,9 @@ class _PrecisionPageState extends State<PrecisionPage>
                 controller: _residuals,
                 label: '残差 v',
                 unit: u.symbol,
+                formatKind: DataFieldFormatKind.numberLines,
+                showInlineUnitToggle: true,
+                onUnitOrAngleChanged: _calc,
                 formatHint: '支持换行 / 逗号 / 分号分隔（当前单位 ${u.symbol}）',
                 hint: u == LengthUnit.meter ? '0.002\n-0.003' : '2.0\n-3.0',
                 countLabel: (t) => '${parseNumberList(t).length} 项',

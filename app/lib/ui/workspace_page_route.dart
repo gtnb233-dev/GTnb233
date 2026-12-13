@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 
 import '../theme/workspace_layout.dart';
 import 'widgets/liquid_glass.dart';
@@ -124,33 +125,37 @@ class WorkspacePageRoute<T> extends CupertinoPageRoute<T> {
           final moving = !secondaryAnimation.isCompleted &&
               !secondaryAnimation.isDismissed;
           final slide = !fade && !reduceMotion && !sidebarEntrance;
+          Widget result = FractionalTranslation(
+            translation: Offset(
+                slide ? -direction * (compact ? .25 : .06) * progress : 0, 0),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                if (slide && compact && progress > 0)
+                  IgnorePointer(
+                    child: ColoredBox(
+                      color: Color.fromRGBO(0, 0, 0, .12 * progress),
+                    ),
+                  ),
+              ],
+            ),
+          );
+          if (fade && reversing) {
+            result = Transform.scale(
+              scale: .985 + .015 * incoming,
+              child: result,
+            );
+          }
+          // RenderOpacity 在 opacity == 1.0 时零 saveLayer，同时满足覆盖测试契约。
+          result = Opacity(
+            opacity:
+                fade ? (reversing ? incoming : _outgoingOpacity(value)) : 1,
+            child: result,
+          );
           return GlassBlurSuspensionScope(
             suspended: moving || GlassBlurSuspensionScope.isSuspended(context),
-            child: Opacity(
-              opacity:
-                  fade ? (reversing ? incoming : _outgoingOpacity(value)) : 1,
-              child: Transform.scale(
-                scale: fade && reversing ? .985 + .015 * incoming : 1,
-                child: FractionalTranslation(
-                  translation: Offset(
-                      slide ? -direction * (compact ? .25 : .06) * progress : 0,
-                      0),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      child!,
-                      if (slide && progress > 0)
-                        IgnorePointer(
-                          child: Opacity(
-                            opacity: .12 * progress,
-                            child: const ColoredBox(color: Color(0xff000000)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            child: result,
           );
         },
       ),
@@ -199,7 +204,7 @@ class WorkspacePageRoute<T> extends CupertinoPageRoute<T> {
             opacity: fade
                 ? (reversing
                     ? _outgoingOpacity(1 - value)
-                    : .62 + .38 * progress)
+                    : .92 + .08 * progress)
                 : 1,
             child: child,
           );
@@ -288,7 +293,7 @@ class _ToolStack extends StatelessWidget {
         builder: (context, entries, _) => WorkspacePageDeck(
           pages: {for (final entry in entries) entry.key: entry.page},
           active: entries.last.key,
-          duration: workspaceSidebarDuration,
+          duration: const Duration(milliseconds: 210),
           opaqueSwitch: true,
         ),
       );
@@ -316,7 +321,13 @@ class WorkspacePageDeck extends StatefulWidget {
 class _WorkspacePageDeckState extends State<WorkspacePageDeck>
     with SingleTickerProviderStateMixin {
   late final _visited = {widget.active};
-  late final _motion = AnimationController(vsync: this, value: 1);
+  final _snapshot = SnapshotController();
+  late final _motion = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _snapshot.allowSnapshotting = false;
+      }
+    });
   Object? _outgoing;
   Widget? _outgoingPage;
   double _startOpacity = 1;
@@ -326,8 +337,10 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
       _outgoing != null &&
       _motion.value < _fadeThroughSplit;
 
+  double get _curveProgress => workspaceMotionCurve.transform(_motion.value);
+
   double get _opacity => widget.opaqueSwitch
-      ? .62 + .38 * Curves.easeOutCubic.transform(_motion.value)
+      ? _curveProgress.clamp(0.0, 1.0)
       : _showOutgoing
           ? _startOpacity * _outgoingOpacity(_motion.value)
           : _outgoing == null
@@ -352,7 +365,12 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
     if (widget.duration == Duration.zero ||
         MediaQuery.disableAnimationsOf(context)) {
       _motion.value = 1;
+      _snapshot.allowSnapshotting = false;
     } else {
+      // 只在 Android 工具切换期间缓存当前页。连点切页先释放上一帧，避免旧图残留。
+      if (_snapshot.allowSnapshotting) _snapshot.clear();
+      _snapshot.allowSnapshotting =
+          widget.opaqueSwitch && WorkspaceHost.isAndroid(context);
       _motion.forward(from: 0);
     }
   }
@@ -360,6 +378,7 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
   @override
   void dispose() {
     _motion.dispose();
+    _snapshot.dispose();
     super.dispose();
   }
 
@@ -391,29 +410,49 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
 
   Widget _slot(Object key, Widget page, {required bool visible}) {
     final active = key == widget.active && visible && _opacity > 0;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final moving = !_motion.isCompleted;
+    final opaqueAnimating = widget.opaqueSwitch && visible && active && moving;
+    final t = _curveProgress;
+    final dx = opaqueAnimating ? 0.028 * (1 - t) * (rtl ? -1 : 1) : 0.0;
+    final scale = opaqueAnimating
+        ? 0.986 + 0.014 * t
+        : (!widget.opaqueSwitch && visible && active && _outgoing != null
+            ? .985 + .015 * _opacity
+            : 1.0);
+    // 固定子树层级：静止态使用零位移与 1.0 缩放，避免动画起止时增删祖先节点导致页面 State 重建。
     return Offstage(
       key: ValueKey(key),
       offstage: !visible,
-      child: TickerMode(
-        enabled: active,
-        child: ExcludeFocus(
-          excluding: !active,
-          child: ExcludeSemantics(
+      child: _RetainedViewport(
+        visible: visible,
+        child: TickerMode(
+          enabled: active,
+          child: ExcludeFocus(
             excluding: !active,
-            child: IgnorePointer(
-              ignoring: !active,
-              child: Opacity(
-                opacity: visible ? _opacity : 1,
-                child: Transform.scale(
-                  scale: !widget.opaqueSwitch &&
-                          visible &&
-                          active &&
-                          _outgoing != null
-                      ? .985 + .015 * _opacity
-                      : 1,
-                  child: WorkspaceEntranceScope(
-                    pending: !_motion.isCompleted,
-                    child: RepaintBoundary(child: page),
+            child: ExcludeSemantics(
+              excluding: !active,
+              child: IgnorePointer(
+                ignoring: !active,
+                child: Opacity(
+                  opacity: visible ? _opacity : 1,
+                  child: FractionalTranslation(
+                    translation: Offset(dx, 0),
+                    child: Transform.scale(
+                      scale: scale,
+                      child: WorkspaceEntranceScope(
+                        pending: moving,
+                        child: widget.opaqueSwitch &&
+                                WorkspaceHost.isAndroid(context)
+                            ? SnapshotWidget(
+                                controller: _snapshot,
+                                mode: SnapshotMode.permissive,
+                                autoresize: true,
+                                child: RepaintBoundary(child: page),
+                              )
+                            : RepaintBoundary(child: page),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -422,6 +461,43 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
         ),
       ),
     );
+  }
+}
+
+// Offstage 仍会传递新约束。隐藏页沿用上次可见尺寸，重新显示时才适配当前窗口。
+class _RetainedViewport extends SingleChildRenderObjectWidget {
+  const _RetainedViewport({required this.visible, required super.child});
+
+  final bool visible;
+
+  @override
+  _RenderRetainedViewport createRenderObject(BuildContext context) =>
+      _RenderRetainedViewport(visible);
+
+  @override
+  void updateRenderObject(
+      BuildContext context, _RenderRetainedViewport renderObject) {
+    renderObject.visible = visible;
+  }
+}
+
+class _RenderRetainedViewport extends RenderProxyBox {
+  _RenderRetainedViewport(this._visible);
+
+  bool _visible;
+  BoxConstraints? _lastVisible;
+
+  set visible(bool value) {
+    if (_visible == value) return;
+    _visible = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    if (_visible || _lastVisible == null) _lastVisible = constraints;
+    child!.layout(_lastVisible!, parentUsesSize: true);
+    size = constraints.constrain(child!.size);
   }
 }
 

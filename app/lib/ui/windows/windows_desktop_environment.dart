@@ -4,64 +4,151 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../l10n/survey_strings.dart';
+import '../../theme/tokens.dart';
 
 class WindowsDesktopPreferences extends ChangeNotifier {
   static const widthKey = 'windows_desktop_sidebar_width';
   static const scaleKey = 'windows_desktop_ui_scale';
   static const collapsedKey = 'windows_desktop_sidebar_collapsed';
+  static const rightWidthKey = 'windows_desktop_right_sidebar_width';
+  static const rightOpenKey = 'windows_desktop_right_sidebar_open';
 
   double width = 252;
   double scale = 1;
   bool collapsed = false;
-  bool _edited = false;
+  double rightWidth = 328;
+  bool rightOpen = false;
+  final Set<String> _editedKeys = <String>{};
+  Future<void> _writes = Future<void>.value();
   bool _disposed = false;
 
-  Future<void> load() async {
-    final storage = await SharedPreferences.getInstance();
-    if (_edited || _disposed) return;
-    double read(String key, double fallback, double min, double max) {
-      final value = storage.getDouble(key);
-      return value != null && value.isFinite ? value.clamp(min, max) : fallback;
-    }
+  Future<void> _enqueueWrite(
+    String key,
+    Future<bool> Function(SharedPreferences storage) action,
+  ) {
+    final pending = _writes.then((_) async {
+      final storage = await SharedPreferences.getInstance();
+      final ok = await action(storage);
+      if (!ok) {
+        FlutterError.reportError(FlutterErrorDetails(
+          exception: StateError('SharedPreferences returned false for $key'),
+          library: 'Survey GT windows_desktop_preferences',
+        ));
+      }
+    });
+    _writes = pending.catchError((Object error, StackTrace stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT windows_desktop_preferences',
+        context: ErrorDescription('persisting desktop preference $key'),
+      ));
+    });
+    return _writes;
+  }
 
-    width = read(widthKey, 252, 200, 360);
-    scale = read(scaleKey, 1, .8, 1.4);
-    collapsed = storage.getBool(collapsedKey) ?? false;
-    notifyListeners();
+  Future<void> load() async {
+    try {
+      final storage = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      double readDouble(String key, double fallback, double min, double max) {
+        final raw = storage.get(key);
+        final value = raw is num ? raw.toDouble() : null;
+        return value != null && value.isFinite
+            ? value.clamp(min, max)
+            : fallback;
+      }
+
+      bool readBool(String key, bool fallback) {
+        final raw = storage.get(key);
+        return raw is bool ? raw : fallback;
+      }
+
+      if (!_editedKeys.contains(widthKey)) {
+        width = readDouble(widthKey, 252, 200, 360);
+      }
+      if (!_editedKeys.contains(scaleKey)) {
+        scale = readDouble(scaleKey, 1, .8, 1.4);
+      }
+      if (!_editedKeys.contains(collapsedKey)) {
+        collapsed = readBool(collapsedKey, false);
+      }
+      if (!_editedKeys.contains(rightWidthKey)) {
+        rightWidth = readDouble(rightWidthKey, 328, 240, 460);
+      }
+      if (!_editedKeys.contains(rightOpenKey)) {
+        rightOpen = readBool(rightOpenKey, false);
+      }
+      notifyListeners();
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'Survey GT windows_desktop_preferences',
+        context: ErrorDescription('loading Windows desktop preferences'),
+      ));
+    }
   }
 
   void resize(double delta) {
-    _edited = true;
+    _editedKeys.add(widthKey);
     width = (width + delta).clamp(200, 360);
     notifyListeners();
   }
 
-  Future<void> saveWidth() async {
+  Future<void> saveWidth() {
     final value = width;
-    await (await SharedPreferences.getInstance()).setDouble(widthKey, value);
+    return _enqueueWrite(widthKey, (s) => s.setDouble(widthKey, value));
   }
 
-  Future<void> resetWidth() async {
-    _edited = true;
+  void resizeRight(double delta, {double maxWidth = 460}) {
+    _editedKeys.add(rightWidthKey);
+    final upper = maxWidth.clamp(240.0, 460.0);
+    final base = rightWidth.clamp(240.0, upper);
+    rightWidth = (base + delta).clamp(240.0, upper);
+    notifyListeners();
+  }
+
+  Future<void> saveRightWidth() {
+    final value = rightWidth;
+    return _enqueueWrite(
+      rightWidthKey,
+      (s) => s.setDouble(rightWidthKey, value),
+    );
+  }
+
+  Future<void> setRightSidebarOpen(bool value) {
+    if (rightOpen == value) return Future<void>.value();
+    _editedKeys.add(rightOpenKey);
+    rightOpen = value;
+    notifyListeners();
+    final saved = value;
+    return _enqueueWrite(rightOpenKey, (s) => s.setBool(rightOpenKey, saved));
+  }
+
+  Future<void> toggleRightSidebar() => setRightSidebarOpen(!rightOpen);
+
+  Future<void> resetWidth() {
+    _editedKeys.add(widthKey);
     width = 252;
     notifyListeners();
-    await (await SharedPreferences.getInstance()).setDouble(widthKey, 252);
+    return _enqueueWrite(widthKey, (s) => s.setDouble(widthKey, 252));
   }
 
-  Future<void> setScale(double value) async {
-    _edited = true;
+  Future<void> setScale(double value) {
+    _editedKeys.add(scaleKey);
     scale = ((value * 10).round() / 10).clamp(.8, 1.4);
     notifyListeners();
     final saved = scale;
-    await (await SharedPreferences.getInstance()).setDouble(scaleKey, saved);
+    return _enqueueWrite(scaleKey, (s) => s.setDouble(scaleKey, saved));
   }
 
-  Future<void> toggleSidebar() async {
-    _edited = true;
+  Future<void> toggleSidebar() {
+    _editedKeys.add(collapsedKey);
     collapsed = !collapsed;
     notifyListeners();
     final saved = collapsed;
-    await (await SharedPreferences.getInstance()).setBool(collapsedKey, saved);
+    return _enqueueWrite(collapsedKey, (s) => s.setBool(collapsedKey, saved));
   }
 
   @override
@@ -207,14 +294,27 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
 
   Widget _noticeCard(BuildContext context, _WindowsNotice notice) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       key: ObjectKey(notice),
-      duration: MediaQuery.disableAnimationsOf(context)
+      duration: reduceMotion
           ? Duration.zero
-          : const Duration(milliseconds: 140),
+          : (notice.fading ? Motion.exit : Motion.base),
+      curve: notice.fading ? Motion.exitCurve : Motion.ease,
       tween: Tween(begin: 0, end: notice.fading ? 0 : 1),
-      builder: (context, opacity, child) =>
-          Opacity(opacity: opacity, child: child),
+      builder: (context, t, child) {
+        final dy = reduceMotion
+            ? 0.0
+            : (notice.fading ? (1 - t) * 4.0 : (1 - t) * 10.0);
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: child,
+          ),
+        );
+      },
       child: Semantics(
         liveRegion: true,
         child: Container(
@@ -224,6 +324,13 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
             borderRadius: BorderRadius.circular(11),
             color: theme.colorScheme.surfaceContainerHigh,
             border: Border.all(color: theme.colorScheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

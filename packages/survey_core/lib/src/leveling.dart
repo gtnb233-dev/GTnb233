@@ -137,6 +137,9 @@ const double kDoubleStaffCumulativeToleranceM = 10.0;
 /// 四等水准双面尺的检核阈值：最小视线高（标尺读数）> 0.2 m（200 mm）。
 const double kDoubleStaffMinSightHeightMm = 200.0;
 
+/// 二等水准最小视线高（GB/T 12897—2006 表 4）：> 0.3 m（300 mm）。
+const double kSecondOrderMinSightHeightMm = 300.0;
+
 /// 双面尺一站观测（尺读数单位 mm，视距用上/下丝读数）。
 class DoubleStaffObservation {
   const DoubleStaffObservation({
@@ -208,6 +211,8 @@ class DoubleStaffStationResult {
     this.sightOk = true,
     this.sightHeightOk = true,
     this.heightDifferenceOk = true,
+    this.electronic = false,
+    this.minSightHeightMm = kDoubleStaffMinSightHeightMm,
   });
 
   /// 站号（从 1 开始）。
@@ -258,6 +263,12 @@ class DoubleStaffStationResult {
   final bool sightOk;
   final bool sightHeightOk;
   final bool heightDifferenceOk;
+
+  /// 是否为数字/电子水准仪单面条码尺模式（K = 0，前后视直读距离）。
+  final bool electronic;
+
+  /// 本站检核使用的最小视线高限值（mm），默认 200 mm（二等 300 mm）。
+  final double minSightHeightMm;
   bool get cumulativeWarning =>
       cumStadiaWarning ||
       (cumulativeOk && cumulativeDistanceDiffM.abs() >= 7 - 1e-9);
@@ -278,13 +289,22 @@ class DoubleStaffStationResult {
   /// 不合格项说明（全部合格时为空串）。
   String get issueText {
     final out = <String>[];
-    if (!backConstantOk) out.add('后尺 K+黑−红超限');
-    if (!frontConstantOk) out.add('前尺 K+黑−红超限');
+    if (!backConstantOk) {
+      out.add(electronic ? '后尺两次读数之差超限' : '后尺 K+黑−红超限');
+    }
+    if (!frontConstantOk) {
+      out.add(electronic ? '前尺两次读数之差超限' : '前尺 K+黑−红超限');
+    }
     if (!distanceOk) out.add('视距差超限');
     if (!cumulativeOk) out.add('累计视距差超限');
     if (!sightOk) out.add('视线长度超限');
-    if (!sightHeightOk) out.add('视线高 ≤ 0.2m');
-    if (!heightDifferenceOk) out.add('红黑面高差之差超限');
+    if (!sightHeightOk) {
+      final minM = (minSightHeightMm / 1000.0).toStringAsFixed(1);
+      out.add('视线高 ≤ ${minM}m');
+    }
+    if (!heightDifferenceOk) {
+      out.add(electronic ? '两次观测高差之差超限' : '红黑面高差之差超限');
+    }
     return out.join('、');
   }
 
@@ -293,15 +313,19 @@ class DoubleStaffStationResult {
     final out = <SurveyStructuredError>[];
     if (!backConstantOk) {
       out.add(SurveyStructuredError(
-        SurveyErrorCode.levelingBackConstantExceeded,
-        '后尺 K+黑−红超限',
+        electronic
+            ? SurveyErrorCode.levelingBackElectronicDiffExceeded
+            : SurveyErrorCode.levelingBackConstantExceeded,
+        electronic ? '后尺两次读数之差超限' : '后尺 K+黑−红超限',
         {'diff': backConstantDiffMm},
       ));
     }
     if (!frontConstantOk) {
       out.add(SurveyStructuredError(
-        SurveyErrorCode.levelingFrontConstantExceeded,
-        '前尺 K+黑−红超限',
+        electronic
+            ? SurveyErrorCode.levelingFrontElectronicDiffExceeded
+            : SurveyErrorCode.levelingFrontConstantExceeded,
+        electronic ? '前尺两次读数之差超限' : '前尺 K+黑−红超限',
         {'diff': frontConstantDiffMm},
       ));
     }
@@ -327,15 +351,18 @@ class DoubleStaffStationResult {
       ));
     }
     if (!sightHeightOk) {
-      out.add(const SurveyStructuredError(
+      final minM = (minSightHeightMm / 1000.0).toStringAsFixed(1);
+      out.add(SurveyStructuredError(
         SurveyErrorCode.levelingSightHeightTooLow,
-        '视线高 ≤ 0.2m',
+        '视线高 ≤ ${minM}m',
       ));
     }
     if (!heightDifferenceOk) {
-      out.add(const SurveyStructuredError(
-        SurveyErrorCode.levelingHeightDiffExceeded,
-        '红黑面高差之差超限',
+      out.add(SurveyStructuredError(
+        electronic
+            ? SurveyErrorCode.levelingElectronicHeightDiffExceeded
+            : SurveyErrorCode.levelingHeightDiffExceeded,
+        electronic ? '两次观测高差之差超限' : '红黑面高差之差超限',
       ));
     }
     return out;
@@ -449,6 +476,9 @@ DoubleStaffLevelingResult doubleStaffLeveling(
     final cumulativeOk = cumulative.abs() <= cumulativeToleranceM + 1e-9;
     final cumStadiaWarning =
         cumulativeOk && cumulative.abs() > cumulativeToleranceM * 0.7;
+    final isElectronic = o.kBack == 0 &&
+        o.kFront == 0 &&
+        (o.backDirectM != null || o.frontDirectM != null);
     stations.add(DoubleStaffStationResult(
       index: i + 1,
       backDistanceM: backDistance,
@@ -470,6 +500,8 @@ DoubleStaffLevelingResult doubleStaffLeveling(
       sightHeightOk: backSightHeightOk && frontSightHeightOk,
       heightDifferenceOk: (blackDiff - redDiff + o.kBack - o.kFront).abs() <=
           heightDifferenceLimitMm + 1e-9,
+      electronic: isElectronic,
+      minSightHeightMm: minSightHeightMm,
     ));
   }
   return DoubleStaffLevelingResult(
@@ -485,6 +517,9 @@ DoubleStaffLevelingResult doubleStaffLeveling(
 
 /// 水准测量等级（决定闭合差限差口径）。
 enum LevelingGrade {
+  /// 二等：±4√L mm（GB/T 12897—2006 表 9，L 为路线长，km），按站数参考 ±1.5√n mm。
+  second('二等', 4, 1.5),
+
   /// 三等：±12√L mm（L 为路线长，km），按站数则 ±4√n mm。
   third('三等', 12, 4),
 
@@ -746,7 +781,7 @@ enum LevelingReadingMethod {
   final String label;
 }
 
-/// GB/T 12898—2009（表 6 / 表 7 / 表 9）三、四等水准测量限差集合。
+/// GB/T 12897—2006（二等表 4 / 表 6 / 表 9）与 GB/T 12898—2009（三、四等表 6 / 表 7 / 表 9）水准限差集合。
 class LevelingSpec {
   const LevelingSpec({
     required this.grade,
@@ -757,6 +792,7 @@ class LevelingSpec {
     required this.heightDifferenceLimitMm,
     required this.closureLengthCoefficient,
     required this.closureStationCoefficient,
+    this.minSightHeightMm = kDoubleStaffMinSightHeightMm,
   });
 
   final LevelingGrade grade;
@@ -767,18 +803,35 @@ class LevelingSpec {
   final double heightDifferenceLimitMm;
   final double closureLengthCoefficient;
   final double closureStationCoefficient;
+  final double minSightHeightMm;
 }
 
-/// 按 GB/T 12898—2009（表 6、表 7、表 9）返回三/四等水准限差。
+/// 按 GB/T 12897—2006（二等）与 GB/T 12898—2009（三、四等）返回水准限差。
 ///
+/// 二等：视线 ≤ 50 m、视线高 > 0.3 m、两次读数差 ≤ 0.4 mm、高差之差 ≤ 0.6 mm、闭合差 ±4√L mm；
+/// 视距差/累积差按仪器类型区分：电子（数字）水准仪 ≤ 1.5 m / 6.0 m，光学水准仪 ≤ 1.0 m / 3.0 m。
 /// 四等前后视距差默认 5.0 m（兼容 GB 50026-2020），可切换为 3.0 m（GB/T 12898—2009）。
 LevelingSpec levelingSpecFor({
   required LevelingGrade grade,
   LevelingInstrumentClass instrument = LevelingInstrumentClass.ds3,
   LevelingReadingMethod readingMethod = LevelingReadingMethod.middleWire,
   bool mountain = false,
+  bool electronic = false,
   double fourthDistanceDiffLimitM = kDoubleStaffDistanceDiffToleranceM,
 }) {
+  if (grade == LevelingGrade.second) {
+    return LevelingSpec(
+      grade: grade,
+      sightLimitM: 50.0,
+      distanceDiffToleranceM: electronic ? 1.5 : 1.0,
+      cumulativeToleranceM: electronic ? 6.0 : 3.0,
+      constantToleranceMm: 0.4,
+      heightDifferenceLimitMm: 0.6,
+      closureLengthCoefficient: 4.0,
+      closureStationCoefficient: 1.5,
+      minSightHeightMm: kSecondOrderMinSightHeightMm,
+    );
+  }
   if (grade == LevelingGrade.third) {
     final micrometer = readingMethod == LevelingReadingMethod.opticalMicrometer;
     return LevelingSpec(

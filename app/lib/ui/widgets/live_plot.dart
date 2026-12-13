@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List, Float64List;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -14,6 +16,8 @@ import '../../state/live_plot_controller.dart';
 import '../../theme/tokens.dart';
 import 'liquid_glass.dart';
 import 'overlays.dart';
+
+part 'plot_rendering.dart';
 
 /// 数据点：坐标用**数据单位**（米或十进制度都行），由 [LivePlot] 统一映射到像素。
 class PlotPoint {
@@ -557,7 +561,9 @@ class LivePlot extends StatefulWidget {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.scale(pixelRatio);
+    final cache = _PlotCache();
     final painter = _PlotPainter(
+      cache: cache,
       range: range,
       points: pts,
       lines: lines,
@@ -575,7 +581,11 @@ class LivePlot extends StatefulWidget {
       unit: snap.unit,
       translate: translate,
     );
-    painter.paint(canvas, Size(width, height));
+    try {
+      painter.paint(canvas, Size(width, height));
+    } finally {
+      cache.clear();
+    }
     final picture = recorder.endRecording();
     final image = await picture.toImage(
       (width * pixelRatio).round(),
@@ -591,7 +601,62 @@ class LivePlot extends StatefulWidget {
   State<LivePlot> createState() => _LivePlotState();
 }
 
-class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
+class _LivePlotState extends State<LivePlot>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  final _cache = _PlotCache();
+  _PointGrid? _grid;
+  int _generation = 0;
+  PlotPoint? _emphasis;
+  int _longestLabel = 0;
+  @visibleForTesting
+  Map<String, int> get debugPlotStats => {
+        ..._cache.paints,
+        'layouts': _cache.misses,
+        'hits': _cache.hits,
+        'entries': _cache._texts.length,
+        'lod': _cache.level ?? -1,
+        'indexed': _grid == null ? 0 : 1,
+      };
+  late List<PlotPoint> _snapshot;
+
+  void _indexPoints() {
+    final version = ++_generation;
+    _grid = null;
+    _cache.level = null;
+    _snapshot = List.of(widget.points, growable: false);
+    _emphasis = _snapshot.where((p) => p.emphasis).firstOrNull;
+    _longestLabel = 0;
+    for (final p in _snapshot) {
+      _longestLabel = math.max(_longestLabel, p.label.length);
+    }
+    if (_snapshot.length < 256) return;
+    final data = Float64List(_snapshot.length * 2);
+    for (var i = 0; i < _snapshot.length; i++) {
+      final p = _snapshot[i];
+      if (!p.x.isFinite || !p.y.isFinite) return;
+      data[i * 2] = p.x;
+      data[i * 2 + 1] = p.y;
+    }
+    if (_snapshot.length < 2000) {
+      _grid = _PointGrid(data);
+    } else {
+      unawaited(_buildGrid(data, version));
+    }
+  }
+
+  Future<void> _buildGrid(Float64List data, int version) async {
+    try {
+      final result = await _PointGrid.background(data);
+      if (mounted && version == _generation) _grid = result;
+    } catch (error, stack) {
+      FlutterError.reportError(FlutterErrorDetails(
+          exception: error, stack: stack, library: 'LivePlot'));
+    }
+  }
+
+  @override
+  void didHaveMemoryPressure() => _cache.clear();
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 120),
@@ -646,6 +711,8 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _indexPoints();
     _from = _targetRange();
     _to = _from;
     _controller.value = 1;
@@ -654,6 +721,7 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _cache.clear();
     final nextController = LivePlotScope.maybeRead(context);
     if (_plotController != nextController) {
       _plotController?.routeReveal.removeListener(_revealRoutes);
@@ -679,7 +747,7 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
     if (selected != null && selected >= 0 && selected < widget.points.length) {
       return widget.points[selected];
     }
-    return widget.points.where((point) => point.emphasis).firstOrNull;
+    return _emphasis;
   }
 
   void _revealRoutes() {
@@ -703,7 +771,17 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(covariant LivePlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final next = _targetRange();
+    final pointsChanged = !_listEq(_snapshot, widget.points);
+    if (pointsChanged) _indexPoints();
+    if (!identical(oldWidget.paths, widget.paths)) _cache.routes.clear();
+    final next = pointsChanged ||
+            oldWidget.fixedSpan != widget.fixedSpan ||
+            !_listEq(oldWidget.lines, widget.lines) ||
+            !_listEq(oldWidget.paths, widget.paths) ||
+            !_listEq(oldWidget.arrows, widget.arrows) ||
+            !_listEq(oldWidget.polygons, widget.polygons)
+        ? _targetRange()
+        : _to;
     if (next != _to) {
       _from = _animatedAutoRange();
       _to = next;
@@ -720,6 +798,8 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
   @override
   void dispose() {
     _plotController?.routeReveal.removeListener(_revealRoutes);
+    WidgetsBinding.instance.removeObserver(this);
+    _cache.clear();
     _pulseTimer?.cancel();
     _pulse.dispose();
     _reveal.dispose();
@@ -1059,24 +1139,18 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
                                 key: _boundaryKey,
                                 child: AnimatedBuilder(
                                   animation: _plotMotion,
-                                  builder: (context, _) => CustomPaint(
-                                    size: size,
-                                    painter: _PlotPainter(
+                                  builder: (context, _) {
+                                    final painter = _PlotPainter(
+                                      cache: _cache,
+                                      grid: _grid,
+                                      longestLabel: _longestLabel,
+                                      scaler: MediaQuery.textScalerOf(context),
+                                      locale:
+                                          Localizations.maybeLocaleOf(context),
+                                      direction: Directionality.of(context),
                                       range: _currentRange(),
-                                      points: widget.points,
-                                      lines: [
-                                        for (final l in widget.lines)
-                                          if (l.label != null)
-                                            PlotLine(
-                                              from: l.from,
-                                              to: l.to,
-                                              color: l.color,
-                                              dashed: l.dashed,
-                                              label: context.tr(l.label!),
-                                            )
-                                          else
-                                            l,
-                                      ],
+                                      points: _snapshot,
+                                      lines: widget.lines,
                                       polygons: widget.polygons,
                                       arcs: widget.arcs,
                                       arrows: widget.arrows,
@@ -1104,19 +1178,30 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
                                           ? 1
                                           : Curves.easeOutCubic
                                               .transform(_reveal.value),
-                                      hoverLocal: _hoverLocal,
-                                      draggingIndex: _dragIndex,
+                                      hoverLocal:
+                                          _exportingPng ? null : _hoverLocal,
+                                      draggingIndex:
+                                          _exportingPng ? null : _dragIndex,
                                       dragX: _dragX,
                                       dragY: _dragY,
                                       dragOriginX: _dragOriginX,
                                       dragOriginY: _dragOriginY,
-                                    ),
-                                    child: !_exportingPng &&
-                                            _motionEnabled &&
-                                            _dragIndex == null
-                                        ? _activeRing(size, scheme)
-                                        : null,
-                                  ),
+                                    );
+                                    return Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          for (final layer in _PlotLayer.values)
+                                            RepaintBoundary(
+                                                child: CustomPaint(
+                                                    painter: _LayerPainter(
+                                                        painter, layer))),
+                                          if (!_exportingPng &&
+                                              _motionEnabled &&
+                                              _dragIndex == null)
+                                            _activeRing(size, scheme) ??
+                                                const SizedBox.shrink(),
+                                        ]);
+                                  },
                                 ),
                               ),
                             ),
@@ -1364,28 +1449,22 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
 
   /// 命中测试的「下标版」：拖拽要按 points 下标回调。
   int? _hitIndex(Offset local, Size size, PlotRange range) {
-    final scale = math.min(size.width, size.height) / range.span;
-    final cx = size.width / 2;
-    final cy = size.height / 2;
+    final v = _PlotViewport(range, size, widget.surveyNorthUp);
+    final ids =
+        _grid?.query(v.world(Rect.fromCircle(center: local, radius: 14.001)));
+    if (ids != null && _dragIndex != null) ids.add(_dragIndex!);
     int? best;
-    var bestDistance = 14.0;
-    for (var i = 0; i < widget.points.length; i++) {
+    var limit = 14.0 * 14.0;
+    for (var n = 0; n < (ids?.length ?? widget.points.length); n++) {
+      final i = ids?[n] ?? n;
+      if (i >= widget.points.length) continue;
       final p = widget.points[i];
-      // 拖拽中的点已经不在原位置，命中判定用覆盖坐标。
-      final dx = (i == _dragIndex && _dragX != null) ? _dragX! : p.x;
-      final dy = (i == _dragIndex && _dragY != null) ? _dragY! : p.y;
-      final double px;
-      final double py;
-      if (widget.surveyNorthUp) {
-        px = cx + (dy - range.centerY) * scale;
-        py = cy - (dx - range.centerX) * scale;
-      } else {
-        px = cx + (dx - range.centerX) * scale;
-        py = cy - (dy - range.centerY) * scale;
-      }
-      final d = (Offset(px, py) - local).distance;
-      if (d <= bestDistance) {
-        bestDistance = d;
+      final at = i == _dragIndex
+          ? v.screen(_dragX ?? p.x, _dragY ?? p.y)
+          : v.screen(p.x, p.y);
+      final d = (at - local).distanceSquared;
+      if (d < limit || (d == limit && i > (best ?? -1))) {
+        limit = d;
         best = i;
       }
     }
@@ -1401,17 +1480,8 @@ class _LivePlotState extends State<LivePlot> with TickerProviderStateMixin {
       widget.points[index].draggable;
 
   /// 像素坐标 → 数据坐标（与绘制用同一套映射）。
-  Offset _toData(Offset local, Size size, PlotRange range) {
-    final scale = math.min(size.width, size.height) / range.span;
-    if (widget.surveyNorthUp) {
-      final dx = (size.height / 2 - local.dy) / scale + range.centerX;
-      final dy = (local.dx - size.width / 2) / scale + range.centerY;
-      return Offset(dx, dy);
-    }
-    final dx = (local.dx - size.width / 2) / scale + range.centerX;
-    final dy = (size.height / 2 - local.dy) / scale + range.centerY;
-    return Offset(dx, dy);
-  }
+  Offset _toData(Offset local, Size size, PlotRange range) =>
+      _PlotViewport(range, size, widget.surveyNorthUp).data(local);
 
   void _startDrag(int index, Offset local, Size size, PlotRange range) {
     final p = widget.points[index];
@@ -1534,6 +1604,12 @@ class _PlotPulse extends CustomPainter {
 
 class _PlotPainter extends CustomPainter {
   _PlotPainter({
+    required this.cache,
+    this.grid,
+    this.longestLabel = 0,
+    this.scaler = TextScaler.noScaling,
+    this.direction = TextDirection.ltr,
+    this.locale,
     required this.range,
     required this.points,
     required this.lines,
@@ -1562,6 +1638,14 @@ class _PlotPainter extends CustomPainter {
     this.dragOriginX,
     this.dragOriginY,
   });
+
+  final _PlotCache cache;
+  final _PointGrid? grid;
+  final int longestLabel;
+  final TextScaler scaler;
+  final TextDirection direction;
+  final Locale? locale;
+  late Rect _clip;
 
   /// 正在拖的点（下标与本地覆盖坐标）；null 表示没有拖拽。
   final int? draggingIndex;
@@ -1605,34 +1689,52 @@ class _PlotPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    for (final layer in _PlotLayer.values) {
+      paintLayer(canvas, size, layer);
+    }
+  }
+
+  void paintLayer(Canvas canvas, Size size, _PlotLayer layer) {
     if (size.isEmpty) return;
-    final scale = math.min(size.width, size.height) / range.span;
+    final scale = size.shortestSide / range.span;
+    if (!scale.isFinite || scale <= 0) return;
+    assert(() {
+      cache.paints.update(layer.name, (n) => n + 1, ifAbsent: () => 1);
+      return true;
+    }());
+    _clip = Offset.zero & size;
     canvas.save();
-    canvas.clipRect(Offset.zero & size);
-
-    final bgColor = Color.alphaBlend(
-      scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-      scheme.surface,
-    );
-    canvas.drawRect(Offset.zero & size, Paint()..color = bgColor);
-
-    final step = niceScaleLength(scale);
-    if (showGrid) _paintGrid(canvas, size, scale, step);
-    _paintAxes(canvas, size, scale);
-    _paintPolygons(canvas, size, scale);
-    _paintPaths(canvas, size, scale);
-    _paintLines(canvas, size, scale);
-    _paintArcs(canvas, size, scale);
-    _paintArrows(canvas, size, scale);
-    if (hoverLocal != null) _paintCrosshair(canvas, size, hoverLocal!);
-    for (final l in labels) {
-      _paintFreeLabel(canvas, size, scale, l);
+    canvas.clipRect(_clip);
+    switch (layer) {
+      case _PlotLayer.grid:
+        final bg = Color.alphaBlend(
+            scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+            scheme.surface);
+        canvas.drawRect(_clip, Paint()..color = bg);
+        if (showGrid) _paintGrid(canvas, size, scale, niceScaleLength(scale));
+        _paintAxes(canvas, size, scale);
+      case _PlotLayer.geometry:
+        _paintPolygons(canvas, size, scale);
+        _paintPaths(canvas, size, scale);
+        _paintLines(canvas, size, scale);
+        _paintArcs(canvas, size, scale);
+        _paintArrows(canvas, size, scale);
+        for (final label in labels) {
+          _paintFreeLabel(canvas, size, scale, label);
+        }
+      case _PlotLayer.points:
+        _paintPoints(canvas, size, scale);
+      case _PlotLayer.interaction:
+        if (hoverLocal != null) _paintCrosshair(canvas, size, hoverLocal!);
+        final active = draggingIndex;
+        if (active != null && active >= 0 && active < points.length) {
+          _paintPoint(canvas, size, scale, active, true);
+        }
+        if (showCanvasOverlays && showScaleBar) {
+          _paintScaleBar(canvas, size, scale, niceScaleLength(scale));
+        }
+        if (showCanvasOverlays && showNorth) _paintNorth(canvas, size);
     }
-    _paintPoints(canvas, size, scale);
-    if (showCanvasOverlays && showScaleBar) {
-      _paintScaleBar(canvas, size, scale, step);
-    }
-    if (showCanvasOverlays && showNorth) _paintNorth(canvas, size);
     canvas.restore();
   }
 
@@ -1705,6 +1807,7 @@ class _PlotPainter extends CustomPainter {
   void _paintPolygons(Canvas canvas, Size size, double scale) {
     for (final pg in polygons) {
       if (pg.points.length < 3) continue;
+      if (!_visibleBounds(pg.points, size, pg.strokeWidth)) continue;
       final path = Path();
       for (var i = 0; i < pg.points.length; i++) {
         final o = Offset(
@@ -1736,7 +1839,26 @@ class _PlotPainter extends CustomPainter {
     }
   }
 
+  bool _visibleBounds(List<PlotPoint> pts, Size size, double width) {
+    final view = _PlotViewport(range, size, surveyNorthUp)
+        .world(_clip.inflate(width + 2));
+    var left = true, right = true, above = true, below = true;
+    for (final p in pts) {
+      left = left && p.x < view.left;
+      right = right && p.x > view.right;
+      above = above && p.y < view.top;
+      below = below && p.y > view.bottom;
+      if (!left && !right && !above && !below) return true;
+    }
+    return false;
+  }
+
   void _paintPaths(Canvas canvas, Size size, double scale) {
+    final key = (range, size, surveyNorthUp, reveal == 1);
+    if (key != cache.projection) {
+      cache.routes.clear();
+      cache.projection = key;
+    }
     if (reveal == 0) return;
     for (final p in paths) {
       if (p.points.length < 2) continue;
@@ -1746,7 +1868,9 @@ class _PlotPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke;
-      if (p.dashed) {
+      final visible = cache.routes.containsKey(p) ||
+          _visibleBounds(p.points, size, p.strokeWidth);
+      if (visible && p.dashed) {
         for (var i = 0; i + 1 < p.points.length; i++) {
           final part = (reveal * (p.points.length - 1) - i).clamp(0.0, 1.0);
           if (part == 0) break;
@@ -1767,26 +1891,30 @@ class _PlotPainter extends CustomPainter {
             paint,
           );
         }
-      } else {
-        final path = Path();
-        for (var i = 0; i < p.points.length; i++) {
-          final o = Offset(
-            _sx(p.points[i].x, p.points[i].y, size, scale),
-            _sy(p.points[i].x, p.points[i].y, size, scale),
-          );
-          if (i == 0) {
-            path.moveTo(o.dx, o.dy);
-          } else {
-            path.lineTo(o.dx, o.dy);
+      } else if (visible) {
+        final route = cache.routes.putIfAbsent(p, () {
+          final path = Path();
+          final v = _PlotViewport(range, size, surveyNorthUp);
+          var connected = false;
+          for (var i = 1; i < p.points.length; i++) {
+            final a = p.points[i - 1], b = p.points[i];
+            final u = v.screen(a.x, a.y), t = v.screen(b.x, b.y);
+            // 生长动画按整条线长推进，不用可见线长重算进度。
+            if (reveal == 1 &&
+                _clipSegment(u, t, _clip.inflate(p.strokeWidth + 2)) == null) {
+              connected = false;
+              continue;
+            }
+            if (!connected) path.moveTo(u.dx, u.dy);
+            path.lineTo(t.dx, t.dy);
+            connected = true;
           }
-        }
+          return (path, reveal == 1 ? null : path.computeMetrics().firstOrNull);
+        });
         if (reveal == 1) {
-          canvas.drawPath(path, paint);
-        } else {
-          for (final metric in path.computeMetrics()) {
-            canvas.drawPath(
-                metric.extractPath(0, metric.length * reveal), paint);
-          }
+          canvas.drawPath(route.$1, paint);
+        } else if (route.$2 case final metric?) {
+          canvas.drawPath(metric.extractPath(0, metric.length * reveal), paint);
         }
       }
       final label = p.label;
@@ -1829,7 +1957,7 @@ class _PlotPainter extends CustomPainter {
       if (line.dashed) {
         _drawDashed(canvas, a, tip, paint);
       } else {
-        canvas.drawLine(a, tip, paint);
+        _drawVisible(canvas, a, tip, paint);
       }
       final label = line.label;
       if (part == 1 && label != null && label.isNotEmpty) {
@@ -1857,6 +1985,7 @@ class _PlotPainter extends CustomPainter {
         _sy(arc.centerX, arc.centerY, size, scale),
       );
       final rect = Rect.fromCircle(center: center, radius: arc.radiusPx);
+      if (!rect.inflate(2).overlaps(_clip) && arc.label == null) continue;
       final color = arc.color ?? scheme.tertiary;
       final screenStart =
           surveyNorthUp ? arc.startRad - math.pi / 2 : -arc.startRad;
@@ -1920,11 +2049,11 @@ class _PlotPainter extends CustomPainter {
       if (arrow.dashed) {
         _drawDashed(canvas, a, b, paint);
       } else {
-        canvas.drawLine(a, b, paint);
+        _drawVisible(canvas, a, b, paint);
       }
       final dir = b - a;
       final len = dir.distance;
-      if (len >= 6) {
+      if (len >= 6 && _clip.inflate(10).contains(b)) {
         final u = dir / len;
         final n = Offset(-u.dy, u.dx);
         const headLen = 8.0;
@@ -1963,82 +2092,203 @@ class _PlotPainter extends CustomPainter {
     _drawDashed(canvas, Offset(0, pos.dy), Offset(size.width, pos.dy), paint);
   }
 
+  void _drawVisible(Canvas canvas, Offset a, Offset b, Paint paint) {
+    final slice = _clipSegment(a, b, _clip.inflate(paint.strokeWidth + 1));
+    if (slice == null) return;
+    canvas.drawLine(
+        Offset.lerp(a, b, slice.$1)!, Offset.lerp(a, b, slice.$2)!, paint);
+  }
+
   void _drawDashed(Canvas canvas, Offset a, Offset b, Paint paint) {
     const dash = 5.0;
     const gap = 4.0;
     final total = (b - a).distance;
     if (total <= 0) return;
     final dir = (b - a) / total;
-    var travelled = 0.0;
-    while (travelled < total) {
-      final end = math.min(travelled + dash, total);
-      canvas.drawLine(a + dir * travelled, a + dir * end, paint);
-      travelled = end + gap;
+    final slice = _clipSegment(a, b, _clip.inflate(paint.strokeWidth + 1));
+    if (slice == null || !total.isFinite) return;
+    final start = total * slice.$1, stop = total * slice.$2;
+    final phase = start % (dash + gap);
+    for (var delta = -phase; delta < stop - start; delta += dash + gap) {
+      final from = math.max(0.0, delta),
+          to = math.min(delta + dash, stop - start);
+      if (to > from) {
+        canvas.drawLine(
+            a + dir * (start + from), a + dir * (start + to), paint);
+      }
     }
   }
 
   void _paintPoints(Canvas canvas, Size size, double scale) {
-    for (var i = 0; i < points.length; i++) {
+    final v = _PlotViewport(range, size, surveyNorthUp);
+    // 只为候选点排版。交互模式预留标签边距，导出时保留完整文字。
+    final bounds = v.world(Rect.fromLTRB(
+        -math.max(32.0, scaler.scale(11) * longestLabel * 1.3 + 12),
+        -32,
+        size.width + 32,
+        size.height + 32));
+    final ids = showCanvasOverlays ? null : grid?.query(bounds);
+    final normal = <int>[], priority = <int>[];
+    var count = 0;
+    for (var n = 0; n < (ids?.length ?? points.length); n++) {
+      final i = ids?[n] ?? n;
+      if (i == draggingIndex) continue;
       final p = points[i];
-      final dragging = i == draggingIndex && dragX != null && dragY != null;
-      final selected = i == selectedIndex;
-      final x = dragging ? dragX! : p.x;
-      final y = dragging ? dragY! : p.y;
-      final center = Offset(_sx(x, y, size, scale), _sy(x, y, size, scale));
-      final color = p.color ?? (p.emphasis ? scheme.primary : scheme.tertiary);
-      // 拖拽中放大 1.2 倍，并画一条回到原位置的虚线。
-      final radius = (p.emphasis ? 5.0 : 3.4) * (dragging ? 1.2 : 1.0);
-      if (dragging && dragOriginX != null && dragOriginY != null) {
-        _drawDashed(
-          canvas,
-          Offset(
-            _sx(dragOriginX!, dragOriginY!, size, scale),
-            _sy(dragOriginX!, dragOriginY!, size, scale),
-          ),
-          center,
-          Paint()
-            ..color = color.withValues(alpha: 0.55)
-            ..strokeWidth = 1.2
-            ..style = PaintingStyle.stroke,
-        );
+      if (!p.x.isFinite || !p.y.isFinite) continue;
+      if (!showCanvasOverlays && !bounds.contains(Offset(p.x, p.y))) continue;
+      if (_clip.contains(v.screen(p.x, p.y))) count++;
+      if (p.emphasis ||
+          i == selectedIndex ||
+          i == 0 ||
+          i == points.length - 1) {
+        priority.add(i);
+      } else {
+        normal.add(i);
       }
+    }
+    if (ids != null) {
+      normal.sort();
+      priority.sort();
+    }
+    final lod = showCanvasOverlays
+        ? 3
+        : cache.lod(math.sqrt(size.width * size.height / math.max(1, count)));
+    final batched = !showCanvasOverlays && normal.length >= 64;
+    if (batched) _drawMarkers(canvas, v, normal, lod == 0);
+    final labels = _LabelGrid();
+    final origin =
+        points.isEmpty ? Offset.zero : v.screen(points.first.x, points.first.y);
+
+    bool reserve(int i, bool key) {
+      final p = points[i];
+      if (p.label.isEmpty || (!key && lod == 0)) return false;
+      // 使用地图相对格网，平移不改变相邻文字的占位关系。
+      final at = v.screen(p.x, p.y) - (origin.isFinite ? origin : Offset.zero);
+      final width = math.max(
+          lod == 1 ? 88.0 : 0.0, scaler.scale(11) * p.label.length + 4);
+      return labels.reserve(
+          Rect.fromLTWH(at.dx - 2, at.dy - 9, width, scaler.scale(13) + 5),
+          priority: key);
+    }
+
+    if (!showCanvasOverlays) {
+      for (final i in priority) {
+        reserve(i, true);
+      }
+    }
+    if (!batched || lod != 0) {
+      for (final i in normal) {
+        final label = showCanvasOverlays || reserve(i, false);
+        if (!batched) {
+          _paintPoint(canvas, size, scale, i, label);
+        } else if (label) {
+          final p = points[i];
+          _drawText(canvas, _tr(p.label),
+              v.screen(p.x, p.y) + const Offset(8, -7), scheme.onSurface);
+        }
+      }
+    }
+    for (final i in priority) {
+      _paintPoint(canvas, size, scale, i, true);
+    }
+  }
+
+  // 同色普通测点一次提交。极密时只保留点心，拖拽、强调、选中与导出走完整画法。
+  void _drawMarkers(
+      Canvas canvas, _PlotViewport v, List<int> normal, bool dense) {
+    final groups = <(Color, bool), List<int>>{};
+    for (final i in normal) {
+      final point = points[i];
+      (groups[(point.color ?? scheme.tertiary, point.draggable)] ??= <int>[])
+          .add(i);
+    }
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    for (final entry in groups.entries) {
+      final (color, draggable) = entry.key;
+      final positions = Float32List(entry.value.length * 2);
+      var j = 0;
+      for (final i in entry.value) {
+        final p = points[i];
+        final at = v.screen(p.x, p.y);
+        positions[j++] = at.dx;
+        positions[j++] = at.dy;
+      }
+      void dots(Color c, double width) {
+        canvas.drawRawPoints(
+            ui.PointMode.points,
+            positions,
+            paint
+              ..strokeWidth = width
+              ..color = c);
+      }
+
+      if (!dense) {
+        if (draggable) dots(color.withValues(alpha: 0.42), 14.4);
+        dots(scheme.surface.withValues(alpha: 0.85), draggable ? 12 : 11.8);
+      }
+      dots(color, 6.8);
+    }
+  }
+
+  void _paintPoint(Canvas canvas, Size size, double scale, int i, bool label) {
+    final p = points[i];
+    final dragging = i == draggingIndex && dragX != null && dragY != null;
+    final selected = i == selectedIndex;
+    final x = dragging ? dragX! : p.x, y = dragging ? dragY! : p.y;
+    final center = Offset(_sx(x, y, size, scale), _sy(x, y, size, scale));
+    final color = p.color ?? (p.emphasis ? scheme.primary : scheme.tertiary);
+    // 拖拽中放大 1.2 倍，并画一条回到原位置的虚线。
+    final radius = (p.emphasis ? 5.0 : 3.4) * (dragging ? 1.2 : 1.0);
+    if (dragging && dragOriginX != null && dragOriginY != null) {
+      _drawDashed(
+        canvas,
+        Offset(
+          _sx(dragOriginX!, dragOriginY!, size, scale),
+          _sy(dragOriginX!, dragOriginY!, size, scale),
+        ),
+        center,
+        Paint()
+          ..color = color.withValues(alpha: 0.55)
+          ..strokeWidth = 1.2
+          ..style = PaintingStyle.stroke,
+      );
+    }
+    canvas.drawCircle(
+      center,
+      radius + 2.5,
+      Paint()..color = scheme.surface.withValues(alpha: 0.85),
+    );
+    if (p.draggable) {
       canvas.drawCircle(
         center,
-        radius + 2.5,
-        Paint()..color = scheme.surface.withValues(alpha: 0.85),
+        radius + 3.2,
+        Paint()
+          ..color = color.withValues(alpha: 0.42)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
       );
-      if (p.draggable) {
-        canvas.drawCircle(
-          center,
-          radius + 3.2,
-          Paint()
-            ..color = color.withValues(alpha: 0.42)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2,
-        );
-      }
-      canvas.drawCircle(center, radius, Paint()..color = color);
-      if (p.emphasis || selected) {
-        canvas.drawCircle(
-          center,
-          radius + (selected ? 6.0 : 4.5),
-          Paint()
-            ..color = color.withValues(alpha: selected ? 0.78 : 0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = selected ? 1.8 : 1.2,
-        );
-      }
-      if (p.label.isNotEmpty) {
-        _drawText(
-          canvas,
-          _tr(p.label),
-          center + const Offset(8, -7),
-          p.emphasis || selected ? scheme.primary : scheme.onSurface,
-          fontSize: 11,
-          bold: p.emphasis || selected,
-          anchor: _TextAnchor.leftCenter,
-        );
-      }
+    }
+    canvas.drawCircle(center, radius, Paint()..color = color);
+    if (p.emphasis || selected) {
+      canvas.drawCircle(
+        center,
+        radius + (selected ? 6.0 : 4.5),
+        Paint()
+          ..color = color.withValues(alpha: selected ? 0.78 : 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = selected ? 1.8 : 1.2,
+      );
+    }
+    if (label && p.label.isNotEmpty) {
+      _drawText(
+        canvas,
+        _tr(p.label),
+        center + const Offset(8, -7),
+        p.emphasis || selected ? scheme.primary : scheme.onSurface,
+        fontSize: 11,
+        bold: p.emphasis || selected,
+        anchor: _TextAnchor.leftCenter,
+      );
     }
   }
 
@@ -2118,21 +2368,21 @@ class _PlotPainter extends CustomPainter {
     bool bold = false,
     _TextAnchor anchor = _TextAnchor.leftCenter,
   }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-          height: 1.1,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
+    if (!at.dx.isFinite ||
+        !at.dy.isFinite ||
+        !_clip
+            .inflate(scaler.scale(fontSize) * text.length * 2 + 16)
+            .contains(at)) {
+      return;
+    }
+    final style = TextStyle(
+        color: color,
+        fontSize: fontSize,
+        fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+        height: 1.1);
+    final painter = cache.layout((text, style, locale, direction, scaler));
     var origin = at;
     switch (anchor) {
       case _TextAnchor.leftCenter:
@@ -2149,6 +2399,7 @@ class _PlotPainter extends CustomPainter {
       painter.width + 4,
       painter.height + 2,
     );
+    if (!rect.overlaps(_clip)) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(3)),
       Paint()..color = scheme.surface.withValues(alpha: 0.72),
@@ -2158,34 +2409,56 @@ class _PlotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PlotPainter old) =>
-      !identical(old, this) &&
-      (old.range != range ||
-          !_listEq(old.points, points) ||
-          !_listEq(old.lines, lines) ||
-          !_listEq(old.polygons, polygons) ||
-          !_listEq(old.arcs, arcs) ||
-          !_listEq(old.arrows, arrows) ||
-          !_listEq(old.paths, paths) ||
-          !_listEq(old.labels, labels) ||
-          old.scheme != scheme ||
-          old.showGrid != showGrid ||
-          old.showNorth != showNorth ||
-          old.showScaleBar != showScaleBar ||
-          old.showCanvasOverlays != showCanvasOverlays ||
-          old.surveyNorthUp != surveyNorthUp ||
-          old.unit != unit ||
-          old.languageCode != languageCode ||
-          old.fontFamily != fontFamily ||
-          !_listEq(old.fontFamilyFallback ?? const [],
-              fontFamilyFallback ?? const []) ||
-          old.selectedIndex != selectedIndex ||
-          old.reveal != reveal ||
-          old.hoverLocal != hoverLocal ||
-          old.draggingIndex != draggingIndex ||
-          old.dragX != dragX ||
-          old.dragY != dragY ||
-          old.dragOriginX != dragOriginX ||
-          old.dragOriginY != dragOriginY);
+      _PlotLayer.values.any((layer) => changed(old, layer));
+
+  bool changed(_PlotPainter old, _PlotLayer layer) {
+    if (old.range != range ||
+        old.surveyNorthUp != surveyNorthUp ||
+        old.scheme != scheme) {
+      return true;
+    }
+    if (layer == _PlotLayer.grid) return old.showGrid != showGrid;
+    if (old.languageCode != languageCode ||
+        old.locale != locale ||
+        old.direction != direction ||
+        old.scaler != scaler ||
+        old.fontFamily != fontFamily ||
+        !_listEq(old.fontFamilyFallback ?? const [],
+            fontFamilyFallback ?? const [])) {
+      return true;
+    }
+    switch (layer) {
+      case _PlotLayer.grid:
+        return false;
+      case _PlotLayer.geometry:
+        return reveal != old.reveal ||
+            !_listEq(lines, old.lines) ||
+            !_listEq(paths, old.paths) ||
+            !_listEq(arrows, old.arrows) ||
+            !_listEq(polygons, old.polygons) ||
+            !_listEq(arcs, old.arcs) ||
+            !_listEq(labels, old.labels);
+      case _PlotLayer.points:
+        return old.showCanvasOverlays != showCanvasOverlays ||
+            old.selectedIndex != selectedIndex ||
+            old.draggingIndex != draggingIndex ||
+            !identical(old.points, points);
+      case _PlotLayer.interaction:
+        return old.hoverLocal != hoverLocal ||
+            old.draggingIndex != draggingIndex ||
+            old.dragX != dragX ||
+            old.dragY != dragY ||
+            old.dragOriginX != dragOriginX ||
+            old.dragOriginY != dragOriginY ||
+            old.showNorth != showNorth ||
+            old.showScaleBar != showScaleBar ||
+            old.showCanvasOverlays != showCanvasOverlays ||
+            old.unit != unit ||
+            draggingIndex != null &&
+                (!identical(points, old.points) ||
+                    selectedIndex != old.selectedIndex);
+    }
+  }
 }
 
 enum _TextAnchor { leftCenter, center, rightCenter }

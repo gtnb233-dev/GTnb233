@@ -9,6 +9,8 @@ import '../../l10n/survey_strings.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import 'foundation.dart';
+import 'measurement_units_button.dart';
+import 'table_input.dart';
 
 /// 字段外壳：标签 + 可选计数/徽标/微操作 + 输入 + 说明。
 class FieldShell extends StatelessWidget {
@@ -31,11 +33,15 @@ class FieldShell extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Text(
                 context.tr(label),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -46,12 +52,9 @@ class FieldShell extends StatelessWidget {
                   letterSpacing: 0.1,
                 ),
               ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 6),
-              trailing!,
+              if (trailing != null) trailing!,
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 6),
         child,
@@ -135,151 +138,72 @@ String _normalizeAngleSymbols(String s) => s
     .replaceAll('"', '″')
     .replaceAll('”', '″');
 
-enum _DmsPart { degree, minute, second }
+sealed class _AnglePart {}
 
-enum _DecPart { integer, fraction }
+enum _DmsPart implements _AnglePart { degree, minute, second }
 
-/// 度 / 分 / 秒三格分格输入格式化器：支持空格与小数点自动跳格，以及整串角度粘贴自动拆格。
-class _DmsCellFormatter extends TextInputFormatter {
-  const _DmsCellFormatter({
+enum _DecPart implements _AnglePart { integer, fraction }
+
+// 分格编辑和整串粘贴共用光标逻辑，秒格的单个小数点不能触发跨格粘贴。
+class _AnglePartFormatter extends TextInputFormatter {
+  const _AnglePartFormatter({
     required this.part,
     required this.onAdvance,
     required this.onFullPaste,
   });
 
-  final _DmsPart part;
+  final _AnglePart part;
   final VoidCallback onAdvance;
   final String? Function(String raw) onFullPaste;
 
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final norm = _normalizeAngleSymbols(newValue.text);
-    final sepPattern = RegExp(r'[.\s:°′″度分秒,]+');
-    final segs =
-        norm.split(sepPattern).where((e) => e.isNotEmpty && e != '-').toList();
-
-    // 若一次贴入整串角度（如 48.4318 / 48 43 18 / 48.43.18），自动拆进度分秒三格
-    final delta = newValue.text.length - oldValue.text.length;
-    final looksLikePaste =
-        (delta > 1 || (oldValue.text.isEmpty && segs.length >= 2)) &&
-            segs.length >= 2 &&
-            (part != _DmsPart.second ||
-                norm.contains(RegExp(r'[\s:°′度分,]')) ||
-                '.'.allMatches(norm).length >= 2);
-    if (looksLikePaste) {
-      final replaced = onFullPaste(norm);
-      if (replaced != null) {
-        return TextEditingValue(
-          text: replaced,
-          selection: TextSelection.collapsed(offset: replaced.length),
-        );
-      }
-    }
-
-    switch (part) {
-      case _DmsPart.degree:
-        final jumped = RegExp(r'[.\s:°]').hasMatch(norm);
-        final buf = StringBuffer();
-        for (var i = 0; i < norm.length; i++) {
-          final ch = norm[i];
-          if (ch == '-' && buf.isEmpty) {
-            buf.write('-');
-          } else if (ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57) {
-            if (buf.length < (buf.toString().startsWith('-') ? 5 : 4)) {
-              buf.write(ch);
-            }
-          }
-        }
-        final out = buf.toString();
-        if (jumped) {
-          onAdvance();
-          return TextEditingValue(
-            text: out,
-            selection: TextSelection.collapsed(offset: out.length),
-          );
-        }
-        return TextEditingValue(
-          text: out,
-          selection: TextSelection.collapsed(
-            offset: newValue.selection.baseOffset.clamp(0, out.length),
-          ),
-        );
-
-      case _DmsPart.minute:
-        final jumped = RegExp(r"[.\s:′']").hasMatch(norm);
-        final digits = norm.replaceAll(RegExp(r'[^0-9]'), '');
-        final out = digits.length > 3 ? digits.substring(0, 3) : digits;
-        if (jumped) {
-          onAdvance();
-          return TextEditingValue(
-            text: out,
-            selection: TextSelection.collapsed(offset: out.length),
-          );
-        }
-        return TextEditingValue(
-          text: out,
-          selection: TextSelection.collapsed(
-            offset: newValue.selection.baseOffset.clamp(0, out.length),
-          ),
-        );
-
-      case _DmsPart.second:
-        final jumped = RegExp(r'[\s″"]').hasMatch(norm);
-        final buf = StringBuffer();
-        var hasDot = false;
-        var intLen = 0;
-        var fracLen = 0;
-        for (var i = 0; i < norm.length; i++) {
-          final ch = norm[i];
-          if (ch == '.') {
-            if (!hasDot && buf.isNotEmpty) {
-              buf.write('.');
-              hasDot = true;
-            }
-          } else if (ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57) {
-            if (!hasDot) {
-              if (intLen < 3) {
-                buf.write(ch);
-                intLen++;
-              }
-            } else if (fracLen < 3) {
-              buf.write(ch);
-              fracLen++;
-            }
-          }
-        }
-        final out = buf.toString();
-        if (jumped) {
-          onAdvance();
-          return TextEditingValue(
-            text: out,
-            selection: TextSelection.collapsed(offset: out.length),
-          );
-        }
-        return TextEditingValue(
-          text: out,
-          selection: TextSelection.collapsed(
-            offset: newValue.selection.baseOffset.clamp(0, out.length),
-          ),
-        );
-    }
+  bool _isPaste(String norm, TextEditingValue oldValue, int delta) {
+    final parts = norm
+        .split(RegExp(r'[.\s:°′″度分秒,]+'))
+        .where((s) => s.isNotEmpty && s != '-');
+    if (parts.length < 2) return false;
+    if (part is _DecPart) return true;
+    if (delta <= 1 && oldValue.text.isNotEmpty) return false;
+    return part != _DmsPart.second ||
+        norm.contains(RegExp(r'[\s:°′度分,]')) ||
+        '.'.allMatches(norm).length >= 2;
   }
-}
 
-/// 十进制度双格（整数度 . | 小数 °）分格输入格式化器：支持空格/小数点跳格与整串角度粘贴拆格。
-class _DecCellFormatter extends TextInputFormatter {
-  const _DecCellFormatter({
-    required this.part,
-    required this.onAdvance,
-    required this.onFullPaste,
-  });
+  static String _degree(String norm) {
+    final clean = norm.replaceAll(RegExp(r'[^0-9-]'), '');
+    return (clean.startsWith('-') ? '-' : '') + _digits(clean, 4);
+  }
 
-  final _DecPart part;
-  final VoidCallback onAdvance;
-  final String? Function(String raw) onFullPaste;
+  static String _digits(String norm, int limit) {
+    final digits = norm.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.length > limit ? digits.substring(0, limit) : digits;
+  }
+
+  static String _seconds(String norm) {
+    final buf = StringBuffer();
+    var hasDot = false;
+    var intLen = 0;
+    var fracLen = 0;
+    for (var i = 0; i < norm.length; i++) {
+      final ch = norm[i];
+      if (ch == '.') {
+        if (!hasDot && buf.isNotEmpty) {
+          buf.write('.');
+          hasDot = true;
+        }
+      } else if (ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57) {
+        if (!hasDot) {
+          if (intLen < 3) {
+            buf.write(ch);
+            intLen++;
+          }
+        } else if (fracLen < 3) {
+          buf.write(ch);
+          fracLen++;
+        }
+      }
+    }
+    return buf.toString();
+  }
 
   @override
   TextEditingValue formatEditUpdate(
@@ -287,11 +211,7 @@ class _DecCellFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     final norm = _normalizeAngleSymbols(newValue.text);
-    final sepPattern = RegExp(r'[.\s:°′″度分秒,]+');
-    final segs =
-        norm.split(sepPattern).where((e) => e.isNotEmpty && e != '-').toList();
-
-    if (segs.length >= 2) {
+    if (_isPaste(norm, oldValue, newValue.text.length - oldValue.text.length)) {
       final replaced = onFullPaste(norm);
       if (replaced != null) {
         return TextEditingValue(
@@ -301,53 +221,22 @@ class _DecCellFormatter extends TextInputFormatter {
       }
     }
 
-    switch (part) {
-      case _DecPart.integer:
-        final jumped = RegExp(r'[.\s:°]').hasMatch(norm);
-        final buf = StringBuffer();
-        for (var i = 0; i < norm.length; i++) {
-          final ch = norm[i];
-          if (ch == '-' && buf.isEmpty) {
-            buf.write('-');
-          } else if (ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57) {
-            if (buf.length < (buf.toString().startsWith('-') ? 5 : 4)) {
-              buf.write(ch);
-            }
-          }
-        }
-        final out = buf.toString();
-        if (jumped) {
-          onAdvance();
-          return TextEditingValue(
-            text: out,
-            selection: TextSelection.collapsed(offset: out.length),
-          );
-        }
-        return TextEditingValue(
-          text: out,
-          selection: TextSelection.collapsed(
-            offset: newValue.selection.baseOffset.clamp(0, out.length),
-          ),
-        );
-
-      case _DecPart.fraction:
-        final jumped = RegExp(r'[\s°]').hasMatch(norm);
-        final digits = norm.replaceAll(RegExp(r'[^0-9]'), '');
-        final out = digits.length > 10 ? digits.substring(0, 10) : digits;
-        if (jumped) {
-          onAdvance();
-          return TextEditingValue(
-            text: out,
-            selection: TextSelection.collapsed(offset: out.length),
-          );
-        }
-        return TextEditingValue(
-          text: out,
-          selection: TextSelection.collapsed(
-            offset: newValue.selection.baseOffset.clamp(0, out.length),
-          ),
-        );
-    }
+    final (out, separator) = switch (part) {
+      _DmsPart.degree || _DecPart.integer => (_degree(norm), r'[.\s:°]'),
+      _DmsPart.minute => (_digits(norm, 3), r"[.\s:′']"),
+      _DmsPart.second => (_seconds(norm), r'[\s″"]'),
+      _DecPart.fraction => (_digits(norm, 10), r'[\s°]'),
+    };
+    final jumped = RegExp(separator).hasMatch(norm);
+    if (jumped) onAdvance();
+    return TextEditingValue(
+      text: out,
+      selection: TextSelection.collapsed(
+        offset: jumped
+            ? out.length
+            : newValue.selection.baseOffset.clamp(0, out.length),
+      ),
+    );
   }
 }
 
@@ -356,6 +245,7 @@ class NumberField extends StatefulWidget {
   const NumberField({
     super.key,
     required this.controller,
+    this.focusNode,
     this.label,
     this.unit,
     this.lengthUnit,
@@ -367,10 +257,12 @@ class NumberField extends StatefulWidget {
     this.allowNegative = true,
     this.autofocus = false,
     this.showClearButton = true,
+    this.extraFormatters,
     this.onSubmitted,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String? label;
   final String? unit;
 
@@ -384,6 +276,7 @@ class NumberField extends StatefulWidget {
   final bool allowNegative;
   final bool autofocus;
   final bool showClearButton;
+  final List<TextInputFormatter>? extraFormatters;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -391,7 +284,8 @@ class NumberField extends StatefulWidget {
 }
 
 class _NumberFieldState extends State<NumberField> {
-  final FocusNode _focus = FocusNode();
+  FocusNode? _ownedFocus;
+  FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
   @override
   void initState() {
@@ -403,6 +297,14 @@ class _NumberFieldState extends State<NumberField> {
   @override
   void didUpdateWidget(covariant NumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownedFocus)?.removeListener(_scheduleRefresh);
+      if (widget.focusNode != null) {
+        _ownedFocus?.dispose();
+        _ownedFocus = null;
+      }
+      _focus.addListener(_scheduleRefresh);
+    }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_scheduleRefresh);
       widget.controller.addListener(_scheduleRefresh);
@@ -412,7 +314,7 @@ class _NumberFieldState extends State<NumberField> {
   @override
   void dispose() {
     _focus.removeListener(_scheduleRefresh);
-    _focus.dispose();
+    _ownedFocus?.dispose();
     widget.controller.removeListener(_scheduleRefresh);
     super.dispose();
   }
@@ -484,11 +386,36 @@ class _NumberFieldState extends State<NumberField> {
                 ),
               if (effectiveUnit != null && effectiveUnit.isNotEmpty) ...[
                 if (showClear) const SizedBox(width: 2),
-                _InlineBadge(
-                  label: effectiveUnit,
-                  accent: widget.lengthUnit != null &&
-                      widget.lengthUnit != LengthUnit.meter,
-                ),
+                if (widget.lengthUnit != null &&
+                    SettingsScope.maybeOf(context) != null)
+                  Tooltip(
+                    message: context.tr(
+                      '切换长度输入量级（当前：{unit}）',
+                      {'unit': context.tr(widget.lengthUnit!.label)},
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.pill),
+                      onTap: () {
+                        final s = SettingsScope.maybeRead(context);
+                        if (s == null) return;
+                        final units = LengthUnit.values;
+                        final next =
+                            units[(s.lengthUnit.index + 1) % units.length];
+                        s.setLengthUnit(next);
+                        widget.onChanged?.call(widget.controller.text);
+                      },
+                      child: _InlineBadge(
+                        label: effectiveUnit,
+                        accent: widget.lengthUnit != LengthUnit.meter,
+                      ),
+                    ),
+                  )
+                else
+                  _InlineBadge(
+                    label: effectiveUnit,
+                    accent: widget.lengthUnit != null &&
+                        widget.lengthUnit != LengthUnit.meter,
+                  ),
               ],
             ],
           ),
@@ -544,6 +471,7 @@ class _NumberFieldState extends State<NumberField> {
         fontFeatures: [FontFeature.tabularFigures()],
       ),
       inputFormatters: [
+        if (widget.extraFormatters != null) ...widget.extraFormatters!,
         _SignedDecimalFormatter(allowNegative: widget.allowNegative),
       ],
       onChanged: widget.onChanged,
@@ -608,6 +536,72 @@ class TextValueField extends StatelessWidget {
 /// 批量多行坐标/观测列表输入框：内置有效行数徽标、格式示例与快捷粘贴/清空操作。
 ///
 /// 内部只保留单一 [TextField]，与页面级既有表单下标完全兼容。
+/// 多行数据框自动格式化类型（失焦或粘贴时触发）。
+enum DataFieldFormatKind { none, angleLines, numberLines, coordRows }
+
+/// 按当前角度制规范化多行角度文本（如 `97 3 0` / `97.0300` → `97°03′00.0″`）。
+String formatAngleLines(
+  String raw, {
+  AngleInputMode mode = AngleInputMode.dmsCompact,
+  int secDigits = 1,
+}) {
+  if (raw.trim().isEmpty) return raw;
+  final out = <String>[];
+  for (final line in raw.split(RegExp(r'\r?\n'))) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) continue;
+    out.add(smartNormalizeAngleText(trimmed, mode: mode, secDigits: secDigits));
+  }
+  return out.join('\n');
+}
+
+/// 规范化多行数值文本（全角符号清洗与统一小数位对齐）。
+String formatNumberLines(String raw, {int digits = 3}) {
+  if (raw.trim().isEmpty) return raw;
+  final out = <String>[];
+  for (final line in raw.split(RegExp(r'\r?\n'))) {
+    final cleaned = line
+        .trim()
+        .replaceAll('。', '.')
+        .replaceAll('．', '.')
+        .replaceAll('－', '-')
+        .replaceAll('−', '-');
+    if (cleaned.isEmpty) continue;
+    final v = double.tryParse(cleaned);
+    out.add(v != null && v.isFinite ? fmt(v, digits) : cleaned);
+  }
+  return out.join('\n');
+}
+
+/// 规范化多行坐标文本（`点名, X, Y[, H]` 统一分隔符与小数位对齐）。
+String formatCoordRows(String raw, {int digits = 3}) {
+  if (raw.trim().isEmpty) return raw;
+  final out = <String>[];
+  for (final line in raw.split(RegExp(r'\r?\n'))) {
+    final cleaned = line
+        .trim()
+        .replaceAll('，', ',')
+        .replaceAll('；', ',')
+        .replaceAll('。', '.')
+        .replaceAll('－', '-')
+        .replaceAll('−', '-');
+    if (cleaned.isEmpty) continue;
+    final parts = cleaned.contains(',')
+        ? cleaned.split(',').map((e) => e.trim()).toList()
+        : cleaned.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final formatted = [
+      for (final p in parts)
+        (() {
+          if (p.isEmpty) return '';
+          final v = double.tryParse(p);
+          return v != null && v.isFinite ? fmt(v, digits) : p;
+        })(),
+    ];
+    out.add(formatted.join(', '));
+  }
+  return out.join('\n');
+}
+
 class DataTextField extends StatefulWidget {
   const DataTextField({
     super.key,
@@ -623,6 +617,11 @@ class DataTextField extends StatefulWidget {
     this.countLabel,
     this.showPasteClear = true,
     this.showLineNumbers = true,
+    this.formatKind = DataFieldFormatKind.none,
+    this.formatDigits,
+    this.showInlineUnitToggle = false,
+    this.showInlineAngleToggle = false,
+    this.onUnitOrAngleChanged,
     this.onChanged,
   });
 
@@ -638,6 +637,11 @@ class DataTextField extends StatefulWidget {
   final String Function(String text)? countLabel;
   final bool showPasteClear;
   final bool showLineNumbers;
+  final DataFieldFormatKind formatKind;
+  final int? formatDigits;
+  final bool showInlineUnitToggle;
+  final bool showInlineAngleToggle;
+  final VoidCallback? onUnitOrAngleChanged;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -647,12 +651,43 @@ class DataTextField extends StatefulWidget {
 class _DataTextFieldState extends State<DataTextField> {
   final ScrollController _textScroll = ScrollController();
   final ScrollController _gutterScroll = ScrollController();
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onChanged);
     _textScroll.addListener(_syncGutterScroll);
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (!_focusNode.hasFocus && widget.formatKind != DataFieldFormatKind.none) {
+      _applyAutoFormat();
+    }
+  }
+
+  void _applyAutoFormat() {
+    if (!mounted) return;
+    final raw = widget.controller.text;
+    if (raw.trim().isEmpty) return;
+    final settings = SettingsScope.maybeRead(context);
+    final digits = widget.formatDigits ??
+        (settings?.lengthUnit.displayDigits(settings.coordDigits) ?? 3);
+    final formatted = switch (widget.formatKind) {
+      DataFieldFormatKind.none => raw,
+      DataFieldFormatKind.angleLines => formatAngleLines(
+          raw,
+          mode: settings?.angleMode ?? AngleInputMode.dmsCompact,
+          secDigits: settings?.angleSecDigits ?? 1,
+        ),
+      DataFieldFormatKind.numberLines => formatNumberLines(raw, digits: digits),
+      DataFieldFormatKind.coordRows => formatCoordRows(raw, digits: digits),
+    };
+    if (formatted != raw) {
+      widget.controller.text = formatted;
+      widget.onChanged?.call(formatted);
+    }
   }
 
   void _syncGutterScroll() {
@@ -675,6 +710,8 @@ class _DataTextFieldState extends State<DataTextField> {
 
   @override
   void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
     _textScroll.removeListener(_syncGutterScroll);
     _textScroll.dispose();
     _gutterScroll.dispose();
@@ -699,7 +736,11 @@ class _DataTextFieldState extends State<DataTextField> {
     final txt = data?.text;
     if (txt == null || txt.isEmpty) return;
     widget.controller.text = txt.trimRight();
-    widget.onChanged?.call(widget.controller.text);
+    if (widget.formatKind != DataFieldFormatKind.none) {
+      _applyAutoFormat();
+    } else {
+      widget.onChanged?.call(widget.controller.text);
+    }
   }
 
   @override
@@ -718,15 +759,23 @@ class _DataTextFieldState extends State<DataTextField> {
         context.tr(widget.helper!),
     ];
 
+    const monoFontSize = 15.0;
+    const monoLineHeight = 1.5;
+
     return FieldShell(
       label: widget.label,
       helper: helperParts.isEmpty ? null : helperParts.join(' · '),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      trailing: Wrap(
+        spacing: 5,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          if (widget.showInlineUnitToggle)
+            InlineLengthUnitChip(onChanged: widget.onUnitOrAngleChanged),
+          if (widget.showInlineAngleToggle)
+            InlineAngleModeChip(onChanged: widget.onUnitOrAngleChanged),
           _InlineBadge(label: badge, accent: lines > 0),
           if (widget.showPasteClear) ...[
-            const SizedBox(width: 4),
             Tooltip(
               message: context.tr('从剪贴板粘贴'),
               child: InkWell(
@@ -775,8 +824,9 @@ class _DataTextFieldState extends State<DataTextField> {
                       '\n'.allMatches(text).length + 1,
                     );
                     final textScale =
-                        MediaQuery.textScalerOf(context).scale(13.5) / 13.5;
-                    final lineH = 13.5 * 1.4 * textScale;
+                        MediaQuery.textScalerOf(context).scale(monoFontSize) /
+                            monoFontSize;
+                    final lineH = monoFontSize * monoLineHeight * textScale;
                     final boxMaxH = widget.maxLines * lineH + 26;
                     final nums = List<String>.generate(
                       totalLines,
@@ -785,7 +835,7 @@ class _DataTextFieldState extends State<DataTextField> {
                     return ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: boxMaxH),
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 13, right: 6),
+                        padding: const EdgeInsets.only(top: 12, right: 8),
                         child: SingleChildScrollView(
                           controller: _gutterScroll,
                           physics: const NeverScrollableScrollPhysics(),
@@ -795,8 +845,10 @@ class _DataTextFieldState extends State<DataTextField> {
                               nums,
                               textAlign: TextAlign.right,
                               style: TextStyle(
-                                fontSize: 13.5,
-                                height: 1.4,
+                                fontSize: monoFontSize,
+                                height: monoLineHeight,
+                                fontFamily: kSurveyMono,
+                                fontFamilyFallback: const ['Noto Sans SC'],
                                 color: scheme.onSurfaceVariant
                                     .withValues(alpha: 0.45),
                                 fontFeatures: const [
@@ -813,18 +865,26 @@ class _DataTextFieldState extends State<DataTextField> {
                 Expanded(
                   child: TextField(
                     controller: widget.controller,
+                    focusNode: _focusNode,
                     scrollController: _textScroll,
                     maxLines: widget.maxLines,
                     minLines: widget.minLines,
                     textAlignVertical: TextAlignVertical.center,
                     style: const TextStyle(
-                      fontSize: 13.5,
-                      height: 1.4,
+                      fontSize: monoFontSize,
+                      height: monoLineHeight,
+                      fontWeight: FontWeight.w500,
+                      fontFamily: kSurveyMono,
+                      fontFamilyFallback: ['Noto Sans SC'],
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                     decoration: InputDecoration(
                       labelText: widget.fieldLabel,
                       hintText: widget.hint,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
                     ),
                     onChanged: widget.onChanged,
                   ),
@@ -833,17 +893,25 @@ class _DataTextFieldState extends State<DataTextField> {
             )
           : TextField(
               controller: widget.controller,
+              focusNode: _focusNode,
               maxLines: widget.maxLines,
               minLines: widget.minLines,
               textAlignVertical: TextAlignVertical.center,
               style: const TextStyle(
-                fontSize: 13.5,
-                height: 1.4,
+                fontSize: monoFontSize,
+                height: monoLineHeight,
+                fontWeight: FontWeight.w500,
+                fontFamily: kSurveyMono,
+                fontFamilyFallback: ['Noto Sans SC'],
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
               decoration: InputDecoration(
                 labelText: widget.fieldLabel,
                 hintText: widget.hint,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
               ),
               onChanged: widget.onChanged,
             ),
@@ -868,6 +936,7 @@ class AngleField extends StatefulWidget {
     this.helper,
     this.secDigits = 1,
     this.controller,
+    this.headerAction,
   });
 
   final String label;
@@ -882,6 +951,9 @@ class AngleField extends StatefulWidget {
 
   /// 外部文本控制器（可选）。
   final TextEditingController? controller;
+
+  /// 标题栏附加微操作（如方位角预设或两点反算按钮）。
+  final Widget? headerAction;
 
   @override
   State<AngleField> createState() => AngleFieldState();
@@ -1623,7 +1695,7 @@ class AngleFieldState extends State<AngleField> {
         unit: '°',
         flex: 11,
         inputFormatters: [
-          _DmsCellFormatter(
+          _AnglePartFormatter(
             part: _DmsPart.degree,
             onAdvance: () => _advanceTo(_minFocus, _minCtrl),
             onFullPaste: (raw) => _applyFullAnglePaste(_DmsPart.degree, raw),
@@ -1638,7 +1710,7 @@ class AngleFieldState extends State<AngleField> {
         unit: '′',
         flex: 9,
         inputFormatters: [
-          _DmsCellFormatter(
+          _AnglePartFormatter(
             part: _DmsPart.minute,
             onAdvance: () => _advanceTo(_secFocus, _secCtrl),
             onFullPaste: (raw) => _applyFullAnglePaste(_DmsPart.minute, raw),
@@ -1654,7 +1726,7 @@ class AngleFieldState extends State<AngleField> {
         flex: 12,
         textInputAction: TextInputAction.done,
         inputFormatters: [
-          _DmsCellFormatter(
+          _AnglePartFormatter(
             part: _DmsPart.second,
             onAdvance: _advanceToNextField,
             onFullPaste: (raw) => _applyFullAnglePaste(_DmsPart.second, raw),
@@ -1674,7 +1746,7 @@ class AngleFieldState extends State<AngleField> {
         unit: '.',
         flex: 10,
         inputFormatters: [
-          _DecCellFormatter(
+          _AnglePartFormatter(
             part: _DecPart.integer,
             onAdvance: () => _advanceTo(_decFracFocus, _decFracCtrl),
             onFullPaste: (raw) => _applyFullDecimalPaste(_DecPart.integer, raw),
@@ -1691,7 +1763,7 @@ class AngleFieldState extends State<AngleField> {
         textAlign: TextAlign.left,
         textInputAction: TextInputAction.done,
         inputFormatters: [
-          _DecCellFormatter(
+          _AnglePartFormatter(
             part: _DecPart.fraction,
             onAdvance: _advanceToNextField,
             onFullPaste: (raw) =>
@@ -1704,17 +1776,27 @@ class AngleFieldState extends State<AngleField> {
 
   @override
   Widget build(BuildContext context) {
+    final hasSettings = SettingsScope.maybeOf(context) != null;
+    final modeBadge = hasSettings
+        ? const InlineAngleModeChip()
+        : _InlineBadge(
+            label: _radians
+                ? 'RAD'
+                : _decimal
+                    ? '十进制'
+                    : '度分秒',
+            accent: _anyFocused,
+          );
     return FieldShell(
       label: widget.label,
       helper: _formatError != null ? null : _describe(),
-      trailing: _InlineBadge(
-        label: _radians
-            ? 'RAD'
-            : _decimal
-                ? '十进制'
-                : '度分秒',
-        accent: _anyFocused,
-      ),
+      trailing: widget.headerAction != null
+          ? Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [widget.headerAction!, modeBadge],
+            )
+          : modeBadge,
       child: _radians
           ? TextField(
               controller: _radCtrl,
@@ -1790,6 +1872,10 @@ class InputCard extends StatelessWidget {
     this.step,
     this.icon,
     this.wideBreakpoint = 840,
+    this.showLengthUnitToggle = false,
+    this.showAngleModeToggle = false,
+    this.onUnitChanged,
+    this.onAngleModeChanged,
   });
 
   final String? title;
@@ -1804,197 +1890,144 @@ class InputCard extends StatelessWidget {
   final int? step;
   final IconData? icon;
   final double wideBreakpoint;
+  final bool showLengthUnitToggle;
+  final bool showAngleModeToggle;
+  final VoidCallback? onUnitChanged;
+  final VoidCallback? onAngleModeChanged;
+
+  Widget? _buildCardTrailing() {
+    if (!showLengthUnitToggle && !showAngleModeToggle && trailing == null) {
+      return null;
+    }
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (showLengthUnitToggle)
+          InlineLengthUnitChip(onChanged: onUnitChanged),
+        if (showAngleModeToggle)
+          InlineAngleModeChip(onChanged: onAngleModeChanged),
+        if (trailing != null) trailing!,
+      ],
+    );
+  }
+
+  Widget _heading(BuildContext context, bool wide) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final size = wide ? 19.0 : 21.0;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (step != null) ...[
+              Container(
+                constraints: BoxConstraints(minWidth: size, minHeight: size),
+                padding:
+                    EdgeInsets.symmetric(horizontal: 5, vertical: wide ? 1 : 2),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: scheme.primary, shape: BoxShape.circle),
+                child: Text(
+                  '$step',
+                  style: TextStyle(
+                    fontSize: wide ? 11 : 11.5,
+                    fontWeight: FontWeight.w700,
+                    leadingDistribution: TextLeadingDistribution.even,
+                    color: scheme.onPrimary,
+                    fontFamily: kSurveyMono,
+                    fontFamilyFallback: const ['Noto Sans SC'],
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              SizedBox(width: wide ? 7 : 8),
+            ] else if (icon != null) ...[
+              Icon(icon, size: wide ? 15 : 17, color: scheme.primary),
+              SizedBox(width: wide ? 6 : 7),
+            ],
+            Flexible(
+              child: Text(
+                context.tr(title!),
+                style: wide
+                    ? TextStyle(
+                        fontSize: ToolTextScale.meta,
+                        fontWeight: FontWeight.w600,
+                        color: IosColors.labelSecondary(scheme.brightness),
+                      )
+                    : theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+        if (_buildCardTrailing() case final controls?) controls,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final brightness = scheme.brightness;
     final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
-
-    if (wide) {
-      final separator = Padding(
-        padding: const EdgeInsets.only(left: Insets.l),
-        child: Container(
-          height: 1,
-          color: IosColors.separator(brightness),
-        ),
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Insets.s),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (step != null) ...[
-                    Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 19,
-                        minHeight: 19,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$step',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          leadingDistribution: TextLeadingDistribution.even,
-                          color: scheme.onPrimary,
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                  ] else if (icon != null) ...[
-                    Icon(icon, size: 15, color: scheme.primary),
-                    const SizedBox(width: 6),
-                  ],
-                  Expanded(
-                    child: Text(
-                      context.tr(title!),
-                      style: TextStyle(
-                        fontSize: ToolTextScale.meta,
-                        fontWeight: FontWeight.w600,
-                        color: IosColors.labelSecondary(brightness),
-                      ),
-                    ),
-                  ),
-                  if (trailing != null) trailing!,
-                ],
-              ),
-            ),
-          if (caption != null)
+    final hasMarker = step != null || icon != null;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null) ...[
+          Padding(
+            padding: EdgeInsets.only(
+                bottom: wide || hasMarker ? Insets.s : Insets.m),
+            child: _heading(context, wide),
+          ),
+          if (!wide && hasMarker)
             Padding(
               padding: const EdgeInsets.only(bottom: Insets.m),
-              child: Text(
-                context.tr(caption!),
-                style: TextStyle(
-                  fontSize: ToolTextScale.meta,
-                  color: IosColors.labelMuted(brightness),
-                  height: 1.4,
-                ),
+              child: Divider(
+                height: 0.5,
+                thickness: 0.5,
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
               ),
             ),
-          for (var i = 0; i < fields.length; i++) ...[
-            if (i > 0) ...[
-              const SizedBox(height: Insets.s),
-              separator,
-              const SizedBox(height: Insets.s),
-            ],
-            fields[i],
-          ],
-          if (action != null) ...[
-            const SizedBox(height: Insets.l),
-            action!,
-          ],
         ],
-      );
-    }
-
-    final rows = <Widget>[];
-    for (var i = 0; i < fields.length; i++) {
-      if (i > 0) rows.add(const SizedBox(height: Insets.m));
-      rows.add(fields[i]);
-    }
-    return SurfaceCard(
-      padding: const EdgeInsets.all(Insets.l),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null) ...[
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: (step != null || icon != null) ? Insets.s : Insets.m,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (step != null) ...[
-                    Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 21,
-                        minHeight: 21,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$step',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          leadingDistribution: TextLeadingDistribution.even,
-                          color: scheme.onPrimary,
-                          fontFamily: kSurveyMono,
-                          fontFamilyFallback: const ['Noto Sans SC'],
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ] else if (icon != null) ...[
-                    Icon(icon, size: 17, color: scheme.primary),
-                    const SizedBox(width: 7),
-                  ],
-                  Expanded(
-                    child: Text(
-                      context.tr(title!),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
-                  ),
-                  if (trailing != null) trailing!,
-                ],
+        if (caption != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Insets.m),
+            child: Text(
+              context.tr(caption!),
+              style: TextStyle(
+                fontSize: wide ? ToolTextScale.meta : 12.5,
+                color: wide
+                    ? IosColors.labelMuted(scheme.brightness)
+                    : scheme.onSurfaceVariant,
+                height: 1.4,
               ),
             ),
-            if (step != null || icon != null)
+          ),
+        for (var i = 0; i < fields.length; i++) ...[
+          if (i > 0)
+            if (wide)
               Padding(
-                padding: const EdgeInsets.only(bottom: Insets.m),
-                child: Divider(
-                  height: 0.5,
-                  thickness: 0.5,
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-          ],
-          if (caption != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Insets.m),
-              child: Text(
-                context.tr(caption!),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: scheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ...rows,
-          if (action != null) ...[
-            const SizedBox(height: Insets.l),
-            action!,
-          ],
+                padding:
+                    const EdgeInsets.fromLTRB(Insets.l, Insets.s, 0, Insets.s),
+                child: Container(
+                    height: 1, color: IosColors.separator(scheme.brightness)),
+              )
+            else
+              const SizedBox(height: Insets.m),
+          fields[i],
         ],
-      ),
+        if (action != null) ...[const SizedBox(height: Insets.l), action!],
+      ],
     );
+    return wide
+        ? content
+        : SurfaceCard(padding: const EdgeInsets.all(Insets.l), child: content);
   }
 }

@@ -13,19 +13,39 @@ import '../../theme/workspace_layout.dart';
 import '../tool_router.dart';
 import '../pages/tools/tin_workspace.dart';
 import 'command_palette.dart';
+import 'haptics.dart';
 import 'liquid_glass.dart';
 import 'live_plot.dart';
 import 'outline_symbol.dart';
 import 'overlays.dart';
 import 'workspace_points.dart';
 
-export 'workspace_points.dart' show WorkspaceLivePlotPanel;
+export 'workspace_points.dart'
+    show WorkspaceAccordionSidebar, WorkspaceLivePlotPanel;
 
 String draftTitle(BuildContext context, DraftStore? store, String id) =>
     store?.displayName(id) ??
     context.tr(id == 'intersection/resection'
         ? '三点后方交会'
         : toolById(id.split('/').first)?.title ?? '草稿');
+
+/// 将草稿保存时间格式化为紧凑的相对时间（刚刚 / N分钟前 / N小时前 / 昨天 / 日期）。
+String formatRelativeDraftTime(BuildContext context, DateTime? savedAt) {
+  if (savedAt == null) return '';
+  final diff = DateTime.now().difference(savedAt);
+  if (diff.inSeconds < 60) return context.tr('刚刚');
+  if (diff.inMinutes < 60) {
+    return context.tr('{n}分钟前', {'n': diff.inMinutes});
+  }
+  if (diff.inHours < 24) {
+    return context.tr('{n}小时前', {'n': diff.inHours});
+  }
+  if (diff.inDays == 1) return context.tr('昨天');
+  if (diff.inDays < 7) {
+    return context.tr('{n}天前', {'n': diff.inDays});
+  }
+  return MaterialLocalizations.of(context).formatCompactDate(savedAt);
+}
 
 Future<void> openWorkspaceDraft(BuildContext context, String id,
     {bool fromSidebar = false}) async {
@@ -116,8 +136,8 @@ Future<T?> workspacePanel<T>(BuildContext context, String title, Widget content,
     final mediaHeight = MediaQuery.sizeOf(context).height;
     return LiquidGlassSurface(
       borderRadius: BorderRadius.circular(Radii.sheet),
-      blurSigma: settings.floatingGlassNav ? 18 : 0,
-      elevated: false,
+      blurSigma: settings.floatingGlassNav ? 14 : 0,
+      elevated: settings.floatingGlassNav,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 560,
@@ -140,6 +160,7 @@ Future<T?> workspacePanel<T>(BuildContext context, String title, Widget content,
                     tooltip: context.tr('关闭'),
                     icon: const OutlineSymbol(Icons.close),
                     onPressed: () {
+                      SurveyHaptics.selection(context);
                       if (ModalRoute.of(context)?.isCurrent ?? false) {
                         Navigator.of(context).pop();
                       }
@@ -359,7 +380,15 @@ Future<void> _importPoints(BuildContext context) async {
 
 Future<void> showWorkspacePlot(BuildContext context,
     {String? selected, (double, double)? coordinate}) {
-  final controller = LivePlotScope.of(context);
+  final controller = LivePlotScope.maybeRead(context);
+  if (controller == null) {
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: StateError('LivePlotScope is not mounted'),
+      library: 'Survey GT workspace_commands',
+    ));
+    SurveyToast.error(context, '实时坐标图暂不可用');
+    return Future<void>.value();
+  }
   if (controller.current == null || controller.current!.isEmpty) {
     controller.loadLatestAvailable(
         preferredKind: LivePlotSourceKind.activeDraft);

@@ -1,18 +1,17 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'compact_controls.dart';
-import 'package:flutter/services.dart';
-
 import '../../l10n/survey_strings.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
+import '../../theme/workspace_layout.dart';
 import '../windows/windows_desktop_environment.dart';
+import '../windows/windows_desktop_scope.dart';
+import 'haptics.dart';
 import 'liquid_glass.dart';
 
 /// 1) Tooltip（文字提示）：iOS 风格磨砂悬浮 / 长按说明气泡。
@@ -229,11 +228,7 @@ abstract final class SurveyToast {
     BuildContext context, [
     String message = '计算成功',
   ]) {
-    final settings =
-        context.getInheritedWidgetOfExactType<SettingsScope>()?.notifier;
-    if (settings?.haptic ?? false) {
-      unawaited(HapticFeedback.lightImpact());
-    }
+    SurveyHaptics.light(context);
     success(context, message);
   }
 
@@ -259,15 +254,17 @@ abstract final class SurveyToast {
     Duration duration = const Duration(seconds: 3),
     String? actionLabel,
     VoidCallback? onAction,
-  }) =>
-      show(
-        context,
-        message,
-        tone: ToastTone.error,
-        duration: duration,
-        actionLabel: actionLabel,
-        onAction: onAction,
-      );
+  }) {
+    SurveyHaptics.medium(context);
+    show(
+      context,
+      message,
+      tone: ToastTone.error,
+      duration: duration,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
+  }
 
   static void dismiss() {
     final prev = _activeEntry;
@@ -304,8 +301,11 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
   late final AnimationController _ctrl;
   late final Animation<double> _opacity;
   late final Animation<Offset> _slide;
+  late final Animation<double> _scale;
   Timer? _timer;
   bool _closing = false;
+  bool _started = false;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -321,12 +321,29 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
       reverseCurve: Motion.exitCurve,
     );
     _opacity = curved;
+    // 顶部锚点轻提示从上方轻落到位，退场同步轻收。
     _slide = Tween<Offset>(
-      begin: const Offset(0, 0.35),
+      begin: const Offset(0, -0.35),
       end: Offset.zero,
     ).animate(curved);
-    _ctrl.forward();
-    _timer = Timer(widget.duration, _beginClose);
+    _scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _ctrl.duration = _reduceMotion ? Duration.zero : Motion.enter;
+    _ctrl.reverseDuration = _reduceMotion ? Duration.zero : Motion.exit;
+    if (!_started) {
+      _started = true;
+      if (_reduceMotion) {
+        _ctrl.value = 1.0;
+      } else {
+        _ctrl.forward();
+      }
+      _timer = Timer(widget.duration, _beginClose);
+    }
   }
 
   Future<void> _beginClose() async {
@@ -334,7 +351,9 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
     _closing = true;
     _timer?.cancel();
     _timer = null;
-    await _ctrl.reverse();
+    if (!_reduceMotion) {
+      await _ctrl.reverse();
+    }
     if (mounted) {
       widget.onDismissed();
     }
@@ -362,13 +381,19 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
       ToastTone.error => (Icons.error_rounded, IosColors.red(b)),
     };
 
-    final suspendBlur = (!kIsWeb && Platform.isAndroid) ||
+    final glassEnabled =
+        SettingsScope.maybeOf(context)?.floatingGlassNav ?? true;
+    final blurSigma = WorkspaceHost.isAndroid(context) ? 14.0 : 18.0;
+    final suspendBlur = !glassEnabled ||
+        !_ctrl.isCompleted ||
         GlassBlurSuspensionScope.isSuspended(context);
-    final bg = suspendBlur
+    final bg = !glassEnabled
         ? (isDark
-            ? IosColors.darkCard.withValues(alpha: 0.95)
-            : Colors.white.withValues(alpha: 0.96))
-        : (isDark ? const Color(0xE02C2C2E) : const Color(0xF2FFFFFF));
+            ? IosColors.darkCard.withValues(alpha: 0.96)
+            : Colors.white.withValues(alpha: 0.97))
+        : (isDark
+            ? const Color(0xFF1F2024).withValues(alpha: 0.72)
+            : Colors.white.withValues(alpha: 0.76));
     final toastBody = Stack(
       children: [
         Container(
@@ -462,7 +487,9 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
             position: _slide,
             child: FadeTransition(
               opacity: _opacity,
-              child: ConstrainedBox(
+              child: ScaleTransition(
+                scale: _scale,
+                child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
                 child: Material(
                   color: Colors.transparent,
@@ -482,15 +509,29 @@ class _ToastOverlayHostState extends State<_ToastOverlayHost>
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(Radii.pill),
-                      child: suspendBlur
-                          ? toastBody
-                          : BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                              child: toastBody,
-                            ),
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          Positioned.fill(
+                            child: !suspendBlur
+                                ? BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: blurSigma,
+                                      sigmaY: blurSigma,
+                                    ),
+                                    child: const ColoredBox(
+                                      color: Colors.transparent,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                          toastBody,
+                        ],
+                      ),
                     ),
                   ),
                 ),
+              ),
               ),
             ),
           ),
@@ -657,6 +698,10 @@ abstract final class SurveyModal {
     required RoutePageBuilder pageBuilder,
     bool barrierDismissible = true,
     Color barrierColor = Colors.black54,
+    Duration? enterDuration,
+    Duration? exitDuration,
+    double beginScale = 0.94,
+    double beginOffsetY = 0.0,
   }) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Navigator.of(context, rootNavigator: true).push<T>(
@@ -665,20 +710,33 @@ abstract final class SurveyModal {
         barrierLabel:
             MaterialLocalizations.of(context).modalBarrierDismissLabel,
         barrierColor: barrierColor,
-        transitionDuration: reduceMotion ? Duration.zero : Motion.enter,
-        reverseTransitionDuration: reduceMotion ? Duration.zero : Motion.exit,
+        transitionDuration:
+            reduceMotion ? Duration.zero : (enterDuration ?? Motion.enter),
+        reverseTransitionDuration:
+            reduceMotion ? Duration.zero : (exitDuration ?? Motion.exit),
         transitionBuilder: (ctx, animation, secondaryAnimation, dialogChild) {
+          if (reduceMotion) return dialogChild;
           final curved = CurvedAnimation(
             parent: animation,
             curve: Motion.ease,
             reverseCurve: Motion.exitCurve,
           );
+          Widget animated = ScaleTransition(
+            scale: Tween<double>(begin: beginScale, end: 1.0).animate(curved),
+            child: dialogChild,
+          );
+          if (beginOffsetY != 0.0) {
+            animated = SlideTransition(
+              position: Tween<Offset>(
+                begin: Offset(0, beginOffsetY),
+                end: Offset.zero,
+              ).animate(curved),
+              child: animated,
+            );
+          }
           return FadeTransition(
             opacity: curved,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-              child: dialogChild,
-            ),
+            child: animated,
           );
         },
         pageBuilder: pageBuilder,
@@ -709,11 +767,151 @@ abstract final class SurveyModal {
     return showAsymmetricDialog<T>(
       context,
       barrierDismissible: barrierDismissible,
-      pageBuilder: (dialogCtx, _, __) {
+      pageBuilder: (dialogCtx, anim, __) {
         final scheme = Theme.of(dialogCtx).colorScheme;
         final isDark = scheme.brightness == Brightness.dark;
         final size = MediaQuery.sizeOf(dialogCtx);
         final viewInsets = MediaQuery.viewInsetsOf(dialogCtx);
+        final desktop = WindowsNavigationScope.read(context) != null ||
+            Theme.of(dialogCtx).platform == TargetPlatform.windows;
+        final useGlass = !desktop &&
+            (SettingsScope.maybeOf(context)?.floatingGlassNav ?? true);
+
+        final modalColumn = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.l,
+                Insets.l,
+                Insets.s,
+                Insets.m,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (icon != null) ...[
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: Radii.concentricBorder(
+                          Radii.sheet,
+                          Insets.s,
+                        ),
+                      ),
+                      child: Icon(icon, size: 18, color: accent),
+                    ),
+                    const SizedBox(width: Insets.m),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          context.tr(title),
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        if (subtitle != null && subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            context.tr(subtitle),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: context.tr('关闭'),
+                    onPressed: () {
+                      SurveyHaptics.selection(context);
+                      Navigator.of(dialogCtx).pop();
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ),
+            Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Insets.l),
+                child: child,
+              ),
+            ),
+            if (actionsBuilder != null ||
+                (actions != null && actions.isNotEmpty)) ...[
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Insets.l,
+                  vertical: Insets.m,
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: Insets.s,
+                    runSpacing: Insets.s,
+                    alignment: WrapAlignment.end,
+                    children: actionsBuilder != null
+                        ? actionsBuilder(dialogCtx)
+                        : actions!,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+
+        final modalCard = useGlass
+            ? AnimatedBuilder(
+                animation: anim,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: modalColumn,
+                ),
+                builder: (_, body) => LiquidGlassSurface(
+                  borderRadius: BorderRadius.circular(Radii.sheet),
+                  blurSigma: anim.isCompleted ? 14 : 0,
+                  elevated: true,
+                  child: body!,
+                ),
+              )
+            : Material(
+                color: isDark ? IosColors.darkCard : Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Radii.sheet),
+                  side: BorderSide(
+                    color: scheme.outlineVariant.withValues(
+                      alpha: isDark ? 0.42 : 0.55,
+                    ),
+                    width: 0.5,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: modalColumn,
+              );
 
         return SafeArea(
           child: Padding(
@@ -729,123 +927,7 @@ abstract final class SurveyModal {
                   maxWidth: maxWidth,
                   maxHeight: (size.height - viewInsets.bottom) * 0.88,
                 ),
-                child: Material(
-                  color: isDark ? IosColors.darkCard : Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Radii.sheet),
-                    side: BorderSide(
-                      color: scheme.outlineVariant.withValues(
-                        alpha: isDark ? 0.42 : 0.55,
-                      ),
-                      width: 0.5,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Insets.l,
-                          Insets.l,
-                          Insets.s,
-                          Insets.m,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (icon != null) ...[
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.14),
-                                  borderRadius: Radii.concentricBorder(
-                                    Radii.sheet,
-                                    Insets.s,
-                                  ),
-                                ),
-                                child: Icon(icon, size: 18, color: accent),
-                              ),
-                              const SizedBox(width: Insets.m),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    context.tr(title),
-                                    style: TextStyle(
-                                      fontSize: 16.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: scheme.onSurface,
-                                    ),
-                                  ),
-                                  if (subtitle != null &&
-                                      subtitle.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      context.tr(subtitle),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: context.tr('关闭'),
-                              onPressed: () => Navigator.of(dialogCtx).pop(),
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Divider(
-                        height: 0.5,
-                        thickness: 0.5,
-                        color: scheme.outlineVariant.withValues(alpha: 0.45),
-                      ),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(Insets.l),
-                          child: child,
-                        ),
-                      ),
-                      if (actionsBuilder != null ||
-                          (actions != null && actions.isNotEmpty)) ...[
-                        Divider(
-                          height: 0.5,
-                          thickness: 0.5,
-                          color: scheme.outlineVariant.withValues(alpha: 0.45),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Insets.l,
-                            vertical: Insets.m,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Wrap(
-                              spacing: Insets.s,
-                              runSpacing: Insets.s,
-                              alignment: WrapAlignment.end,
-                              children: actionsBuilder != null
-                                  ? actionsBuilder(dialogCtx)
-                                  : actions!,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+                child: modalCard,
               ),
             ),
           ),
@@ -883,7 +965,10 @@ abstract final class SurveyModal {
                 ),
                 CupertinoDialogAction(
                   isDestructiveAction: true,
-                  onPressed: () => Navigator.pop(dialogContext, true),
+                  onPressed: () {
+                    SurveyHaptics.medium(context);
+                    Navigator.pop(dialogContext, true);
+                  },
                   child: Text(context.tr(confirmLabel)),
                 ),
               ],
@@ -918,7 +1003,14 @@ abstract final class SurveyModal {
                   foregroundColor: Colors.white,
                 )
               : null,
-          onPressed: () => Navigator.of(dialogCtx).pop(true),
+          onPressed: () {
+            if (destructive) {
+              SurveyHaptics.medium(context);
+            } else {
+              SurveyHaptics.light(context);
+            }
+            Navigator.of(dialogCtx).pop(true);
+          },
           child: Text(context.tr(confirmLabel)),
         ),
       ],

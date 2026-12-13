@@ -1,4 +1,5 @@
-// NMEA-0183 `$GPGGA` / `$GNGGA` 语句解析与模拟生成工具（纯 Dart）。
+// NMEA-0183 GGA 语句解析与模拟生成工具（纯 Dart）。
+// 全面兼容 GB/T 18314—2024 多系统 GNSS：$GPGGA、$GNGGA、$GBGGA、$BDGGA、$GLGGA、$GAGGA。
 
 /// 解析后的 NMEA GGA 定位报文。
 class NmeaGpgga {
@@ -11,6 +12,7 @@ class NmeaGpgga {
     required this.hdop,
     required this.altitudeM,
     this.geoidSepM = 0.0,
+    this.talkerId = 'GP',
   });
 
   /// UTC 时间（如 `120000.00`）。
@@ -36,6 +38,21 @@ class NmeaGpgga {
 
   /// 大地水准面差距（m）。
   final double geoidSepM;
+
+  /// NMEA 星座前缀（GP=GPS, GN=多系统, GB/BD=北斗 BDS, GL=GLONASS, GA=Galileo）。
+  final String talkerId;
+
+  /// 是否达到 RTK 固定解（`fixQuality == 4`）。
+  bool get isRtkFixed => fixQuality == 4;
+
+  /// 定位解算质量中文短标签。
+  String get fixQualityLabel => switch (fixQuality) {
+        4 => 'RTK 固定解',
+        5 => 'RTK 浮点解',
+        2 => '伪距差分',
+        1 => '单点定位',
+        _ => '无效解',
+      };
 }
 
 /// 计算 NMEA 语句中 `$` 与 `*` 之间内容的异或校验和（两位大写十六进制）。
@@ -79,7 +96,16 @@ String _formatDegToDm(double deg, {required bool isLat}) {
   return '$degrees$minutes.$fraction';
 }
 
-/// 解析 `$GPGGA` 或 `$GNGGA` 语句。
+const Set<String> _kSupportedGgaTags = <String>{
+  'GPGGA', // GPS
+  'GNGGA', // Multi-GNSS
+  'GBGGA', // BeiDou (NMEA 0183 v4.11)
+  'BDGGA', // BeiDou (legacy domestic talker)
+  'GLGGA', // GLONASS
+  'GAGGA', // Galileo
+};
+
+/// 解析标准 NMEA-0183 GGA 语句（支持 `$GPGGA` / `$GNGGA` / `$GBGGA` / `$BDGGA` / `$GLGGA` / `$GAGGA`）。
 ///
 /// 若包含 `*XX` 校验和，则严格校验异或和；支持 `ddmm.mmmm` / `dddmm.mmmm`
 /// 与 `N/S/E/W` 转换为带符号十进制度。格式非法或校验失败时返回 `null`。
@@ -108,7 +134,7 @@ NmeaGpgga? parseGpgga(String sentence) {
   final fields = core.split(',');
   if (fields.length < 11) return null;
   final tag = fields[0].trim().toUpperCase();
-  if (tag != 'GPGGA' && tag != 'GNGGA') return null;
+  if (!_kSupportedGgaTags.contains(tag)) return null;
 
   final utcTime = fields[1].trim();
   final latDeg = _parseDmToDeg(fields[2].trim(), fields[3].trim(), true);
@@ -135,22 +161,27 @@ NmeaGpgga? parseGpgga(String sentence) {
     hdop: hdop,
     altitudeM: altitudeM,
     geoidSepM: geoidSepM,
+    talkerId: tag.substring(0, 2),
   );
 }
 
-/// 构造一条带合法 `*XX` 校验和的模拟 `$GPGGA` 语句，用于无蓝牙外设时的演示与测试。
+/// 构造一条带合法 `*XX` 校验和的模拟 GGA 语句，用于无蓝牙外设时的演示与测试。
 String buildSimulatedGpgga({
   double latDeg = 31.230416,
   double lonDeg = 121.473701,
   double altitudeM = 12.35,
   int satellites = 11,
   double hdop = 0.8,
+  int fixQuality = 4,
+  String talker = 'GP',
 }) {
+  final prefix = talker.trim().toUpperCase();
+  final tag = _kSupportedGgaTags.contains('${prefix}GGA') ? '${prefix}GGA' : 'GPGGA';
   final latDm = _formatDegToDm(latDeg, isLat: true);
   final latHemi = latDeg >= 0 ? 'N' : 'S';
   final lonDm = _formatDegToDm(lonDeg, isLat: false);
   final lonHemi = lonDeg >= 0 ? 'E' : 'W';
-  final body = 'GPGGA,120000.00,$latDm,$latHemi,$lonDm,$lonHemi,4,'
+  final body = '$tag,120000.00,$latDm,$latHemi,$lonDm,$lonHemi,$fixQuality,'
       '${satellites.toString().padLeft(2, '0')},'
       '${hdop.toStringAsFixed(1)},${altitudeM.toStringAsFixed(2)},M,0.00,M,,';
   final checksum = _computeNmeaChecksum(body);

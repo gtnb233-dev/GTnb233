@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/drafts.dart';
+import '../../state/recent_results.dart';
 import 'inputs.dart' show draftInputText;
 
 /// 计算页的草稿自动保存混入。
 ///
 /// 用法：
 /// ```dart
-/// class _InversePageState extends State<InversePage> with DraftMixin<InversePage> {
+/// class _InversePageState extends DraftFormState<InversePage> {
 ///   @override String get draftPageId => 'inverse';
-///   @override Map<String, TextEditingController> get draftFields =>
+///   @override late final Map<String, TextEditingController> draftFields =
 ///       {'ax': _ax, 'ay': _ay, 'bx': _bx, 'by': _by};
 /// }
 /// ```
@@ -26,6 +27,15 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
 
   /// 第一次进入、且没有草稿时用的初值；草稿里缺某个字段就用它补。
   Map<String, String> get draftDefaults => const {};
+
+  // 非文本计算参数与观测值共同参与落盘、版本快照和撤销。
+  Map<String, String> get draftOptions => const {};
+  void restoreDraftOptions(Map<String, String> snapshot) {}
+
+  void saveDraftOptions() {
+    if (_suppressDraft || _store == null || !_rememberChange()) return;
+    drafts.putAll(draftPageId, draftOptions);
+  }
 
   static const int _maxHistory = 40;
 
@@ -67,9 +77,22 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
   bool get canRedo => _redoStack.isNotEmpty;
 
   Map<String, String> _captureSnapshot() => {
+        ...draftOptions,
         for (final entry in draftFields.entries)
           entry.key: draftInputText(entry.value),
       };
+
+  bool _rememberChange() {
+    final current = _captureSnapshot();
+    if (_sameSnapshot(current, _lastSnapshot)) return false;
+    if (_lastSnapshot.isNotEmpty) {
+      _undoStack.add(_lastSnapshot);
+      if (_undoStack.length > _maxHistory) _undoStack.removeAt(0);
+      _redoStack.clear();
+    }
+    _lastSnapshot = current;
+    return true;
+  }
 
   bool _sameSnapshot(Map<String, String> a, Map<String, String> b) {
     if (a.length != b.length) return false;
@@ -82,6 +105,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
   void _applySnapshot(Map<String, String> snapshot) {
     _suppressDraft = true;
     try {
+      restoreDraftOptions(snapshot);
       draftFields.forEach((field, controller) {
         final next = snapshot[field] ?? '';
         if (controller.text != next) {
@@ -125,6 +149,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     _lastRestoreRevision = store.restoreRevision(draftPageId);
     store.addListener(_onStoreChanged);
     final saved = store.read(draftPageId);
+    restoreDraftOptions(saved);
     draftFields.forEach((field, controller) {
       // 仅恢复已存字段；打开空白页和移动光标都不创建草稿。
       final restored = saved[field];
@@ -132,18 +157,9 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
         controller.text = restored;
       }
       void listener() {
-        if (!_suppressDraft) {
-          final current = _captureSnapshot();
-          if (_sameSnapshot(current, _lastSnapshot)) return;
-          if (_lastSnapshot.isNotEmpty) {
-            _undoStack.add(Map<String, String>.from(_lastSnapshot));
-            if (_undoStack.length > _maxHistory) {
-              _undoStack.removeAt(0);
-            }
-            _redoStack.clear();
-          }
-          _lastSnapshot = current;
+        if (!_suppressDraft && _rememberChange()) {
           store.put(draftPageId, field, draftInputText(controller));
+          if (draftOptions.isNotEmpty) store.putAll(draftPageId, draftOptions);
         }
       }
 
@@ -162,6 +178,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     _redoStack.clear();
     _suppressDraft = true;
     try {
+      restoreDraftOptions(const {});
       draftFields.forEach((field, controller) {
         final d = draftDefaults[field] ?? '';
         if (controller.text != d) {
@@ -193,5 +210,49 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
     });
     _draftListeners.clear();
     super.dispose();
+  }
+}
+
+/// 仅用于页面独占控制器的固定表单。动态手簿和外部控制器仍由原组件释放。
+abstract class DraftFormState<T extends StatefulWidget> extends State<T>
+    with DraftMixin<T> {
+  Iterable<FocusNode> get fieldFocusNodes => const [];
+
+  @protected
+  void onFormReady() {}
+
+  @override
+  void initState() {
+    super.initState();
+    // 等 didChangeDependencies 恢复草稿后再接收上页带入的坐标。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) onFormReady();
+    });
+  }
+
+  @protected
+  void applyCarriedPoint(
+    TextEditingController x,
+    TextEditingController y, {
+    String? toolId,
+  }) {
+    final point = RecentResultScope.maybeRead(context)
+        ?.consumeCarry(toolId ?? draftPageId);
+    if (point == null) return;
+    x.text = RecentResultBus.formatMetersForDisplay(context, point.xMeters);
+    y.text = RecentResultBus.formatMetersForDisplay(context, point.yMeters);
+  }
+
+  @override
+  void dispose() {
+    // DraftMixin 先移除监听器，再释放表单独占的输入控制器。
+    final fields = draftFields.values.toSet();
+    super.dispose();
+    for (final controller in fields) {
+      controller.dispose();
+    }
+    for (final node in fieldFocusNodes) {
+      node.dispose();
+    }
   }
 }

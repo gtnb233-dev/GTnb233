@@ -241,7 +241,7 @@ void main() {
 
       await tester.tap(find.text('附合导线'));
       await tester.pumpAndSettle();
-      expect(find.text('—'), findsWidgets);
+      expect(find.text('终点边'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 

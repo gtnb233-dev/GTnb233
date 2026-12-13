@@ -10,6 +10,7 @@ import 'package:survey_pro/ui/pages/home_page.dart';
 import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/pages/tools/batch_tools.dart';
 import 'package:survey_pro/ui/pages/tools/control_tools.dart';
+import 'package:survey_pro/ui/pages/tools/coord_tools.dart';
 import 'package:survey_pro/ui/pages/tools/four_order_leveling.dart';
 import 'package:survey_pro/ui/pages/tools/projection_tools.dart';
 
@@ -67,13 +68,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(FourOrderLevelingPage), findsOneWidget);
 
-    final projectionItem = find.descendant(
+    final intersectionItem = find.descendant(
       of: find.byKey(const ValueKey('workspace-sidebar')),
-      matching: find.text('坐标转换'),
+      matching: find.text('交会计算'),
     );
-    await tester.tap(projectionItem);
+    await tester.tap(intersectionItem);
     await tester.pumpAndSettle();
-    expect(find.byType(ProjectionPage), findsOneWidget);
+    expect(find.byType(IntersectionPage), findsOneWidget);
 
     final traverseItem = find.descendant(
       of: find.byKey(const ValueKey('workspace-sidebar')),
@@ -86,7 +87,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(TraversePage), findsNothing);
-    expect(find.byType(ProjectionPage), findsNothing);
+    expect(find.byType(IntersectionPage), findsNothing);
     expect(find.byType(FourOrderLevelingPage), findsNothing);
     expect(find.byType(BatchStakeoutPage), findsNothing);
     expect(tester.takeException(), isNull);
@@ -154,9 +155,9 @@ void main() {
     final resume = find.byKey(const ValueKey('home-resume'));
     final library = find.byKey(const ValueKey('home-tool-library'));
     expect(sidebar, findsNothing);
-    expect(tester.getRect(resume).top, tester.getRect(library).top);
-    expect(tester.getSize(resume), tester.getSize(library));
-    expect(tester.getRect(library).left - tester.getRect(resume).right, 12);
+    expect(resume, findsOneWidget);
+    expect(library, findsOneWidget);
+    expect(tester.getRect(library).top, greaterThan(tester.getRect(resume).bottom));
     await tester.tap(library);
     await tester.pumpAndSettle();
     expect(find.byType(ToolsPage), findsOneWidget);
@@ -171,8 +172,8 @@ void main() {
         find.byKey(const ValueKey('coordinate-preset-cgcs2000ThreeDegree'));
     final second =
         find.byKey(const ValueKey('coordinate-preset-cgcs2000SixDegree'));
-    expect(tester.getTopLeft(first).dy,
-        greaterThan(tester.getBottomLeft(preset).dy));
+    expect(tester.getTopLeft(first).dx,
+        greaterThanOrEqualTo(tester.getTopRight(preset).dx));
     expect(
         find.descendant(of: first, matching: find.byIcon(Icons.check_rounded)),
         findsOneWidget);

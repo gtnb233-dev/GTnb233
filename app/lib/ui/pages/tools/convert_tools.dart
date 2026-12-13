@@ -54,8 +54,7 @@ class ConvertPage extends StatefulWidget {
   State<ConvertPage> createState() => _ConvertPageState();
 }
 
-class _ConvertPageState extends State<ConvertPage>
-    with DraftMixin<ConvertPage> {
+class _ConvertPageState extends DraftFormState<ConvertPage> {
   final _degKey = GlobalKey<AngleFieldState>();
   final _deg = TextEditingController();
   final _slope = TextEditingController();
@@ -73,20 +72,14 @@ class _ConvertPageState extends State<ConvertPage>
   String get draftPageId => 'convert';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'deg': _deg,
-        'slope': _slope,
-        'length': _length,
-      };
+  late final Map<String, TextEditingController> draftFields = {
+    'deg': _deg,
+    'slope': _slope,
+    'length': _length,
+  };
 
   @override
-  Map<String, String> get draftDefaults => const {};
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pushLivePlot());
-  }
+  void onFormReady() => _pushLivePlot();
 
   void _loadSample() {
     final mode = SettingsScope.read(context).angleMode;
@@ -265,14 +258,6 @@ class _ConvertPageState extends State<ConvertPage>
   }
 
   @override
-  void dispose() {
-    _deg.dispose();
-    _slope.dispose();
-    _length.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final s = SettingsScope.of(context);
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
@@ -305,17 +290,13 @@ class _ConvertPageState extends State<ConvertPage>
         '角度、坡度与长度单位的快速互算',
         'Convert angles (DMS/DD/RAD), slopes, and length scales',
       ),
-      toolbar: PageActions(
-        pageId: draftPageId,
+      toolbar: PageActions.forDraft(
+        this,
+        showUnitSelector: false,
         buildTable: _exportTable,
         showAngleSelector: true,
-        onUndo: canUndo ? undoDraft : null,
-        onRedo: canRedo ? redoDraft : null,
-        canUndo: canUndo,
-        canRedo: canRedo,
         onLoadSample: _loadSample,
-        onClear: () {
-          clearDraft();
+        refresh: () {
           setState(() {});
           _pushLivePlot();
         },

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../l10n/survey_strings.dart';
+import '../../nav/tools.dart';
 import '../../platform/native_bridge_contract.dart';
 import '../../state/control_points.dart';
 import '../../state/drafts.dart';
@@ -11,6 +13,9 @@ import '../../state/live_plot_controller.dart';
 import '../../state/settings.dart';
 import '../../theme/tokens.dart';
 import '../../theme/workspace_layout.dart';
+import '../tool_router.dart';
+import '../windows/windows_desktop_scope.dart';
+import '../workspace_page_route.dart';
 import 'compact_controls.dart';
 import 'overlays.dart';
 import 'workspace_commands.dart';
@@ -181,6 +186,7 @@ class SmartImportResult {
     this.isDxf = false,
     this.skippedLines = 0,
     this.levelingData,
+    this.detectedToolId,
   });
 
   final List<SmartImportPoint> points;
@@ -189,9 +195,21 @@ class SmartImportResult {
   final int skippedLines;
   final SmartImportLevelingData? levelingData;
 
+  /// 根据导出指纹或文本特征自动识别的目标工具 ID（如 `leveling4`、`cass_dat`、`area`、`batch_stakeout`、`traverse`）。
+  final String? detectedToolId;
+
   bool get hasLeveling => levelingData != null && !levelingData!.isEmpty;
 
   bool get isEmpty => points.isEmpty && dxfEntities.isEmpty && !hasLeveling;
+
+  SmartImportResult withDetectedToolId(String? toolId) => SmartImportResult(
+        points: points,
+        dxfEntities: dxfEntities,
+        isDxf: isDxf,
+        skippedLines: skippedLines,
+        levelingData: levelingData,
+        detectedToolId: toolId,
+      );
 }
 
 /// 智能坐标、水准手簿与 DXF 文本解析器。
@@ -215,19 +233,84 @@ abstract final class SmartImportParser {
   static final RegExp _separatorLinePattern = RegExp(r'^[=\-─—\s]+$');
   static final RegExp _kConstPattern = RegExp(r'K\s*=\s*(\d+(?:\.\d+)?)',
       caseSensitive: false);
+  static final RegExp _toolTagPattern = RegExp(
+    r'^\s*#\s*SurveyGT-Tool\s*[:,]\s*([a-z0-9_]+)\s*$',
+    caseSensitive: false,
+    multiLine: true,
+  );
+
+  static String? _inferToolIdFromContent(String text, {String? explicitTag}) {
+    if (explicitTag != null && explicitTag.isNotEmpty) {
+      return explicitTag.toLowerCase();
+    }
+    if (text.contains('导线平差') || text.contains('导线成果')) {
+      return 'traverse';
+    }
+    if (text.contains('面积计算') || text.contains('多边形面积')) {
+      return 'area';
+    }
+    if (text.contains('批量放样')) {
+      return 'batch_stakeout';
+    }
+    if (text.contains('曲线桩号反算')) {
+      return 'curve_inverse';
+    }
+    if (text.contains('沉降变形监测')) {
+      return 'settlement_monitor';
+    }
+    if (text.contains('南方 CASS') || _looksLikeCassDat(text)) {
+      return 'cass_dat';
+    }
+    return null;
+  }
+
+  static bool _looksLikeCassDat(String text) {
+    var hits = 0;
+    for (final rawLine in text.split(RegExp(r'\r?\n'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      final parts = line.split(',');
+      if (parts.length == 5) {
+        final col1 = parts[1].trim();
+        final y = double.tryParse(parts[2].trim());
+        final x = double.tryParse(parts[3].trim());
+        final h = double.tryParse(parts[4].trim());
+        if ((col1.isEmpty || double.tryParse(col1) == null) &&
+            y != null &&
+            x != null &&
+            h != null) {
+          hits++;
+          if (hits >= 2) return true;
+        }
+      }
+    }
+    return false;
+  }
 
   static SmartImportResult parse(String raw, {bool isDxfHint = false}) {
-    final cleaned = raw.replaceFirst('\uFEFF', '').trim();
+    final rawClean = raw.replaceFirst('\uFEFF', '').trim();
+    if (rawClean.isEmpty) {
+      return const SmartImportResult(points: []);
+    }
+    final tagMatch = _toolTagPattern.firstMatch(rawClean);
+    final explicitTag = tagMatch?.group(1)?.trim().toLowerCase();
+    final cleaned = rawClean.replaceAll(_toolTagPattern, '').trim();
     if (cleaned.isEmpty) {
       return const SmartImportResult(points: []);
     }
     if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
       final jsonResult = _tryParseJson(cleaned);
-      if (jsonResult != null && !jsonResult.isEmpty) return jsonResult;
+      if (jsonResult != null && !jsonResult.isEmpty) {
+        return jsonResult.withDetectedToolId(
+          jsonResult.hasLeveling ? (explicitTag ?? 'leveling4') : explicitTag,
+        );
+      }
     }
     if (isDxfHint || _looksLikeDxf(cleaned)) {
       final dxf = _parseDxf(cleaned);
-      if (!dxf.isEmpty) return dxf;
+      if (!dxf.isEmpty) {
+        return dxf.withDetectedToolId(explicitTag ?? 'control_points');
+      }
     }
     // 优先识别水准观测手簿与路线成果表，避免 P1 50.001 -2.0 1.0 被误判为平面坐标点。
     final leveling = _tryParseLevelingHandbook(cleaned);
@@ -235,9 +318,13 @@ abstract final class SmartImportParser {
       return SmartImportResult(
         points: const <SmartImportPoint>[],
         levelingData: leveling,
+        detectedToolId: explicitTag ?? 'leveling4',
       );
     }
-    return _parseTabularOrChat(cleaned);
+    final tabular = _parseTabularOrChat(cleaned);
+    return tabular.withDetectedToolId(
+      _inferToolIdFromContent(cleaned, explicitTag: explicitTag),
+    );
   }
 
   static SmartImportResult? _tryParseJson(String text) {
@@ -329,9 +416,25 @@ abstract final class SmartImportParser {
             final rawGrade = decoded['grade']?.toString().toLowerCase();
             final grade = rawGrade == null
                 ? null
-                : (rawGrade.contains('third') || rawGrade.contains('三')
-                    ? 'third'
-                    : 'fourth');
+                : (rawGrade.contains('second') ||
+                        rawGrade.contains('2nd') ||
+                        rawGrade.contains('二')
+                    ? 'second'
+                    : (rawGrade.contains('third') ||
+                            rawGrade.contains('3rd') ||
+                            rawGrade.contains('三')
+                        ? 'third'
+                        : 'fourth'));
+            final parsedKBack =
+                double.tryParse((decoded['kBack'] ?? '').toString());
+            final parsedKFront =
+                double.tryParse((decoded['kFront'] ?? '').toString());
+            final parsedElectronic = decoded['electronic'] is bool
+                ? decoded['electronic'] as bool
+                : ((parsedKBack == 0 && parsedKFront == 0) ||
+                        stations.any((s) => s.isElectronic)
+                    ? true
+                    : null);
             return SmartImportResult(
               points: const <SmartImportPoint>[],
               levelingData: SmartImportLevelingData(
@@ -347,11 +450,9 @@ abstract final class SmartImportParser {
                 byDistance: decoded['byDistance'] is bool
                     ? decoded['byDistance'] as bool
                     : null,
-                electronic: decoded['electronic'] is bool
-                    ? decoded['electronic'] as bool
-                    : null,
-                kBack: double.tryParse((decoded['kBack'] ?? '').toString()),
-                kFront: double.tryParse((decoded['kFront'] ?? '').toString()),
+                electronic: parsedElectronic,
+                kBack: parsedKBack,
+                kFront: parsedKFront,
               ),
             );
           }
@@ -415,9 +516,14 @@ abstract final class SmartImportParser {
         text.contains('改正后高差') ||
         text.contains('四等水准') ||
         text.contains('三等水准') ||
+        text.contains('二等水准') ||
+        text.contains('后尺第1次') ||
+        text.contains('单面尺 K=0') ||
         lower.contains('field book') ||
         lower.contains('leveling handbook') ||
         lower.contains('levelling field book') ||
+        lower.contains('second-order') ||
+        lower.contains('2nd-order') ||
         lower.contains('fourth-order levelling') ||
         lower.contains('third-order levelling') ||
         lower.contains('bs upper/lower') ||
@@ -513,6 +619,9 @@ abstract final class SmartImportParser {
           } else {
             kFront ??= kBack;
           }
+          if (kBack == 0 && kFront == 0) {
+            electronic ??= true;
+          }
         }
       }
 
@@ -525,13 +634,16 @@ abstract final class SmartImportParser {
                   line.contains('后上'))) ||
           (lower.contains('station') &&
               (lower.contains('bs black') ||
+                  lower.contains('bs 1st') ||
                   lower.contains('bs upper') ||
                   lower.contains('bs stadia') ||
                   lower.contains('point id') ||
                   lower.contains('k+black')))) {
         section = 'handbook';
         if (line.contains('直读') ||
+            line.contains('后尺第1次') ||
             lower.contains('direct') ||
+            lower.contains('bs 1st') ||
             lower.contains('backsight distance') ||
             lower.contains('foresight distance')) {
           electronic = true;
@@ -550,6 +662,11 @@ abstract final class SmartImportParser {
             lower.contains('3rd') ||
             lower.contains('third')) {
           grade ??= 'third';
+        } else if (line.contains('二等') ||
+            RegExp(r'\border\s+ii\b').hasMatch(lower) ||
+            lower.contains('2nd') ||
+            lower.contains('second')) {
+          grade ??= 'second';
         } else if (line.contains('四等') ||
             lower.contains('order iv') ||
             lower.contains('4th') ||
@@ -581,12 +698,23 @@ abstract final class SmartImportParser {
           line.startsWith('观测手簿') ||
           line.startsWith('四等水准') ||
           line.startsWith('三等水准') ||
+          line.startsWith('二等水准') ||
           lower.startsWith('field book') ||
           lower.startsWith('station tolerances') ||
           lower.startsWith('route tolerance') ||
           lower.startsWith('distribute misclosure') ||
           lower.startsWith('fourth-order') ||
-          lower.startsWith('third-order')) {
+          lower.startsWith('third-order') ||
+          lower.startsWith('second-order')) {
+        if (line.startsWith('二等水准') || lower.startsWith('second-order')) {
+          grade ??= 'second';
+        } else if (line.startsWith('三等水准') ||
+            lower.startsWith('third-order')) {
+          grade ??= 'third';
+        } else if (line.startsWith('四等水准') ||
+            lower.startsWith('fourth-order')) {
+          grade ??= 'fourth';
+        }
         continue;
       }
 
@@ -626,6 +754,12 @@ abstract final class SmartImportParser {
               valLower.contains('3rd') ||
               valLower.contains('third')) {
             grade = 'third';
+          } else if (val.contains('二') ||
+              RegExp(r'\border\s+ii\b').hasMatch(valLower) ||
+              valLower == 'ii' ||
+              valLower.contains('2nd') ||
+              valLower.contains('second')) {
+            grade = 'second';
           } else if (val.contains('四') ||
               valLower.contains('iv') ||
               valLower.contains('4th') ||
@@ -1173,6 +1307,21 @@ abstract final class SmartImportParser {
 
 enum _ImportSourceChoice { file, clipboard }
 
+const List<String> _kCoordImportTargets = <String>[
+  'control_points',
+  'batch_stakeout',
+  'area',
+  'cass_dat',
+  'curve_inverse',
+  'traverse',
+];
+
+String _importTargetTitle(BuildContext context, String toolId) {
+  final found = toolById(toolId);
+  if (found != null) return context.tr(found.title);
+  return context.tr('控制点库');
+}
+
 /// 用户在导入预览弹窗中勾选的导入选项与具体行下标。
 class _SmartImportSelection {
   const _SmartImportSelection({
@@ -1187,6 +1336,8 @@ class _SmartImportSelection {
     required this.includeRouteParams,
     required this.writeElevationsToControlPoints,
     required this.includeExtras,
+    required this.targetToolId,
+    required this.autoNavigate,
   });
 
   final SmartImportMode mode;
@@ -1200,6 +1351,8 @@ class _SmartImportSelection {
   final bool includeRouteParams;
   final bool writeElevationsToControlPoints;
   final bool includeExtras;
+  final String targetToolId;
+  final bool autoNavigate;
 }
 
 /// 打开全局「数据导入」流程：选择文件或剪贴板 -> 智能解析 -> 勾选预览确认 -> 写入存储与页面。
@@ -1303,6 +1456,7 @@ Future<bool> showSmartImportFlow(
     context,
     result: parsed,
     sourceName: sourceName,
+    targetPageId: targetPageId,
   );
   if (selection == null || !context.mounted) return false;
 
@@ -1316,6 +1470,24 @@ Future<bool> showSmartImportFlow(
   onImported?.call();
 
   if (context.mounted) {
+    final hasAppShell = WindowsNavigationScope.read(context) != null ||
+        (Navigator.maybeOf(context)
+                ?.widget
+                .observers
+                .whereType<WorkspaceNavigatorObserver>()
+                .isNotEmpty ??
+            false);
+    final currentBase = targetPageId?.split('/').first;
+    final destId = selection.targetToolId;
+    if (selection.autoNavigate &&
+        hasAppShell &&
+        destId.isNotEmpty &&
+        destId != currentBase) {
+      final destTool = toolById(destId);
+      if (destTool != null && SettingsScope.maybeRead(context) != null) {
+        unawaited(openTool(context, destTool));
+      }
+    }
     if (parsed.hasLeveling) {
       SurveyToast.success(
         context,
@@ -1339,6 +1511,7 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
   BuildContext context, {
   required SmartImportResult result,
   required String sourceName,
+  String? targetPageId,
 }) async {
   final defaultOverwrite = context
           .getInheritedWidgetOfExactType<SettingsScope>()
@@ -1372,6 +1545,16 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
   var writeElevationsToControlPoints = false;
   var includeExtras = false;
 
+  final normalizedCurrent = targetPageId?.split('/').first;
+  var selectedTargetToolId = isLeveling
+      ? 'leveling4'
+      : (_kCoordImportTargets.contains(result.detectedToolId)
+          ? result.detectedToolId!
+          : (_kCoordImportTargets.contains(normalizedCurrent)
+              ? normalizedCurrent!
+              : 'control_points'));
+  var autoNavigate = true;
+
   int computeSelectedCount() {
     if (!isLeveling) return selectedPoints.length;
     var count = 0;
@@ -1396,6 +1579,8 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
         includeRouteParams: includeRouteParams,
         writeElevationsToControlPoints: writeElevationsToControlPoints,
         includeExtras: includeExtras,
+        targetToolId: selectedTargetToolId,
+        autoNavigate: autoNavigate,
       );
 
   final subtitle = isLeveling
@@ -1487,6 +1672,78 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
                 onSelectionChanged: (v) => refresh(() => mode = v.single),
               ),
               const SizedBox(height: Insets.s),
+              // 自动识别的目标功能页与导入后自动跳转开关
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${ctx.tr('导入目标')}：',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (isLeveling)
+                        Container(
+                          key: const ValueKey('smart-import-target-tool'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _importTargetTitle(ctx, 'leveling4'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.primary,
+                            ),
+                          ),
+                        )
+                      else
+                        DropdownButton<String>(
+                          key: const ValueKey('smart-import-target-tool'),
+                          value: selectedTargetToolId,
+                          isDense: true,
+                          underline: const SizedBox.shrink(),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.primary,
+                          ),
+                          items: [
+                            for (final tid in _kCoordImportTargets)
+                              DropdownMenuItem<String>(
+                                value: tid,
+                                child: Text(_importTargetTitle(ctx, tid)),
+                              ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              refresh(() => selectedTargetToolId = v);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                  optionCheck(
+                    key: const ValueKey('smart-import-opt-auto-nav'),
+                    value: autoNavigate,
+                    label: ctx.tr('导入后自动打开目标页面'),
+                    onChanged: (v) => refresh(() => autoNavigate = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Insets.s),
               // 数据区块 / 字段级勾选
               if (isLeveling) ...[
                 Wrap(
@@ -1497,7 +1754,12 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
                       optionCheck(
                         key: const ValueKey('smart-import-opt-obs'),
                         value: includeObservations,
-                        label: ctx.tr('观测手簿原始读数（上/下丝、黑/红面）'),
+                        label: ctx.tr(
+                          (lev.electronic == true ||
+                                  lev.stations.any((s) => s.isElectronic))
+                              ? '观测手簿原始读数（直读距、两次读数）'
+                              : '观测手簿原始读数（上/下丝、黑/红面）',
+                        ),
                         onChanged: (v) =>
                             refresh(() => includeObservations = v),
                       ),
@@ -1647,10 +1909,42 @@ Future<_SmartImportSelection?> _showImportPreviewDialog(
                               ),
                               DataColumn(label: Text(ctx.tr('测站'))),
                               DataColumn(label: Text(ctx.tr('点号'))),
-                              DataColumn(label: Text(ctx.tr('后尺上/下丝'))),
-                              DataColumn(label: Text(ctx.tr('前尺上/下丝'))),
-                              DataColumn(label: Text(ctx.tr('后黑/红'))),
-                              DataColumn(label: Text(ctx.tr('前黑/红'))),
+                              DataColumn(
+                                label: Text(ctx.tr(
+                                  (lev.electronic == true ||
+                                          lev.stations
+                                              .any((s) => s.isElectronic))
+                                      ? '后视直读距 (m)'
+                                      : '后尺上/下丝',
+                                )),
+                              ),
+                              DataColumn(
+                                label: Text(ctx.tr(
+                                  (lev.electronic == true ||
+                                          lev.stations
+                                              .any((s) => s.isElectronic))
+                                      ? '前视直读距 (m)'
+                                      : '前尺上/下丝',
+                                )),
+                              ),
+                              DataColumn(
+                                label: Text(ctx.tr(
+                                  (lev.electronic == true ||
+                                          lev.stations
+                                              .any((s) => s.isElectronic))
+                                      ? '后1/后2'
+                                      : '后黑/红',
+                                )),
+                              ),
+                              DataColumn(
+                                label: Text(ctx.tr(
+                                  (lev.electronic == true ||
+                                          lev.stations
+                                              .any((s) => s.isElectronic))
+                                      ? '前1/前2'
+                                      : '前黑/红',
+                                )),
+                              ),
                             ],
                             rows: [
                               for (var i = 0; i < lev.stations.length; i++)
@@ -2060,16 +2354,63 @@ Future<int> _applySmartImport(
 
   if (!context.mounted) return filteredPoints.length;
   final drafts = DraftScope.maybeRead(context);
-  if (drafts != null && targetPageId != null && filteredPoints.isNotEmpty) {
-    drafts.putAll(targetPageId, {
-      'imported_source': sourceName,
-      'imported_count': '${filteredPoints.length}',
-      'imported_points': json.encode([
-        for (final pt in filteredPoints) pt.toJson(),
-      ]),
-    });
+  final destToolId = selection.targetToolId;
+  if (drafts != null && filteredPoints.isNotEmpty) {
+    final targetDraftId = destToolId != 'control_points'
+        ? destToolId
+        : (targetPageId ?? '');
+    if (targetDraftId.isNotEmpty) {
+      final fields = <String, String>{
+        'imported_source': sourceName,
+        'imported_count': '${filteredPoints.length}',
+        'imported_points': json.encode([
+          for (final pt in filteredPoints) pt.toJson(),
+        ]),
+      };
+      final settings = SettingsScope.maybeRead(context);
+      final u = settings?.lengthUnit ?? LengthUnit.meter;
+      final d = u.displayDigits(settings?.coordDigits ?? 3);
+      String fLen(double m) => u.fromMeters(m).toStringAsFixed(d);
+      final pointLines = [
+        for (final pt in filteredPoints)
+          '${pt.name}, ${fLen(pt.x)}, ${fLen(pt.y)}',
+      ].join('\n');
+      final existing = drafts.read(targetDraftId);
+      String mergeLines(String key, String incoming) {
+        if (selection.mode == SmartImportMode.overwrite) return incoming;
+        final prev = existing[key]?.trim() ?? '';
+        return prev.isEmpty ? incoming : '$prev\n$incoming';
+      }
+
+      switch (targetDraftId) {
+        case 'batch_stakeout':
+          fields['targets'] = mergeLines('targets', pointLines);
+        case 'area':
+        case 'curve_inverse':
+          fields['points'] = mergeLines('points', pointLines);
+        case 'cass_dat':
+          final cassLines = [
+            for (final pt in filteredPoints)
+              '${pt.name},${pt.layer ?? ''},${pt.y.toStringAsFixed(3)},${pt.x.toStringAsFixed(3)},${(pt.z ?? 0).toStringAsFixed(3)}',
+          ].join('\n');
+          fields['input'] = mergeLines('input', cassLines);
+        case 'traverse':
+          fields['sx'] = fLen(filteredPoints.first.x);
+          fields['sy'] = fLen(filteredPoints.first.y);
+          if (filteredPoints.length >= 2) {
+            fields['ex'] = fLen(filteredPoints.last.x);
+            fields['ey'] = fLen(filteredPoints.last.y);
+          }
+      }
+      await drafts.applyExternalFields(
+        targetDraftId,
+        fields,
+        replace: false,
+      );
+    }
   }
 
+  if (!context.mounted) return filteredPoints.length;
   final livePlot = LivePlotScope.maybeRead(context);
   if (livePlot != null && filteredPoints.isNotEmpty) {
     final plotPoints = [
@@ -2132,7 +2473,9 @@ Future<int> _applyLevelingImport(
       if (data.kBack != null && data.kFront != null) {
         final kb = data.kBack!.round();
         final kf = data.kFront!.round();
-        if (kb == 4787 && kf == 4687) {
+        if (kb == 0 && kf == 0) {
+          nextFields['electronic'] = 'true';
+        } else if (kb == 4787 && kf == 4687) {
           nextFields['rodMode'] = 'back4787Front4687';
         } else if (kb == 4687 && kf == 4687) {
           nextFields['rodMode'] = 'same4687';

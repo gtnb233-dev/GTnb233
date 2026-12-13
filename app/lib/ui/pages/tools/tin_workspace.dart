@@ -3,6 +3,8 @@ import 'package:survey_core/survey_core.dart';
 
 import '../../../export/export_service.dart';
 import '../../../engine/rust_bridge.dart';
+import '../../../engine/latest_calculation.dart';
+import 'earthwork_jobs.dart';
 import '../../../l10n/survey_strings.dart';
 import '../../../state/drafts.dart';
 import '../../../state/live_plot_controller.dart';
@@ -46,10 +48,13 @@ class TinWorkspaceController extends ChangeNotifier {
   TinEarthworkResult? get result => _result;
   String? get error => _error;
 
-  Iterable<List<String>> _triples(String text) => text
-      .split(RegExp(r'\r?\n'))
-      .where((line) => line.trim().isNotEmpty)
-      .map((line) => line.trim().split(RegExp(r'[,，\s]+')));
+  TinWorkspaceController({LatestCalculation? jobs})
+      : _jobs = jobs ?? LatestCalculation(),
+        _ownsJobs = jobs == null;
+
+  final LatestCalculation _jobs;
+  final bool _ownsJobs;
+  bool _disposed = false;
 
   void loadSample(BuildContext context) {
     points.text = pointsDefault;
@@ -60,7 +65,7 @@ class TinWorkspaceController extends ChangeNotifier {
 
   Future<void> pickControlPoint(BuildContext context) async {
     final pt = await showControlPointPicker(context);
-    if (pt == null || !context.mounted) return;
+    if (pt == null || _disposed || !context.mounted) return;
     final line = '${fmt(pt.x, 3)},${fmt(pt.y, 3)},${fmt(pt.h ?? 0, 3)}';
     final cur = points.text.trimRight();
     points.text = cur.isEmpty ? line : '$cur\n$line';
@@ -68,102 +73,73 @@ class TinWorkspaceController extends ChangeNotifier {
   }
 
   void calculate(BuildContext context, {bool notify = false}) {
-    if (!context.mounted) return;
-    if (points.text.trim().isEmpty &&
-        triangles.text.trim().isEmpty &&
-        height.text.trim().isEmpty) {
-      _result = null;
-      _error = null;
-      _plot = const [];
-      _edges = const [];
-      notifyListeners();
+    if (_disposed || !context.mounted) return;
+    onInputChanged('');
+    final input =
+        (points: points.text, triangles: triangles.text, height: height.text);
+    if (input.points.trim().isEmpty &&
+        input.triangles.trim().isEmpty &&
+        input.height.trim().isEmpty) {
       return;
     }
-    try {
-      final parsedPoints = _triples(points.text).map((v) {
-        if (v.length != 3) throw const FormatException();
-        final numbers = v.map(double.parse).toList();
-        if (numbers.any((v) => !v.isFinite)) throw const FormatException();
-        return TinPoint3D(x: numbers[0], y: numbers[1], z: numbers[2]);
-      }).toList();
-      final faces = _triples(triangles.text).map((v) {
-        if (v.length != 3) throw const FormatException();
-        final indices = v.map((v) => int.parse(v) - 1).toList();
-        if (indices.toSet().length != 3 ||
-            indices.any((i) => i < 0 || i >= parsedPoints.length)) {
-          throw const FormatException();
+    bool current() =>
+        !_disposed &&
+        context.mounted &&
+        points.text == input.points &&
+        triangles.text == input.triangles &&
+        height.text == input.height;
+    _jobs.submit<TinOutput>(
+      work: () => SurveyHybridEngine.runInBackground(input, solveTin),
+      accept: (output) {
+        if (!current()) return;
+        _result = output.result;
+        _plot = output.plot;
+        _edges = output.edges;
+        notifyListeners();
+        if (!context.mounted ||
+            !TickerMode.of(context) ||
+            ModalRoute.of(context)?.isActive == false) {
+          return;
         }
-        return (indices[0], indices[1], indices[2]);
-      }).toList();
-      final designHeight = double.parse(height.text);
-      if (faces.isEmpty || !designHeight.isFinite) {
-        throw const FormatException();
-      }
-      final res = SurveyHybridEngine.instance
-          .computeTinVolume(parsedPoints, faces, designHeight);
-      final plotPts = [
-        for (var i = 0; i < parsedPoints.length; i++)
-          PlotPoint(
-            x: parsedPoints[i].x,
-            y: parsedPoints[i].y,
-            label: '${i + 1}',
-            draggable: false,
+        LivePlotScope.maybeRead(context)?.updateSnapshot(
+          LivePlotSnapshot(
+            title: _tl(context, '土方 TIN', 'TIN Earthwork'),
+            sourceToolId: 'tin',
+            sourceLabel:
+                _tl(context, 'TIN 三角网土方', 'TIN Triangulated Earthwork'),
+            surveyNorthUp: true,
+            unit: 'm',
+            points: output.points,
+            lines: output.lines,
           ),
-      ];
-      final edges = [
-        for (final (a, b, c) in faces) ...[
-          PlotLine(from: plotPts[a], to: plotPts[b]),
-          PlotLine(from: plotPts[b], to: plotPts[c]),
-          PlotLine(from: plotPts[c], to: plotPts[a]),
-        ],
-      ];
-      _result = res;
-      _error = null;
-      _plot = plotPts;
-      _edges = edges;
-      notifyListeners();
-
-      final snapPts = [
-        for (final p in plotPts)
-          LivePlotPointData(x: p.x, y: p.y, label: p.label, draggable: false),
-      ];
-      LivePlotScope.maybeRead(context)?.updateSnapshot(
-        LivePlotSnapshot(
-          title: _tl(context, '土方 TIN', 'TIN Earthwork'),
-          sourceToolId: 'tin',
-          sourceLabel: _tl(context, 'TIN 三角网土方', 'TIN Triangulated Earthwork'),
-          surveyNorthUp: true,
-          unit: 'm',
-          points: snapPts,
-          lines: [
-            for (final (a, b, c) in faces) ...[
-              LivePlotLineData(from: snapPts[a], to: snapPts[b]),
-              LivePlotLineData(from: snapPts[b], to: snapPts[c]),
-              LivePlotLineData(from: snapPts[c], to: snapPts[a]),
-            ],
-          ],
-        ),
-      );
-      if (notify) {
-        SurveyToast.calcSuccess(
-          context,
-          _tl(context, 'TIN 土方计算成功', 'TIN volume calculated'),
         );
-      }
-    } on FormatException {
-      _error = _tl(
-        context,
-        '请检查点坐标、设计高程与三角形点序号',
-        'Check point coordinates, design elevation, and triangle vertex indices',
-      );
-      _result = null;
-      _plot = const [];
-      _edges = const [];
-      notifyListeners();
-    }
+        if (notify) {
+          SurveyToast.calcSuccess(
+            context,
+            _tl(context, 'TIN 土方计算成功', 'TIN volume calculated'),
+          );
+        }
+      },
+      onError: (error, stack) {
+        if (!current()) return;
+        if (error is! FormatException) {
+          debugPrint('TIN calculation failed: $error\n$stack');
+        }
+        _error = error is FormatException
+            ? _tl(
+                context,
+                '请检查点坐标、设计高程与三角形点序号',
+                'Check point coordinates, design elevation, and triangle vertex indices',
+              )
+            : _tl(context, '土方计算失败，请检查输入',
+                'Volume calculation failed. Check the input.');
+        notifyListeners();
+      },
+    );
   }
 
   void onInputChanged(String _) {
+    _jobs.cancel();
     if (_result == null && _error == null) return;
     _result = null;
     _error = null;
@@ -205,6 +181,8 @@ class TinWorkspaceController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    if (_ownsJobs) _jobs.dispose();
     points.dispose();
     triangles.dispose();
     height.dispose();
@@ -414,14 +392,15 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
       };
 
   @override
-  Map<String, String> get draftDefaults => const {};
-
-  @override
   void didChangeDependencies() {
     if (DraftScope.maybeRead(context) != null) {
       super.didChangeDependencies();
     }
   }
+
+  @override
+  void onDraftRestored(Map<String, String> snapshot) =>
+      _ctrl.calculate(context);
 
   @override
   void initState() {
@@ -431,8 +410,8 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
 
   @override
   void dispose() {
-    _ctrl.dispose();
     super.dispose();
+    _ctrl.dispose();
   }
 
   @override
@@ -455,18 +434,13 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
         'Horizontal design plane · Triangulated prism method',
       ),
       toolbar: DraftScope.maybeRead(context) != null
-          ? PageActions(
-              pageId: draftPageId,
+          ? PageActions.forDraft(
+              this,
+              refresh: () => _ctrl.calculate(context),
+              refreshHistory: true,
+              showUnitSelector: false,
               buildTable: () => _ctrl.exportTable(context),
-              onUndo: canUndo ? undoDraft : null,
-              onRedo: canRedo ? redoDraft : null,
-              canUndo: canUndo,
-              canRedo: canRedo,
               onLoadSample: () => _ctrl.loadSample(context),
-              onClear: () {
-                clearDraft();
-                _ctrl.calculate(context);
-              },
             )
           : null,
       sideVisual: TinWorkspaceSidePanel(controller: _ctrl),

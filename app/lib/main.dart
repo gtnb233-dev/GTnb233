@@ -13,6 +13,7 @@ import 'platform/native_bridge_contract.dart';
 import 'state/control_points.dart';
 import 'state/drafts.dart';
 import 'state/live_plot_controller.dart';
+import 'state/recent_results.dart';
 import 'state/settings.dart';
 import 'theme/app_theme.dart';
 import 'theme/compact_workspace_theme.dart';
@@ -22,6 +23,7 @@ import 'theme/ui_style.dart';
 import 'ui/shell.dart';
 import 'ui/windows/windows_desktop_environment.dart';
 import 'ui/windows/windows_desktop_shell.dart';
+import 'ui/widgets/fps_monitor.dart';
 import 'ui/widgets/startup_reveal.dart';
 import 'ui/widgets/workspace_commands.dart';
 
@@ -108,6 +110,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
       widget.controlPoints ?? ControlPointStore();
   late final LivePlotController _livePlot =
       widget.livePlot ?? LivePlotController();
+  final RecentResultBus _recentResults = RecentResultBus();
 
   @override
   void initState() {
@@ -117,6 +120,9 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
       unawaited(_controlPoints.load());
     }
     _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(NativeWindowBridge.syncDisplayRefreshRate(
+        forceMax: widget.settings.highRefreshRate,
+      )),
       onInactive: () => unawaited(widget.drafts.flushAll()),
       onHide: () => unawaited(widget.drafts.flushAll()),
       onPause: () => unawaited(widget.drafts.flushAll()),
@@ -128,6 +134,10 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
     );
     _appearance = _currentAppearance;
     widget.settings.addListener(_onSettingsChanged);
+    NativeWindowBridge.bindDisplayRefreshRateListener();
+    unawaited(NativeWindowBridge.syncDisplayRefreshRate(
+      forceMax: widget.settings.highRefreshRate,
+    ));
     unawaited(NativeWindowBridge.setStartupTheme(_appearance.$1.name));
     _syncAccent();
     _syncWindowBrightness();
@@ -150,6 +160,7 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.controlPoints == null) _controlPoints.dispose();
     if (widget.livePlot == null) _livePlot.dispose();
+    _recentResults.dispose();
     super.dispose();
   }
 
@@ -216,9 +227,11 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
       store: widget.drafts,
       child: ControlPointScope(
         store: _controlPoints,
-        child: LivePlotScope(
-          controller: _livePlot,
-          child: SettingsScope(
+        child: RecentResultScope(
+          bus: _recentResults,
+          child: LivePlotScope(
+            controller: _livePlot,
+            child: SettingsScope(
             settings: settings,
             child: MaterialApp(
               title: kAppName,
@@ -261,22 +274,28 @@ class _SurveyAppState extends State<SurveyApp> with WidgetsBindingObserver {
                   ),
                   child: DefaultTextHeightBehavior(
                     textHeightBehavior: kSurveyTextHeightBehavior,
-                    child: _desktopEnvironment(WorkspaceCommandsEnabled(
-                      child: widget.coldStart == null
-                          ? child ?? const SizedBox.shrink()
-                          : StartupReveal(
-                              ready: widget.coldStart!,
-                              skip: settings.skipStartupAnimation,
-                              scaleWorkspace: !widget.windowsDesktop,
-                              child: child ?? const SizedBox.shrink(),
-                            ),
-                    )),
+                    child: Builder(
+                      builder: (overlayContext) => SurveyFpsOverlay(
+                        enabled: SettingsScope.of(overlayContext).showFpsOverlay,
+                        child: _desktopEnvironment(WorkspaceCommandsEnabled(
+                          child: widget.coldStart == null
+                              ? child ?? const SizedBox.shrink()
+                              : StartupReveal(
+                                  ready: widget.coldStart!,
+                                  skip: settings.skipStartupAnimation,
+                                  scaleWorkspace: !widget.windowsDesktop,
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
+                        )),
+                      ),
+                    ),
                   ),
                 );
               },
             ),
           ),
         ),
+      ),
       ),
     );
   }
