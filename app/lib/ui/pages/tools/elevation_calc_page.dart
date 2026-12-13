@@ -1010,8 +1010,12 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
             _CalcTopTab.scientific: '科学',
             _CalcTopTab.convert: '换算',
           };
-    // ColorOS 自由浮窗或极窄分屏（< 360dp）自动收敛辅助按钮进设置浮层，确保顶部模式胶囊零挤压、零溢出。
+    // ColorOS 自由浮窗或极窄分屏（< 360dp）自动收敛辅助按钮进设置浮层；
+    // 常规竖屏手机（< 430dp）紧凑排布顶栏图标，确保中英文三段胶囊完整显示零裁切。
     final floatingNarrow = !flatDesktop && maxWidth < 360;
+    final compactTopActions = !flatDesktop && !landscapeMerged && maxWidth < 430;
+    final compactBtn = floatingNarrow || compactTopActions;
+    final actionGap = compactTopActions ? 4.0 : 6.0;
     final showTopImport = !inDesktopShell && !floatingNarrow;
     final showTopHistory = _tab != _CalcTopTab.convert && !floatingNarrow;
 
@@ -1046,7 +1050,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     icon: Icons.arrow_back_ios_new_rounded,
                     tooltip: '返回换算列表',
                     flatDesktop: flatDesktop,
-                    compact: floatingNarrow,
+                    compact: compactBtn,
                     onTap: () {
                       SurveyHaptics.selection(context);
                       setState(() => _subTool = null);
@@ -1058,7 +1062,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     icon: Icons.arrow_back_ios_new_rounded,
                     tooltip: '返回首页',
                     flatDesktop: flatDesktop,
-                    compact: floatingNarrow,
+                    compact: compactBtn,
                     onTap: () {
                       SurveyHaptics.selection(context);
                       widget.onExitToHome!();
@@ -1075,20 +1079,20 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                     icon: Icons.arrow_back_ios_new_rounded,
                     tooltip: '返回',
                     flatDesktop: flatDesktop,
-                    compact: floatingNarrow,
+                    compact: compactBtn,
                     onTap: () {
                       SurveyHaptics.selection(context);
                       Navigator.maybePop(context);
                     },
                   ),
                 if (showTopImport) ...[
-                  if (hasLeadingNav) const SizedBox(width: 6),
+                  if (hasLeadingNav) SizedBox(width: actionGap),
                   _topIconBtn(
                     key: const ValueKey('header-import-btn'),
                     icon: Icons.file_download_outlined,
                     tooltip: '数据导入',
                     flatDesktop: flatDesktop,
-                    compact: floatingNarrow,
+                    compact: compactBtn,
                     onTap: () => showSmartImportFlow(
                       context,
                       targetPageId: draftPageId,
@@ -1097,11 +1101,12 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                 ],
               ],
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: actionGap),
             Expanded(
               child: Center(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
                   child: SurveySegmentedControl<_CalcTopTab>(
                     key: const ValueKey('elevation-calc-mode'),
                     alwaysSlide: true,
@@ -1117,17 +1122,17 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: actionGap),
             if (showTopHistory) ...[
               _topIconBtn(
                 key: const ValueKey('calc-history-btn'),
                 icon: Icons.history_rounded,
                 tooltip: '计算历史',
                 flatDesktop: flatDesktop,
-                compact: floatingNarrow,
+                compact: compactBtn,
                 onTap: () => _showHistorySheet(context),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: actionGap),
             ],
             Builder(
               builder: (anchor) => _topIconBtn(
@@ -1135,7 +1140,7 @@ class _ElevationCalcPageState extends State<ElevationCalcPage>
                 icon: Icons.settings_outlined,
                 tooltip: '设置',
                 flatDesktop: flatDesktop,
-                compact: floatingNarrow,
+                compact: compactBtn,
                 onTap: () => _showSettingsPopover(
                   anchor,
                   showInlineImport: !inDesktopShell && !showTopImport,
@@ -2972,6 +2977,46 @@ class _CalcKeyCapState extends State<_CalcKeyCap>
     }
   }
 
+  /// 使用标准 ASCII 底数+真实上标排版渲染幂函数键帽，避免 Android 17 等系统字体缺少
+  /// Unicode 修饰上标（ʸ U+02B8 / ˣ U+02E3）导致键帽出现空白缺字。
+  static const Map<String, ({String base, String sup})> _kSuperscriptLabels = {
+    'x²': (base: 'x', sup: '2'),
+    'x³': (base: 'x', sup: '3'),
+    'xʸ': (base: 'x', sup: 'y'),
+    'eˣ': (base: 'e', sup: 'x'),
+    '10ˣ': (base: '10', sup: 'x'),
+  };
+
+  Widget _buildKeyLabel(String label, TextStyle style) {
+    final supSpec = _kSuperscriptLabels[label];
+    if (supSpec != null) {
+      final baseSize = style.fontSize ?? widget.fontSize;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(supSpec.base, maxLines: 1, style: style),
+          Transform.translate(
+            offset: Offset(0.5, -baseSize * 0.14),
+            child: Text(
+              supSpec.sup,
+              maxLines: 1,
+              style: style.copyWith(
+                fontSize: baseSize * 0.64,
+                height: 1.0,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Text(
+      label,
+      maxLines: 1,
+      style: style,
+    );
+  }
+
   Widget _buildPillBody({
     required BuildContext context,
     required ({Color bg, Color pressedBg, Color fg, Color? border}) palette,
@@ -2986,6 +3031,18 @@ class _CalcKeyCapState extends State<_CalcKeyCap>
             : widget.fontSize;
     final radius =
         BorderRadius.circular(widget.flatDesktop ? Radii.chip : Radii.pill);
+    final labelStyle = TextStyle(
+      fontSize: effectiveFont,
+      letterSpacing: spec.label == '°′″' ? 1.0 : null,
+      fontWeight: spec.role == _KeyRole.accentOp ||
+              spec.role == _KeyRole.utility ||
+              spec.highlighted ||
+              spec.label == '°′″'
+          ? FontWeight.w600
+          : FontWeight.w500,
+      color: palette.fg,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -3005,22 +3062,7 @@ class _CalcKeyCapState extends State<_CalcKeyCap>
             fit: BoxFit.scaleDown,
             child: spec.icon != null
                 ? Icon(spec.icon, size: effectiveFont * 1.04, color: palette.fg)
-                : Text(
-                    spec.label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: effectiveFont,
-                      letterSpacing: spec.label == '°′″' ? 1.0 : null,
-                      fontWeight: spec.role == _KeyRole.accentOp ||
-                              spec.role == _KeyRole.utility ||
-                              spec.highlighted ||
-                              spec.label == '°′″'
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: palette.fg,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                : _buildKeyLabel(spec.label, labelStyle),
           ),
         ),
       ),

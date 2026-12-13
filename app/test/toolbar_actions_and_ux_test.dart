@@ -304,7 +304,7 @@ void main() {
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     final cardBody =
-        find.descendant(of: row, matching: find.byType(AnimatedContainer)).first;
+        find.descendant(of: row, matching: find.byType(InkWell)).first;
     final gesture = await tester.startGesture(tester.getCenter(row));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));

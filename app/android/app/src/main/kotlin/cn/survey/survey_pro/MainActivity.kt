@@ -191,17 +191,13 @@ class MainActivity : FlutterActivity() {
         val rate = if (forceMaxRefreshRate && hz.isFinite() && hz >= 30f) hz else 0f
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val compatibility = if (rate > 60.5f) {
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
-                } else {
-                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
-                }
-                val changeStrategy = if (rate > 60.5f) {
-                    Surface.CHANGE_FRAME_RATE_ALWAYS
-                } else {
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
-                }
-                surface.setFrameRate(rate, compatibility, changeStrategy)
+                // 交互式 UI 一律使用 DEFAULT 兼容性，避免 FIXED_SOURCE（ExactOrMultiple）
+                // 在 120Hz/165Hz 混频面板上被 SurfaceFlinger 插入节拍掉帧。
+                surface.setFrameRate(
+                    rate,
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+                )
             } else {
                 surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
             }
@@ -218,7 +214,18 @@ class MainActivity : FlutterActivity() {
 
     private fun applyViewRequestedFrameRate(view: View?, highPriority: Boolean) {
         if (Build.VERSION.SDK_INT < 35 || view == null) return
-        val rate = if (highPriority) VIEW_FRAME_RATE_CATEGORY_HIGH else Float.NaN
+        // 部分 Android 15-17 高刷设备（如 165Hz 平板）将 CATEGORY_HIGH 映射为 90Hz，
+        // 若面板本身支持 >95Hz，改为申请原生目标刷或释放限制（NaN）以避免被反锁 90Hz。
+        val activeHz = currentActivityDisplay()?.refreshRate ?: 60f
+        val rate = if (!highPriority) {
+            Float.NaN
+        } else if (forceMaxRefreshRate && targetFrameRateHz > 95f) {
+            targetFrameRateHz
+        } else if (activeHz > 95f) {
+            Float.NaN
+        } else {
+            VIEW_FRAME_RATE_CATEGORY_HIGH
+        }
         runCatching {
             setRequestedFrameRateMethod?.invoke(view, rate)
         }

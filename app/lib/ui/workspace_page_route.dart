@@ -293,7 +293,7 @@ class _ToolStack extends StatelessWidget {
         builder: (context, entries, _) => WorkspacePageDeck(
           pages: {for (final entry in entries) entry.key: entry.page},
           active: entries.last.key,
-          duration: const Duration(milliseconds: 210),
+          duration: const Duration(milliseconds: 135),
           opaqueSwitch: true,
         ),
       );
@@ -340,7 +340,7 @@ class _WorkspacePageDeckState extends State<WorkspacePageDeck>
   double get _curveProgress => workspaceMotionCurve.transform(_motion.value);
 
   double get _opacity => widget.opaqueSwitch
-      ? _curveProgress.clamp(0.0, 1.0)
+      ? (0.72 + 0.28 * _curveProgress).clamp(0.0, 1.0)
       : _showOutgoing
           ? _startOpacity * _outgoingOpacity(_motion.value)
           : _outgoing == null

@@ -91,9 +91,10 @@ class _SurfaceCardState extends State<SurfaceCard> {
           )
         : baseBorder;
     final compact = usesWorkspaceControls(context);
+    final radiusBorder = BorderRadius.circular(widget.radius);
     final decoration = BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(widget.radius),
+      borderRadius: radiusBorder,
       // 桌面端与安卓端统一保留 1px 细线描边，确保深色 Graphite 卡片层次清晰。
       border: Border.fromBorderSide(border),
       boxShadow: [
@@ -112,29 +113,40 @@ class _SurfaceCardState extends State<SurfaceCard> {
       return Container(
         margin: widget.margin,
         decoration: decoration,
-        clipBehavior: Clip.antiAlias,
+        // 有内边距的卡片免除每帧抗锯齿圆角模板裁剪（MSAA stencil），仅零内边距列表卡保留硬裁剪。
+        clipBehavior:
+            widget.padding == EdgeInsets.zero ? Clip.hardEdge : Clip.none,
         child: content,
       );
     }
     final android = WorkspaceHost.isAndroid(context);
-    final innerCard = AnimatedContainer(
-      duration:
-          android || reduceMotion ? Duration.zero : Motion.quick,
-      curve: Motion.ease,
-      margin: widget.margin,
-      decoration: decoration,
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () {
-            SurveyHaptics.selection(context);
-            widget.onTap?.call();
-          },
-          child: content,
-        ),
+    final inkChild = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: radiusBorder,
+        onTap: () {
+          SurveyHaptics.selection(context);
+          widget.onTap?.call();
+        },
+        child: content,
       ),
     );
+    final innerCard = android || reduceMotion
+        ? Container(
+            margin: widget.margin,
+            decoration: decoration,
+            clipBehavior:
+                widget.padding == EdgeInsets.zero ? Clip.hardEdge : Clip.none,
+            child: inkChild,
+          )
+        : AnimatedContainer(
+            duration: Motion.quick,
+            curve: Motion.ease,
+            margin: widget.margin,
+            decoration: decoration,
+            clipBehavior: Clip.antiAlias,
+            child: inkChild,
+          );
     final card = android
         ? innerCard
         : MouseRegion(

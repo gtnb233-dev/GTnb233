@@ -19,22 +19,24 @@ class HomeAllToolsSection extends StatefulWidget {
   State<HomeAllToolsSection> createState() => _HomeAllToolsSectionState();
 }
 
-class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
-  bool _expanded = true;
-  ToolGroup? _selectedGroup;
+/// 头部控制栏与分类胶囊（供 [HomeAllToolsSection] 与首页懒加载 Sliver 共用）。
+class HomeAllToolsControls extends StatelessWidget {
+  const HomeAllToolsControls({
+    super.key,
+    required this.expanded,
+    required this.selectedGroup,
+    required this.onToggleExpanded,
+    required this.onSelectGroup,
+  });
+
+  final bool expanded;
+  final ToolGroup? selectedGroup;
+  final VoidCallback onToggleExpanded;
+  final ValueChanged<ToolGroup?> onSelectGroup;
 
   @override
   Widget build(BuildContext context) {
-    final settings = SettingsScope.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final starColor = IosColors.orange(theme.brightness);
-    final pinnedSet = settings.pinnedTools.toSet();
-
-    final visibleTools = _selectedGroup == null
-        ? kTools
-        : kTools.where((t) => t.group == _selectedGroup).toList();
-
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -59,7 +61,7 @@ class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
               key: const ValueKey('home-inline-tools-toggle'),
               onPressed: () {
                 SurveyHaptics.selection(context);
-                setState(() => _expanded = !_expanded);
+                onToggleExpanded();
               },
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -69,19 +71,19 @@ class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               icon: Icon(
-                _expanded
+                expanded
                     ? Icons.keyboard_arrow_up_rounded
                     : Icons.keyboard_arrow_down_rounded,
                 size: 16,
               ),
               label: Text(
-                context.tr(_expanded ? '收起' : '展开全部'),
+                context.tr(expanded ? '收起' : '展开全部'),
                 style: const TextStyle(fontSize: 12),
               ),
             ),
           ],
         ),
-        if (_expanded) ...[
+        if (expanded) ...[
           const SizedBox(height: Insets.s),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -94,10 +96,10 @@ class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
                     style: const TextStyle(fontSize: 12),
                   ),
                   visualDensity: VisualDensity.compact,
-                  selected: _selectedGroup == null,
+                  selected: selectedGroup == null,
                   onSelected: (_) {
                     SurveyHaptics.selection(context);
-                    setState(() => _selectedGroup = null);
+                    onSelectGroup(null);
                   },
                 ),
                 for (final group in ToolGroup.values) ...[
@@ -107,7 +109,7 @@ class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
                     avatar: Icon(
                       group.icon,
                       size: 14,
-                      color: _selectedGroup == group
+                      color: selectedGroup == group
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
                     ),
@@ -116,19 +118,107 @@ class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     visualDensity: VisualDensity.compact,
-                    selected: _selectedGroup == group,
+                    selected: selectedGroup == group,
                     onSelected: (_) {
                       SurveyHaptics.selection(context);
-                      setState(
-                        () => _selectedGroup =
-                            _selectedGroup == group ? null : group,
-                      );
+                      onSelectGroup(selectedGroup == group ? null : group);
                     },
                   ),
                 ],
               ],
             ),
           ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 按行懒加载的首页「全部工具」Sliver 网格，仅构建视口附近卡片，避免首页一次性挂载 23 张卡造成滚动掉帧。
+Widget buildHomeAllToolsSliver(
+  BuildContext context, {
+  required double width,
+  required ToolGroup? selectedGroup,
+  required AppSettings settings,
+}) {
+  final visibleTools = selectedGroup == null
+      ? kTools
+      : kTools.where((t) => t.group == selectedGroup).toList();
+  final pinnedSet = settings.pinnedTools.toSet();
+  final starColor = IosColors.orange(Theme.of(context).brightness);
+  final cols = width >= 660 ? 4 : (width >= 460 ? 3 : 2);
+  final textScale =
+      MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+  final cardHeight = 68.0 + 38.0 * textScale;
+  final rowCount = (visibleTools.length + cols - 1) ~/ cols;
+
+  return SliverList.builder(
+    addAutomaticKeepAlives: false,
+    itemCount: rowCount,
+    itemBuilder: (rowContext, rowIndex) {
+      final i = rowIndex * cols;
+      final slice = visibleTools.sublist(
+        i,
+        (i + cols).clamp(0, visibleTools.length),
+      );
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: i + cols < visibleTools.length ? 8 : 0,
+        ),
+        child: SizedBox(
+          height: cardHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var c = 0; c < cols; c++) ...[
+                if (c > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: c < slice.length
+                      ? _InlineToolCard(
+                          key: ValueKey('home-all-tool-${slice[c].id}'),
+                          tool: slice[c],
+                          pinned: pinnedSet.contains(slice[c].id),
+                          starColor: starColor,
+                          onTap: () => openTool(rowContext, slice[c]),
+                          onTogglePin: () =>
+                              settings.togglePinnedTool(slice[c].id),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _HomeAllToolsSectionState extends State<HomeAllToolsSection> {
+  bool _expanded = true;
+  ToolGroup? _selectedGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = SettingsScope.of(context);
+    final theme = Theme.of(context);
+    final starColor = IosColors.orange(theme.brightness);
+    final pinnedSet = settings.pinnedTools.toSet();
+
+    final visibleTools = _selectedGroup == null
+        ? kTools
+        : kTools.where((t) => t.group == _selectedGroup).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HomeAllToolsControls(
+          expanded: _expanded,
+          selectedGroup: _selectedGroup,
+          onToggleExpanded: () => setState(() => _expanded = !_expanded),
+          onSelectGroup: (group) => setState(() => _selectedGroup = group),
+        ),
+        if (_expanded) ...[
           const SizedBox(height: Insets.s),
           LayoutBuilder(
             builder: (context, bounds) {

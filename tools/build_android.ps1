@@ -1,5 +1,6 @@
 param(
     [switch]$IncludeLegacyArm32 = $true,
+    [switch]$IncludeX86_64 = $false,
     [switch]$DebugApk
 )
 
@@ -25,13 +26,16 @@ if ($env:JAVA_HOME) {
     $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 }
 
-$targets = if ($IncludeLegacyArm32) { 'android-arm64,android-arm' } else { 'android-arm64' }
+$targetList = @('android-arm64')
+if ($IncludeLegacyArm32) { $targetList += 'android-arm' }
+if ($IncludeX86_64) { $targetList += 'android-x64' }
+$targets = $targetList -join ','
 $symbolsDir = 'build/app/outputs/symbols'
 
 $previousGradleOpts = $env:GRADLE_OPTS
 Push-Location $appDir
 try {
-    # Flutter 可能优先选用 Android Studio 的 JBR 25，Gradle 8.13 需要兼容的构建 JDK。
+    # Force Gradle 8.13 to use compatible JDK 21 instead of bundled JBR 25.
     if ($env:JAVA_HOME -and $previousGradleOpts -notmatch '-Dorg\.gradle\.java\.home=') {
         $jdk = $env:JAVA_HOME.Replace('\', '/').TrimEnd('/')
         $env:GRADLE_OPTS = "$previousGradleOpts -Dorg.gradle.java.home=`"$jdk`""

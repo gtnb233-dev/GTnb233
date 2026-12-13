@@ -17,6 +17,8 @@ import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/pages/tools/control_points_page.dart';
 import 'package:survey_pro/ui/pages/tools/elevation_calc_page.dart';
 import 'package:survey_pro/ui/pages/tools/four_order_leveling.dart';
+import 'package:survey_pro/ui/widgets/foundation.dart';
+import 'package:survey_pro/ui/widgets/fps_monitor.dart';
 import 'package:survey_pro/ui/widgets/haptics.dart';
 import 'package:survey_pro/ui/widgets/liquid_glass.dart';
 import 'package:survey_pro/ui/widgets/survey_charts.dart';
@@ -594,6 +596,96 @@ void main() {
       expect(livePlot.current?.sourceToolId, 'control_points');
       expect(livePlot.sourceKind, LivePlotSourceKind.controlPoints);
       expect(tester.takeException(), isNull);
+    });
+
+    test('SurveyFpsMonitor 剔除静止空档准确还原 165Hz 活跃帧率且孤立帧不报 1 FPS', () {
+      // 两段 165Hz 滑动（间隔 6060us）中间夹 650ms 静止空档，FPS 仍应接近 165 而非 30。
+      final samples = <({int vsyncUs, double buildMs, double rasterMs})>[
+        for (var i = 0; i < 6; i++)
+          (vsyncUs: 1000000 + i * 6061, buildMs: 0.8, rasterMs: 3.2),
+        for (var i = 0; i < 6; i++)
+          (vsyncUs: 1680000 + i * 6061, buildMs: 0.9, rasterMs: 3.1),
+      ];
+      final active = SurveyFpsMonitor.computeStatsFromRaw(samples);
+      expect(active, isNotNull);
+      expect(active!.fps, closeTo(165.0, 1.5));
+      expect(active.avgIntervalMs, closeTo(6.06, 0.1));
+      expect(active.avgTotalMs, closeTo(3.15, 0.1));
+
+      // 仅两帧且相距 900ms（静止误触发场景）应返回 null，绝不误报 1 FPS。
+      final idleOnly = SurveyFpsMonitor.computeStatsFromRaw(const [
+        (vsyncUs: 1000000, buildMs: 0.5, rasterMs: 2.0),
+        (vsyncUs: 1900000, buildMs: 0.5, rasterMs: 2.0),
+      ]);
+      expect(idleOnly, isNull);
+    });
+
+    testWidgets('冷态 SurfaceCard 首次单击即刻触发 onTap（SpringPress 绝不吞触或延迟）',
+        (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: _wrapPage(
+            Center(
+              child: SurfaceCard(
+                key: const ValueKey('cold-surface-card'),
+                onTap: () => taps++,
+                child: const Text('测试工具卡'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // 模拟真实手指按压停留 40ms 后抬起（跨帧）：必须一次触发，不可因重挂载丢失手势。
+      final center = tester.getCenter(find.byKey(const ValueKey('cold-surface-card')));
+      final g = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('切换 SurveyFpsOverlay 开关不重挂载子树（不把用户从设置页踢回首页）',
+        (tester) async {
+      var initCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyFpsOverlay(
+            enabled: false,
+            child: _CountingChild(onInit: () => initCount++),
+          ),
+        ),
+      );
+      expect(initCount, 1);
+      expect(find.byKey(const ValueKey('fps-monitor-overlay')), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyFpsOverlay(
+            enabled: true,
+            child: _CountingChild(onInit: () => initCount++),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(initCount, 1);
+      expect(find.byKey(const ValueKey('fps-monitor-overlay')), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyFpsOverlay(
+            enabled: false,
+            child: _CountingChild(onInit: () => initCount++),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(initCount, 1);
+      expect(find.byKey(const ValueKey('fps-monitor-overlay')), findsNothing);
     });
   });
 }

@@ -2337,8 +2337,12 @@ class _LevelingClosedLoopPainter extends CustomPainter {
       _drawArrowAt(canvas, arrowPos, tangent, edgeColor);
 
       final midAngle = startAngle + sweep * 0.5;
-      final labelPos =
-          _pointOnCircle(center, r + (compactEdges ? 14 : 18), midAngle);
+      final horizontalPad = (compactEdges ? 10.0 : 18.0) * math.cos(midAngle).abs();
+      final labelPos = _pointOnCircle(
+        center,
+        r + (compactEdges ? 14 : 18) + horizontalPad,
+        midAngle,
+      );
       final hasDiff = i < stationDiffsMm.length;
       final hasCorr = i < correctionsMm.length;
       final edgeText = hasDiff && hasCorr
@@ -2378,8 +2382,12 @@ class _LevelingClosedLoopPainter extends CustomPainter {
       final tangent = Offset(-math.sin(arrowAngle), math.cos(arrowAngle));
       _drawArrowAt(canvas, arrowPos, tangent, scheme.tertiary);
       final midAngle = closeStart + sweep * 0.5;
-      final labelPos =
-          _pointOnCircle(center, r + (compactEdges ? 14 : 18), midAngle);
+      final horizontalPad = (compactEdges ? 10.0 : 18.0) * math.cos(midAngle).abs();
+      final labelPos = _pointOnCircle(
+        center,
+        r + (compactEdges ? 14 : 18) + horizontalPad,
+        midAngle,
+      );
       _paintText(
         canvas,
         closureLabel,

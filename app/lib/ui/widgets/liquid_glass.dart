@@ -223,18 +223,46 @@ class SpringPress extends StatefulWidget {
   State<SpringPress> createState() => _SpringPressState();
 }
 
-class _SpringPressState extends State<SpringPress> {
-  bool _pressed = false;
+class _SpringPressState extends State<SpringPress>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
 
-  void _setPressed(bool v) {
-    if (_pressed == v || !mounted) return;
-    setState(() => _pressed = v);
+  AnimationController _ensureController() {
+    return _controller ??= AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      reverseDuration: Motion.exit,
+    );
+  }
+
+  void _pressDown() {
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final created = _controller == null;
+    final ctrl = _ensureController();
+    ctrl.duration = widget.duration;
+    if (created) {
+      // 仅切换 AnimatedBuilder 的 listenable 引用，子树结构保持绝对不变，
+      // 避免按下瞬间重挂载内层 InkWell 而吞掉首次点击。
+      setState(() {});
+    }
+    ctrl.forward();
+  }
+
+  void _pressUp() {
+    if (!mounted) return;
+    _controller?.reverse();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return widget.child;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final inner = widget.onTap == null
         ? widget.child
         : GestureDetector(
@@ -242,17 +270,29 @@ class _SpringPressState extends State<SpringPress> {
             onTap: widget.onTap,
             child: widget.child,
           );
+    final ctrl = _controller;
+    // 固定 Listener -> AnimatedBuilder -> Transform.scale -> inner 结构：
+    // 静止与滚动时使用静态 kAlwaysDismissedAnimation 零控制器分配，按下时永不重挂载子手势识别器。
     return Listener(
-      onPointerDown: (_) => _setPressed(true),
-      onPointerUp: (_) => _setPressed(false),
-      onPointerCancel: (_) => _setPressed(false),
-      child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? widget.scaleDown : 1.0,
-        duration: reduceMotion
-            ? Duration.zero
-            : (_pressed ? widget.duration : Motion.exit),
-        curve: _pressed ? Motion.ease : Motion.exitCurve,
+      onPointerDown: (_) => _pressDown(),
+      onPointerUp: (_) => _pressUp(),
+      onPointerCancel: (_) => _pressUp(),
+      child: AnimatedBuilder(
+        animation: ctrl ?? kAlwaysDismissedAnimation,
         child: inner,
+        builder: (context, child) {
+          final v = ctrl?.value ?? 0.0;
+          final double scale;
+          if (v <= 0.0 || ctrl == null) {
+            scale = 1.0;
+          } else {
+            final curve = ctrl.status == AnimationStatus.reverse
+                ? Motion.exitCurve
+                : Motion.ease;
+            scale = 1.0 - (1.0 - widget.scaleDown) * curve.transform(v);
+          }
+          return Transform.scale(scale: scale, child: child);
+        },
       ),
     );
   }

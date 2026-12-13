@@ -43,7 +43,10 @@ Future<void> openTool(
   final name = 'tool/${tool.id}';
   final desktop = WindowsNavigationScope.read(context);
   if (desktop != null) {
+    // 将频次计数与 SharedPreferences 落盘延后至首帧之后，避免点击瞬间同步触发首页与侧栏重绘。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(settings.setLastTool(tool.id, draftId: resume));
+  });
     desktop.open(name, resume, (_) => toolPage(tool, draftId: resume));
     return;
   }
@@ -60,7 +63,10 @@ Future<void> openTool(
     return;
   }
 
-  unawaited(settings.setLastTool(tool.id, draftId: resume));
+  // 将频次计数与 SharedPreferences 落盘延后至首帧之后，避免点击瞬间同步触发首页与侧栏重绘。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(settings.setLastTool(tool.id, draftId: resume));
+  });
   // 遵循「选择工具后自动收起侧边栏」开关（默认关闭，方便连续切换工具）。
   if (workspaceIsAndroidTablet(context) &&
       settings.sidebarAutoCollapse &&

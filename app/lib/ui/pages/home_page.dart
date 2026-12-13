@@ -17,7 +17,7 @@ import '../widgets/widgets.dart';
 import '../widgets/workspace_commands.dart';
 import '../widgets/workspace_sidebar_control.dart';
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.onNavigate,
@@ -30,10 +30,18 @@ class HomePage extends StatelessWidget {
   final VoidCallback? onLivePlot;
 
   @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  bool _allToolsExpanded = true;
+  ToolGroup? _selectedToolGroup;
+
+  @override
   Widget build(BuildContext context) {
     final settings = SettingsScope.of(context);
     return ListenableBuilder(
-      listenable: settings.toolUsage,
+      listenable: settings.toolCatalog,
       builder: (context, _) => _buildContent(context, settings),
     );
   }
@@ -90,13 +98,13 @@ class HomePage extends StatelessWidget {
           },
           icon: const OutlineSymbol(Icons.file_upload_outlined),
         ),
-        if (onLivePlot != null)
+        if (widget.onLivePlot != null)
           IconButton(
             key: const ValueKey('workspace-liveplot-toggle'),
             tooltip: 'LivePlot',
             onPressed: () {
               SurveyHaptics.selection(context);
-              onLivePlot!();
+              widget.onLivePlot!();
             },
             icon: const OutlineSymbol(Icons.polyline_outlined),
           ),
@@ -105,11 +113,85 @@ class HomePage extends StatelessWidget {
             tooltip: context.tr('设置'),
             onPressed: () {
               SurveyHaptics.selection(context);
-              onOpenSettings();
+              widget.onOpenSettings();
             },
             icon: const OutlineSymbol(Icons.more_horiz),
           ),
       ],
+      contentSliver: (width) => SliverMainAxisGroup(
+        slivers: [
+          if (_allToolsExpanded)
+            buildHomeAllToolsSliver(
+              context,
+              width: width,
+              selectedGroup: _selectedToolGroup,
+              settings: settings,
+            ),
+          if (recentDraftIds.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: Insets.l),
+                  const SectionHeader(title: '最近草稿与手簿'),
+                  const SizedBox(height: Insets.xs),
+                  SurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < recentDraftIds.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 0.5,
+                              thickness: 0.5,
+                              indent: 16,
+                              endIndent: 16,
+                              color:
+                                  scheme.outlineVariant.withValues(alpha: 0.35),
+                            ),
+                          Builder(builder: (context) {
+                            final id = recentDraftIds.elementAt(i);
+                            final savedAt = drafts?.savedAt(id);
+                            final t = toolById(id.split('/').first);
+                            return ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 2,
+                              ),
+                              leading: Icon(
+                                t?.icon ?? Icons.description_outlined,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              title: Text(
+                                draftTitle(context, drafts, id),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              trailing: Text(
+                                formatRelativeDraftTime(context, savedAt),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              onTap: () => openWorkspaceDraft(context, id),
+                            );
+                          }),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
       children: [
         // Hero 继续上次主卡（零重复、单步进入）
         SurfaceCard(
@@ -245,7 +327,7 @@ class HomePage extends StatelessWidget {
               key: const ValueKey('home-tool-library'),
               onPressed: () {
                 SurveyHaptics.selection(context);
-                onNavigate(3);
+                widget.onNavigate(3);
               },
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -306,63 +388,13 @@ class HomePage extends StatelessWidget {
           },
         ),
         const SizedBox(height: Insets.l),
-        const HomeAllToolsSection(),
-        if (recentDraftIds.isNotEmpty) ...[
-          const SizedBox(height: Insets.l),
-          const SectionHeader(title: '最近草稿与手簿'),
-          const SizedBox(height: Insets.xs),
-          SurfaceCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (var i = 0; i < recentDraftIds.length; i++) ...[
-                  if (i > 0)
-                    Divider(
-                      height: 0.5,
-                      thickness: 0.5,
-                      indent: 16,
-                      endIndent: 16,
-                      color: scheme.outlineVariant.withValues(alpha: 0.35),
-                    ),
-                  Builder(builder: (context) {
-                    final id = recentDraftIds.elementAt(i);
-                    final savedAt = drafts?.savedAt(id);
-                    final t = toolById(id.split('/').first);
-                    return ListTile(
-                      dense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 2,
-                      ),
-                      leading: Icon(
-                        t?.icon ?? Icons.description_outlined,
-                        size: 18,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      title: Text(
-                        draftTitle(context, drafts, id),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      trailing: Text(
-                        formatRelativeDraftTime(context, savedAt),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      onTap: () => openWorkspaceDraft(context, id),
-                    );
-                  }),
-                ],
-              ],
-            ),
-          ),
-        ],
+        HomeAllToolsControls(
+          expanded: _allToolsExpanded,
+          selectedGroup: _selectedToolGroup,
+          onToggleExpanded: () =>
+              setState(() => _allToolsExpanded = !_allToolsExpanded),
+          onSelectGroup: (group) => setState(() => _selectedToolGroup = group),
+        ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' show FontFeature, FramePhase, FrameTiming;
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,8 @@ class SurveyFpsStats {
     required this.avgBuildMs,
     required this.avgRasterMs,
     required this.sampleCount,
+    this.avgIntervalMs = 0,
+    this.idle = false,
   });
 
   static const empty = SurveyFpsStats(
@@ -21,14 +24,19 @@ class SurveyFpsStats {
     avgBuildMs: 0,
     avgRasterMs: 0,
     sampleCount: 0,
+    avgIntervalMs: 0,
+    idle: true,
   );
 
   final double fps;
   final double avgBuildMs;
   final double avgRasterMs;
   final int sampleCount;
+  final double avgIntervalMs;
+  final bool idle;
 
-  double get avgTotalMs => avgBuildMs + avgRasterMs;
+  /// Flutter UI 与光栅线程流水线并行执行，单帧有效耗时取两线程较大值而非简单相加。
+  double get avgTotalMs => math.max(avgBuildMs, avgRasterMs);
   bool get hasSamples => sampleCount > 0 && fps > 0;
 }
 
@@ -44,6 +52,7 @@ class SurveyFpsMonitor {
   static bool _attached = false;
   static final Queue<_FrameSample> _window = Queue<_FrameSample>();
   static int _lastPublishMs = 0;
+  static bool _hasActiveReading = false;
 
   static void retain() {
     _subscribers++;
@@ -51,6 +60,7 @@ class SurveyFpsMonitor {
       _attached = true;
       _window.clear();
       _lastPublishMs = 0;
+      _hasActiveReading = false;
       SchedulerBinding.instance.addTimingsCallback(_onTimings);
     }
   }
@@ -61,6 +71,7 @@ class SurveyFpsMonitor {
       _attached = false;
       SchedulerBinding.instance.removeTimingsCallback(_onTimings);
       _window.clear();
+      _hasActiveReading = false;
       stats.value = SurveyFpsStats.empty;
     }
   }
@@ -84,8 +95,21 @@ class SurveyFpsMonitor {
     while (_window.isNotEmpty && _window.first.wallMs < cutoffMs) {
       _window.removeFirst();
     }
-    if (nowMs - _lastPublishMs < 320 || _window.isEmpty) return;
+    while (_window.length > 240) {
+      _window.removeFirst();
+    }
+    if (nowMs - _lastPublishMs < 240 || _window.isEmpty) return;
     _lastPublishMs = nowMs;
+
+    final computed = _computeStatsFromSamples(_window);
+    if (computed != null) {
+      _hasActiveReading = true;
+      stats.value = computed;
+      return;
+    }
+
+    // 静止阶段若已有活跃读数则直接保持，不触发浮标自绘循环也不覆写为 1 FPS。
+    if (_hasActiveReading) return;
 
     var sumBuild = 0.0;
     var sumRaster = 0.0;
@@ -94,25 +118,75 @@ class SurveyFpsMonitor {
       sumRaster += s.rasterMs;
     }
     final count = _window.length;
-    double fps;
-    if (count >= 2) {
-      final spanUs = _window.last.vsyncUs - _window.first.vsyncUs;
-      if (spanUs > 50000) {
-        fps = ((count - 1) * 1000000.0 / spanUs).clamp(1.0, 240.0);
-      } else {
-        final avgMs = (sumBuild + sumRaster) / count;
-        fps = avgMs > 0.1 ? (1000.0 / avgMs).clamp(1.0, 240.0) : 60.0;
-      }
-    } else {
-      final avgMs = sumBuild + sumRaster;
-      fps = avgMs > 0.1 ? (1000.0 / avgMs).clamp(1.0, 240.0) : 60.0;
-    }
-
     stats.value = SurveyFpsStats(
-      fps: fps,
+      fps: 0,
       avgBuildMs: sumBuild / count,
       avgRasterMs: sumRaster / count,
+      avgIntervalMs: 0,
       sampleCount: count,
+      idle: true,
+    );
+  }
+
+  /// 纯函数：从一组帧时间戳与耗时样本计算连续活跃帧 FPS（自动剔除 >100ms 静止空档）。
+  /// 无有效连续帧间隔时返回 null。
+  static SurveyFpsStats? computeStatsFromRaw(
+    Iterable<({int vsyncUs, double buildMs, double rasterMs})> samples,
+  ) {
+    return _computeStatsFromSamples([
+      for (final s in samples)
+        _FrameSample(
+          wallMs: 0,
+          vsyncUs: s.vsyncUs,
+          buildMs: s.buildMs,
+          rasterMs: s.rasterMs,
+        ),
+    ]);
+  }
+
+  static SurveyFpsStats? _computeStatsFromSamples(
+    Iterable<_FrameSample> samples,
+  ) {
+    var activeSpanUs = 0;
+    var activeIntervals = 0;
+    var activeBuildSum = 0.0;
+    var activeRasterSum = 0.0;
+    var activeFrameCount = 0;
+    _FrameSample? prev;
+    var prevCounted = false;
+    for (final s in samples) {
+      if (prev != null) {
+        final deltaUs = s.vsyncUs - prev.vsyncUs;
+        if (deltaUs >= 2000 && deltaUs <= 100000) {
+          activeSpanUs += deltaUs;
+          activeIntervals++;
+          if (!prevCounted) {
+            activeBuildSum += prev.buildMs;
+            activeRasterSum += prev.rasterMs;
+            activeFrameCount++;
+          }
+          activeBuildSum += s.buildMs;
+          activeRasterSum += s.rasterMs;
+          activeFrameCount++;
+          prevCounted = true;
+        } else {
+          prevCounted = false;
+        }
+      }
+      prev = s;
+    }
+    if (activeIntervals < 1 || activeSpanUs <= 0 || activeFrameCount <= 0) {
+      return null;
+    }
+    final fps = (activeIntervals * 1000000.0 / activeSpanUs).clamp(1.0, 240.0);
+    final avgIntervalMs = (activeSpanUs / activeIntervals) / 1000.0;
+    return SurveyFpsStats(
+      fps: fps,
+      avgBuildMs: activeBuildSum / activeFrameCount,
+      avgRasterMs: activeRasterSum / activeFrameCount,
+      avgIntervalMs: avgIntervalMs,
+      sampleCount: activeFrameCount,
+      idle: false,
     );
   }
 }
@@ -184,12 +258,14 @@ class _SurveyFpsOverlayState extends State<SurveyFpsOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
+    // 始终保持外层 Stack 结构恒定，开关切换时绝不重挂载 widget.child，
+    // 防止重置顶层 Navigator / AppShell 把用户从设置页踢回首页。
     return Stack(
       children: [
         widget.child,
-        Positioned(
-          top: MediaQuery.viewPaddingOf(context).top + 6,
+        if (widget.enabled)
+          Positioned(
+          top: math.max(2.0, MediaQuery.viewPaddingOf(context).top + 2),
           right: 12,
           child: IgnorePointer(
             child: RepaintBoundary(
@@ -197,6 +273,8 @@ class _SurveyFpsOverlayState extends State<SurveyFpsOverlay> {
                 valueListenable: SurveyFpsMonitor.stats,
                 builder: (context, s, _) {
                   final fpsInt = s.hasSamples ? s.fps.round() : 0;
+                  final displayMs =
+                      s.avgIntervalMs > 0 ? s.avgIntervalMs : s.avgTotalMs;
                   final toneColor = !s.hasSamples
                       ? const Color(0xFF94A3B8)
                       : fpsInt >= 88
@@ -205,8 +283,10 @@ class _SurveyFpsOverlayState extends State<SurveyFpsOverlay> {
                               ? const Color(0xFFFBBF24)
                               : const Color(0xFFF87171);
                   final label = s.hasSamples
-                      ? '$fpsInt FPS · ${s.avgTotalMs.toStringAsFixed(1)}ms'
-                      : '-- FPS';
+                      ? '$fpsInt FPS · ${displayMs.toStringAsFixed(1)}ms'
+                      : (s.sampleCount > 0
+                          ? '-- FPS · ${displayMs.toStringAsFixed(1)}ms'
+                          : '-- FPS');
                   return DecoratedBox(
                     key: const ValueKey('fps-monitor-overlay'),
                     decoration: BoxDecoration(
@@ -219,8 +299,8 @@ class _SurveyFpsOverlayState extends State<SurveyFpsOverlay> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
+                        horizontal: 8,
+                        vertical: 3,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -233,12 +313,12 @@ class _SurveyFpsOverlayState extends State<SurveyFpsOverlay> {
                               shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 5),
                           Text(
                             label,
                             style: const TextStyle(
                               fontFamily: kSurveyMono,
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
                               decoration: TextDecoration.none,

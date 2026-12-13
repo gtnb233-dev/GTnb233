@@ -773,4 +773,65 @@ void main() {
     expect((eqRect.right - dispRect.right).abs(), lessThanOrEqualTo(12));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Portrait phone (411x914, English) shows all 3 mode tabs unclipped and ASCII superscript power keys',
+      (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = AppSettings();
+    await settings.setLanguage(AppLanguage.english);
+    await tester.pumpWidget(
+      WorkspaceHost(
+        android: true,
+        child: AppScope(
+          settings: settings,
+          child: MaterialApp(
+            locale: const Locale('en', 'US'),
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: SurveyStrings.delegates,
+            home: ElevationCalcPage(
+              initialTab: 'scientific',
+              onExitToHome: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final modeSeg = find.byKey(const ValueKey('elevation-calc-mode'));
+    final historyBtn = find.byKey(const ValueKey('calc-history-btn'));
+    final convertTxt = find.descendant(of: modeSeg, matching: find.text('Convert'));
+    expect(find.descendant(of: modeSeg, matching: find.text('Basic')), findsOneWidget);
+    expect(find.descendant(of: modeSeg, matching: find.text('Scientific')), findsOneWidget);
+    expect(convertTxt, findsOneWidget);
+
+    // 确认 Convert 标签完全落在右侧历史按钮之前、无横向裁切，且可直接点中切换。
+    final convertRect = tester.getRect(convertTxt);
+    final historyRect = tester.getRect(historyBtn);
+    expect(convertRect.right, lessThan(historyRect.left));
+
+    // 确认幂函数键帽使用 ASCII 底数+上标（非易缺字的 Unicode 修饰上标 ʸ/ˣ）。
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('pad-^')), matching: find.text('y')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('pad-ex')), matching: find.text('x')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('pad-10x')), matching: find.text('x')),
+      findsOneWidget,
+    );
+
+    await tester.tap(convertTxt);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('calc-convert-scroll')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

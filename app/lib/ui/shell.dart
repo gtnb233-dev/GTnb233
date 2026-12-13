@@ -476,6 +476,20 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
       _canvasSnapshot.allowSnapshotting =
           status.isAnimating && !widget.overlay && widget.compactRail != null;
     });
+  late final _compactCurve = CurvedAnimation(
+    parent: _motion,
+    curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+  );
+  late final _sidebarCurve = CurvedAnimation(
+    parent: _motion,
+    curve: const Interval(0.18, 1.0, curve: Curves.easeOut),
+  );
+  late final _compactFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+    _compactCurve,
+  );
+  late final _sidebarFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+    _sidebarCurve,
+  );
 
   @override
   void didUpdateWidget(covariant _WorkspaceColumns oldWidget) {
@@ -492,6 +506,8 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
 
   @override
   void dispose() {
+    _compactCurve.dispose();
+    _sidebarCurve.dispose();
     _canvasSnapshot.dispose();
     _motion.dispose();
     super.dispose();
@@ -506,6 +522,7 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
           final outlineColor = Theme.of(context).colorScheme.outlineVariant;
           final canvasColor = Theme.of(context).scaffoldBackgroundColor;
           final rtl = Directionality.of(context) == TextDirection.rtl;
+          final android = WorkspaceHost.isAndroid(context);
           final hasPersistentRail =
               !widget.overlay && widget.compactRail != null;
 
@@ -528,58 +545,62 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
                 final railW =
                     lerpDouble(widget.compactRailWidth, panelWidth, progress)!;
                 final isAnimating = _motion.isAnimating;
-                final Widget railBody;
-                if (_motion.isDismissed) {
-                  railBody = KeyedSubtree(
-                    key: const ValueKey('workspace-compact-rail'),
-                    child: widget.compactRail!,
-                  );
-                } else if (_motion.isCompleted) {
-                  railBody = KeyedSubtree(
-                    key: const ValueKey('workspace-sidebar'),
-                    child: RepaintBoundary(child: widget.sidebar),
-                  );
-                } else {
-                  railBody = ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (progress < 0.6)
-                          Opacity(
-                            opacity: (1 - progress / 0.6).clamp(0.0, 1.0),
-                            child: IgnorePointer(
-                              child: OverflowBox(
-                                alignment: AlignmentDirectional.centerStart,
-                                minWidth: widget.compactRailWidth,
-                                maxWidth: widget.compactRailWidth,
+                // 保持固定双轨 Stack 拓扑 + FadeTransition：
+                // 折叠/展开起止帧绝不重挂载侧边栏或图标轨，消除首帧 15ms 重建尖峰与全高 saveLayer。
+                final railBody = ClipRect(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Offstage(
+                        offstage: _motion.isCompleted,
+                        child: IgnorePointer(
+                          ignoring: widget.open,
+                          child: FadeTransition(
+                            opacity: _compactFade,
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              minWidth: widget.compactRailWidth,
+                              maxWidth: widget.compactRailWidth,
+                              child: KeyedSubtree(
+                                key: const ValueKey('workspace-compact-rail'),
                                 child: RepaintBoundary(
                                   child: widget.compactRail!,
                                 ),
                               ),
                             ),
                           ),
-                        OverflowBox(
-                          alignment: AlignmentDirectional.centerStart,
-                          minWidth: panelWidth,
-                          maxWidth: panelWidth,
-                          child: Opacity(
-                            opacity: ((progress - 0.15) / 0.85).clamp(0.0, 1.0),
-                            child: IgnorePointer(
-                              ignoring: !widget.open,
-                              child: RepaintBoundary(child: widget.sidebar),
+                        ),
+                      ),
+                      Offstage(
+                        offstage: _motion.isDismissed,
+                        child: IgnorePointer(
+                          ignoring: !widget.open,
+                          child: FadeTransition(
+                            opacity: _sidebarFade,
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              minWidth: panelWidth,
+                              maxWidth: panelWidth,
+                              child: KeyedSubtree(
+                                key: const ValueKey('workspace-sidebar'),
+                                child: RepaintBoundary(
+                                  child: widget.sidebar,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                }
+                      ),
+                    ],
+                  ),
+                );
 
                 final framedCanvas = Padding(
                   padding: const EdgeInsets.fromLTRB(0, 6, 8, 8),
                   child: Container(
                     key: const ValueKey('workspace-framed-canvas'),
-                    clipBehavior: Clip.antiAlias,
+                    // Android 4.65MP 全屏画布免除每帧 4x MSAA 模板缓冲裁剪，高密屏下视觉一致且显著降光栅开销。
+                    clipBehavior: android ? Clip.hardEdge : Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: canvasColor,
                       borderRadius: BorderRadius.circular(12),
@@ -665,7 +686,9 @@ class _WorkspaceColumnsState extends State<_WorkspaceColumns>
                     : EdgeInsets.zero,
                 child: Container(
                   key: const ValueKey('workspace-framed-canvas'),
-                  clipBehavior: framed ? Clip.antiAlias : Clip.none,
+                  clipBehavior: framed
+                      ? (android ? Clip.hardEdge : Clip.antiAlias)
+                      : Clip.none,
                   decoration: framed
                       ? BoxDecoration(
                           color: canvasColor,
