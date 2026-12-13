@@ -1,13 +1,14 @@
 name: survey_pro
 description: Survey GT 工程测量工具箱，支持坐标、导线、曲线、水准、土方与离线成果导出。
 publish_to: none
-version: 1.3.0+23150
+version: 1.5.0+25000
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   csv: 6.0.0
+  cupertino_icons: ^1.0.8
   ffi: ^2.1.4
   flutter:
     sdk: flutter

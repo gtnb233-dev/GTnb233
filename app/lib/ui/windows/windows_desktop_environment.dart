@@ -22,27 +22,17 @@ class WindowsDesktopPreferences extends ChangeNotifier {
   Future<void> _writes = Future<void>.value();
   bool _disposed = false;
 
-  Future<void> _enqueueWrite(
-    String key,
-    Future<bool> Function(SharedPreferences storage) action,
-  ) {
+  Future<void> _enqueueWrite(String key, Future<bool> Function(SharedPreferences storage) action) {
     final pending = _writes.then((_) async {
       final storage = await SharedPreferences.getInstance();
       final ok = await action(storage);
       if (!ok) {
-        FlutterError.reportError(FlutterErrorDetails(
-          exception: StateError('SharedPreferences returned false for $key'),
-          library: 'Survey GT windows_desktop_preferences',
-        ));
+        FlutterError.reportError(FlutterErrorDetails(exception: StateError('SharedPreferences returned false for $key'), library: 'Survey GT windows_desktop_preferences'));
       }
     });
     _writes = pending.catchError((Object error, StackTrace stack) {
-      FlutterError.reportError(FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'Survey GT windows_desktop_preferences',
-        context: ErrorDescription('persisting desktop preference $key'),
-      ));
+      FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack, library: 'Survey GT windows_desktop_preferences', context: ErrorDescription('persisting desktop preference $key')));
     });
     return _writes;
   }
@@ -54,9 +44,7 @@ class WindowsDesktopPreferences extends ChangeNotifier {
       double readDouble(String key, double fallback, double min, double max) {
         final raw = storage.get(key);
         final value = raw is num ? raw.toDouble() : null;
-        return value != null && value.isFinite
-            ? value.clamp(min, max)
-            : fallback;
+        return value != null && value.isFinite ? value.clamp(min, max) : fallback;
       }
 
       bool readBool(String key, bool fallback) {
@@ -81,12 +69,8 @@ class WindowsDesktopPreferences extends ChangeNotifier {
       }
       notifyListeners();
     } catch (error, stack) {
-      FlutterError.reportError(FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'Survey GT windows_desktop_preferences',
-        context: ErrorDescription('loading Windows desktop preferences'),
-      ));
+      FlutterError.reportError(
+          FlutterErrorDetails(exception: error, stack: stack, library: 'Survey GT windows_desktop_preferences', context: ErrorDescription('loading Windows desktop preferences')));
     }
   }
 
@@ -111,10 +95,7 @@ class WindowsDesktopPreferences extends ChangeNotifier {
 
   Future<void> saveRightWidth() {
     final value = rightWidth;
-    return _enqueueWrite(
-      rightWidthKey,
-      (s) => s.setDouble(rightWidthKey, value),
-    );
+    return _enqueueWrite(rightWidthKey, (s) => s.setDouble(rightWidthKey, value));
   }
 
   Future<void> setRightSidebarOpen(bool value) {
@@ -164,27 +145,19 @@ class WindowsDesktopEnvironment extends StatefulWidget {
   final Widget child;
 
   @override
-  State<WindowsDesktopEnvironment> createState() =>
-      _WindowsDesktopEnvironmentState();
+  State<WindowsDesktopEnvironment> createState() => _WindowsDesktopEnvironmentState();
 }
 
 class WindowsDesktopEnvironmentScope extends InheritedWidget {
-  const WindowsDesktopEnvironmentScope({
-    required this.preferences,
-    required this.notify,
-    required super.child,
-    super.key,
-  });
+  const WindowsDesktopEnvironmentScope({required this.preferences, required this.notify, required super.child, super.key});
 
   final WindowsDesktopPreferences preferences;
   final void Function(String, String, Duration, String?, VoidCallback?) notify;
 
-  static WindowsDesktopEnvironmentScope? read(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<WindowsDesktopEnvironmentScope>();
+  static WindowsDesktopEnvironmentScope? read(BuildContext context) => context.getInheritedWidgetOfExactType<WindowsDesktopEnvironmentScope>();
 
   @override
-  bool updateShouldNotify(WindowsDesktopEnvironmentScope oldWidget) =>
-      preferences != oldWidget.preferences;
+  bool updateShouldNotify(WindowsDesktopEnvironmentScope oldWidget) => preferences != oldWidget.preferences;
 }
 
 class _WindowsNotice {
@@ -219,8 +192,7 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
     setState(() => _notices.remove(entry));
   }
 
-  void _notify(String title, String message, Duration duration, String? label,
-      VoidCallback? action) {
+  void _notify(String title, String message, Duration duration, String? label, VoidCallback? action) {
     final entry = _WindowsNotice(title, message, label, action);
     setState(() {
       if (_notices.length == 3) _notices.removeAt(0).cancelTimers();
@@ -229,8 +201,7 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
     entry.timer = Timer(duration, () => _remove(entry));
     const fadeDuration = Duration(milliseconds: 140);
     if (!MediaQuery.disableAnimationsOf(context) && duration > fadeDuration) {
-      entry.fadeTimer = Timer(
-          duration - fadeDuration, () => setState(() => entry.fading = true));
+      entry.fadeTimer = Timer(duration - fadeDuration, () => setState(() => entry.fading = true));
     }
   }
 
@@ -257,36 +228,22 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
           // Keep the real viewport and DPR. Text is laid out and rasterized at
           // its final size, and chrome dimensions follow the zoom preference.
           return MediaQuery(
-            data: metrics.copyWith(
-              textScaler:
-                  TextScaler.linear(metrics.textScaler.scale(1) * scale),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
+              data: metrics.copyWith(textScaler: TextScaler.linear(metrics.textScaler.scale(1) * scale)),
+              child: Stack(fit: StackFit.expand, children: [
                 child!,
                 if (_notices.isNotEmpty)
                   Positioned(
-                    right: 16 * scale,
-                    bottom: 16 * scale,
-                    width:
-                        (metrics.size.width - 32 * scale).clamp(0, 350 * scale),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        key: const ValueKey('windows-toast-stack'),
-                        children: [
-                          for (final notice in _notices)
-                            _noticeCard(context, notice),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
+                      right: 16 * scale,
+                      bottom: 16 * scale,
+                      width: (metrics.size.width - 32 * scale).clamp(0, 350 * scale),
+                      child: Material(
+                          type: MaterialType.transparency,
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              key: const ValueKey('windows-toast-stack'),
+                              children: [for (final notice in _notices) _noticeCard(context, notice)])))
+              ]));
         },
       ),
     );
@@ -297,74 +254,37 @@ class _WindowsDesktopEnvironmentState extends State<WindowsDesktopEnvironment> {
     final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
-      key: ObjectKey(notice),
-      duration: reduceMotion
-          ? Duration.zero
-          : (notice.fading ? Motion.exit : Motion.base),
-      curve: notice.fading ? Motion.exitCurve : Motion.ease,
-      tween: Tween(begin: 0, end: notice.fading ? 0 : 1),
-      builder: (context, t, child) {
-        final dy = reduceMotion
-            ? 0.0
-            : (notice.fading ? (1 - t) * 4.0 : (1 - t) * 10.0);
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, dy),
-            child: child,
-          ),
-        );
-      },
-      child: Semantics(
-        liveRegion: true,
-        child: Container(
-          margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.fromLTRB(13, 4, 4, 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
-            color: theme.colorScheme.surfaceContainerHigh,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Expanded(
-                  child: Text(notice.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                ),
-                IconButton(
-                  key: const ValueKey('windows-toast-close'),
-                  icon: Icon(Icons.close,
-                      size: 16, semanticLabel: context.tr('关闭')),
-                  onPressed: () => _remove(notice),
-                ),
-              ]),
-              if (notice.message != notice.title)
-                Text(notice.message,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (notice.actionLabel != null && notice.action != null)
-                TextButton(
-                  onPressed: () {
-                    _remove(notice);
-                    notice.action!();
-                  },
-                  child: Text(notice.actionLabel!),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+        key: ObjectKey(notice),
+        duration: reduceMotion ? Duration.zero : (notice.fading ? Motion.exit : Motion.base),
+        curve: notice.fading ? Motion.exitCurve : Motion.ease,
+        tween: Tween(begin: 0, end: notice.fading ? 0 : 1),
+        builder: (context, t, child) {
+          final dy = reduceMotion ? 0.0 : (notice.fading ? (1 - t) * 4.0 : (1 - t) * 10.0);
+          return Opacity(opacity: t.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(0, dy), child: child));
+        },
+        child: Semantics(
+            liveRegion: true,
+            child: Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.fromLTRB(13, 4, 4, 8),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: theme.colorScheme.surfaceContainerHigh,
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.08), blurRadius: 14, offset: const Offset(0, 4))]),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: Text(notice.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
+                    IconButton(key: const ValueKey('windows-toast-close'), icon: Icon(Icons.close, size: 16, semanticLabel: context.tr('关闭')), onPressed: () => _remove(notice))
+                  ]),
+                  if (notice.message != notice.title) Text(notice.message, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (notice.actionLabel != null && notice.action != null)
+                    TextButton(
+                        onPressed: () {
+                          _remove(notice);
+                          notice.action!();
+                        },
+                        child: Text(notice.actionLabel!))
+                ]))));
   }
 }

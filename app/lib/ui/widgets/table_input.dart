@@ -15,11 +15,7 @@ import 'touch_keypad_bar.dart';
 ///
 /// 兼容 `48 43 18`、`48:43:18`、`48.4318`、`48度43分18秒`、`48°43′18″` 等外业写法；
 /// 解析成功时按当前角度制规整为规范字符串（DMS 模式下规整为 `°′″`），无法解析时原样保留。
-String smartNormalizeAngleText(
-  String raw, {
-  AngleInputMode mode = AngleInputMode.dmsCompact,
-  int secDigits = 1,
-}) {
+String smartNormalizeAngleText(String raw, {AngleInputMode mode = AngleInputMode.dmsCompact, int secDigits = 1}) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return trimmed;
   final normalized = trimmed
@@ -35,9 +31,7 @@ String smartNormalizeAngleText(
       .replaceAll("'", '′')
       .replaceAll('"', '″');
   // 兼容 `48:43:18` 冒号分隔写法
-  final candidate = normalized.contains(':')
-      ? normalized.replaceAll(':', ' ')
-      : normalized;
+  final candidate = normalized.contains(':') ? normalized.replaceAll(':', ' ') : normalized;
   try {
     final deg = parseAngle(candidate, mode: mode);
     if (!deg.isFinite) return raw;
@@ -51,13 +45,8 @@ String smartNormalizeAngleText(
 }
 
 /// 根据已有行点名自动推导下一个递增点名（如 `P1, P2, P3 -> P4`，`A, B, C -> D`，`TP1-TP2 -> TP2-TP3`）。
-String nextAutoPointName(
-  Iterable<String> existing, {
-  String prefix = 'P',
-  int startIndex = 1,
-}) {
-  final list =
-      existing.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+String nextAutoPointName(Iterable<String> existing, {String prefix = 'P', int startIndex = 1}) {
+  final list = existing.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   final used = list.map((e) => e.toUpperCase()).toSet();
   if (list.isEmpty) {
     return '$prefix$startIndex';
@@ -66,8 +55,7 @@ String nextAutoPointName(
   final last = list.last;
 
   // 1) 水准测段点号格式：A-TP1 / TP1-TP2 -> TP2-TP3
-  final segMatch =
-      RegExp(r'^(.+?)-([A-Za-z\u4e00-\u9fa5_]*)(\d+)$').firstMatch(last);
+  final segMatch = RegExp(r'^(.+?)-([A-Za-z\u4e00-\u9fa5_]*)(\d+)$').firstMatch(last);
   if (segMatch != null) {
     final toPrefix = segMatch.group(2)!;
     final toNum = int.tryParse(segMatch.group(3)!) ?? 1;
@@ -81,9 +69,7 @@ String nextAutoPointName(
   }
 
   // 2) 单字母序列（如 A, B, C, D, E -> F）
-  if (last.length == 1 &&
-      last.codeUnitAt(0) >= 65 &&
-      last.codeUnitAt(0) <= 89) {
+  if (last.length == 1 && last.codeUnitAt(0) >= 65 && last.codeUnitAt(0) <= 89) {
     var code = last.codeUnitAt(0) + 1;
     while (code <= 90 && used.contains(String.fromCharCode(code))) {
       code++;
@@ -94,15 +80,11 @@ String nextAutoPointName(
   }
 
   // 3) 前缀 + 数字（如 P1, P2, P3 -> P4，或 1, 2 -> 3，或 K0 -> K1）
-  final numMatch =
-      RegExp(r'^([A-Za-z\u4e00-\u9fa5_-]*?)(\d+)$').firstMatch(last);
+  final numMatch = RegExp(r'^([A-Za-z\u4e00-\u9fa5_-]*?)(\d+)$').firstMatch(last);
   if (numMatch != null) {
     final detectedPrefix = numMatch.group(1)!;
     var maxN = int.tryParse(numMatch.group(2)!) ?? 0;
-    final samePrefixRe = RegExp(
-      '^${RegExp.escape(detectedPrefix)}(\\d+)\$',
-      caseSensitive: false,
-    );
+    final samePrefixRe = RegExp('^${RegExp.escape(detectedPrefix)}(\\d+)\$', caseSensitive: false);
     for (final item in list) {
       final m = samePrefixRe.firstMatch(item);
       if (m != null) {
@@ -126,32 +108,19 @@ String nextAutoPointName(
 }
 
 /// 将单列或多列文本按换行、逗号、分号、空白或制表符拆分为字符串列表（保留原始小数位展示）。
-List<String> splitTableTokens(String raw) => raw
-    .split(RegExp(r'[\n,，;；\t\s]+'))
-    .map((e) => e.trim())
-    .where((e) => e.isNotEmpty)
-    .toList();
+List<String> splitTableTokens(String raw) => raw.split(RegExp(r'[\n,，;；\t\s]+')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
 /// 将「点名, X, Y」多行文本解析为 3 列表格行（保留原始坐标数字文本）。
-List<List<String>> parsePointTableRows(
-  String raw, {
-  String fallbackPrefix = 'P',
-}) {
+List<List<String>> parsePointTableRows(String raw, {String fallbackPrefix = 'P'}) {
   final out = <List<String>>[];
   for (final line in raw.split(RegExp(r'\r?\n'))) {
     final trimmed = line.trim();
     if (trimmed.isEmpty) continue;
-    final parts = trimmed
-        .split(RegExp(r'[,，;；\t\s]+'))
-        .where((e) => e.trim().isNotEmpty)
-        .toList();
+    final parts = trimmed.split(RegExp(r'[,，;；\t\s]+')).where((e) => e.trim().isNotEmpty).toList();
     if (parts.length >= 3 && double.tryParse(parts[0]) == null) {
       out.add([parts[0], parts[1], parts[2]]);
     } else if (parts.length >= 2) {
-      final name = nextAutoPointName(
-        out.map((e) => e[0]),
-        prefix: fallbackPrefix,
-      );
+      final name = nextAutoPointName(out.map((e) => e[0]), prefix: fallbackPrefix);
       out.add([name, parts[0], parts[1]]);
     }
   }
@@ -159,10 +128,7 @@ List<List<String>> parsePointTableRows(
 }
 
 /// 将 `[点名, X, Y]` 表格行序列化为多行文本（跳过尚未填坐标的空行）。
-String serializePointTableRows(
-  List<List<String>> rows, {
-  String fallbackPrefix = 'P',
-}) {
+String serializePointTableRows(List<List<String>> rows, {String fallbackPrefix = 'P'}) {
   final lines = <String>[];
   final names = <String>[];
   for (final r in rows) {
@@ -170,9 +136,7 @@ String serializePointTableRows(
     final x = r.length > 1 ? r[1].trim() : '';
     final y = r.length > 2 ? r[2].trim() : '';
     if (x.isEmpty && y.isEmpty) continue;
-    final effectiveName = name.isNotEmpty
-        ? name
-        : nextAutoPointName(names, prefix: fallbackPrefix);
+    final effectiveName = name.isNotEmpty ? name : nextAutoPointName(names, prefix: fallbackPrefix);
     names.add(effectiveName);
     lines.add('$effectiveName, $x, $y');
   }
@@ -184,18 +148,17 @@ enum TableCellKind { text, number, angle }
 
 /// [TableInputSheet] 的列定义。
 class TableInputColumn {
-  const TableInputColumn({
-    required this.title,
-    this.kind = TableCellKind.number,
-    this.width = 96,
-    this.flex,
-    this.hint,
-    this.autoName = false,
-    this.autoNamePrefix = 'P',
-    this.autoNameSingleLetter = false,
-    this.isCellEnabled,
-    this.disabledHint,
-  });
+  const TableInputColumn(
+      {required this.title,
+      this.kind = TableCellKind.number,
+      this.width = 96,
+      this.flex,
+      this.hint,
+      this.autoName = false,
+      this.autoNamePrefix = 'P',
+      this.autoNameSingleLetter = false,
+      this.isCellEnabled,
+      this.disabledHint});
 
   final String title;
   final TableCellKind kind;
@@ -221,17 +184,8 @@ class _SignedNumberFormatter extends TextInputFormatter {
   const _SignedNumberFormatter();
 
   @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final normalized = newValue.text
-        .replaceAll('。', '.')
-        .replaceAll('．', '.')
-        .replaceAll('－', '-')
-        .replaceAll('−', '-')
-        .replaceAll('—', '-')
-        .replaceAll('＋', '+');
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final normalized = newValue.text.replaceAll('。', '.').replaceAll('．', '.').replaceAll('－', '-').replaceAll('−', '-').replaceAll('—', '-').replaceAll('＋', '+');
     final buf = StringBuffer();
     var hasDot = false;
     for (var i = 0; i < normalized.length; i++) {
@@ -250,10 +204,7 @@ class _SignedNumberFormatter extends TextInputFormatter {
     }
     final text = buf.toString();
     final offset = newValue.selection.baseOffset.clamp(0, text.length);
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: offset),
-    );
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
   }
 }
 
@@ -261,10 +212,7 @@ class _AngleCellFormatter extends TextInputFormatter {
   const _AngleCellFormatter();
 
   @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
     final text = newValue.text
         .replaceAll('。', '.')
         .replaceAll('．', '.')
@@ -280,10 +228,7 @@ class _AngleCellFormatter extends TextInputFormatter {
         .replaceAll('\r', '')
         .replaceAll('\n', '');
     final offset = newValue.selection.baseOffset.clamp(0, text.length);
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: offset),
-    );
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
   }
 }
 
@@ -326,25 +271,26 @@ class _TableRowControllers {
 /// 适用于多行坐标清单、双控制器配对观测序列（导线转折角+边长、土方断面+间距、水准高差+km）、
 /// 整表手簿以及七参数/四参数控制点对。
 class TableInputSheet extends StatefulWidget {
-  const TableInputSheet({
-    super.key,
-    required this.label,
-    required this.columns,
-    required this.controllers,
-    required this.parseRows,
-    required this.serializeRows,
-    this.textFallbackBuilder,
-    this.onPasteText,
-    this.helper,
-    this.unit,
-    this.addLabel = '添加一行',
-    this.minRows = 1,
-    this.maxVisibleRows = 10,
-    this.showRowIndex = true,
-    this.countLabelBuilder,
-    this.syncKey,
-    this.onChanged,
-  });
+  const TableInputSheet(
+      {super.key,
+      required this.label,
+      required this.columns,
+      required this.controllers,
+      required this.parseRows,
+      required this.serializeRows,
+      this.textFallbackBuilder,
+      this.onPasteText,
+      this.helper,
+      this.unit,
+      this.addLabel = '添加一行',
+      this.minRows = 1,
+      this.maxVisibleRows = 10,
+      this.showRowIndex = true,
+      this.countLabelBuilder,
+      this.syncKey,
+      this.onChanged,
+      this.cardLayout = false,
+      this.cardRowLabel = '项'});
 
   final String label;
   final List<TableInputColumn> columns;
@@ -376,6 +322,12 @@ class TableInputSheet extends StatefulWidget {
   final Object? syncKey;
 
   final VoidCallback? onChanged;
+
+  /// 为 true 时以四等水准同款「逐项结构化卡片」展示每条记录（替代纯多行文本框）。
+  final bool cardLayout;
+
+  /// 卡片头序号后缀（如 `点` / `站` / `测回` / `项`）。
+  final String cardRowLabel;
 
   @override
   State<TableInputSheet> createState() => _TableInputSheetState();
@@ -450,8 +402,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
     if (rowIndex < 0 || rowIndex >= _rows.length) return;
     // 1) 本行后续可编辑列
     for (var c = colIndex + 1; c < widget.columns.length; c++) {
-      final enabled =
-          widget.columns[c].isCellEnabled?.call(rowIndex, _rows.length) ?? true;
+      final enabled = widget.columns[c].isCellEnabled?.call(rowIndex, _rows.length) ?? true;
       if (enabled) {
         _rows[rowIndex].focuses[c].requestFocus();
         return;
@@ -468,8 +419,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
         }
       }
       for (var c = 0; c < widget.columns.length; c++) {
-        final enabled =
-            widget.columns[c].isCellEnabled?.call(r, _rows.length) ?? true;
+        final enabled = widget.columns[c].isCellEnabled?.call(r, _rows.length) ?? true;
         if (enabled) {
           _rows[r].focuses[c].requestFocus();
           return;
@@ -477,11 +427,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
       }
     }
     // 3) 已到末行末格：若本行已输入有效数据则自动新增一行并聚焦，否则收起焦点
-    final rowHasData = _rows[rowIndex].cells.asMap().entries.any(
-          (e) =>
-              !widget.columns[e.key].autoName &&
-              e.value.text.trim().isNotEmpty,
-        );
+    final rowHasData = _rows[rowIndex].cells.asMap().entries.any((e) => !widget.columns[e.key].autoName && e.value.text.trim().isNotEmpty);
     if (rowHasData) {
       _addRow();
     } else {
@@ -500,21 +446,14 @@ class _TableInputSheetState extends State<TableInputSheet> {
     final s = SettingsScope.maybeRead(context);
     final mode = s?.angleMode ?? AngleInputMode.dmsCompact;
     final secDigits = s?.angleSecDigits ?? 1;
-    final formatted = smartNormalizeAngleText(
-      raw,
-      mode: mode,
-      secDigits: secDigits,
-    );
+    final formatted = smartNormalizeAngleText(raw, mode: mode, secDigits: secDigits);
     if (formatted != ctrl.text) {
       ctrl.text = formatted;
       _syncToControllers(notify: true);
     }
   }
 
-  bool _listEquals(
-    List<TextEditingController> a,
-    List<TextEditingController> b,
-  ) {
+  bool _listEquals(List<TextEditingController> a, List<TextEditingController> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (!identical(a[i], b[i])) return false;
@@ -522,17 +461,13 @@ class _TableInputSheetState extends State<TableInputSheet> {
     return true;
   }
 
-  List<String> _currentTexts() =>
-      widget.controllers.map((c) => c.text).toList();
+  List<String> _currentTexts() => widget.controllers.map((c) => c.text).toList();
 
   List<List<String>> _normalizeRows(List<List<String>> rawRows) {
     final colCount = widget.columns.length;
     final out = <List<String>>[];
     for (final r in rawRows) {
-      final fixed = List<String>.generate(
-        colCount,
-        (c) => c < r.length ? r[c] : '',
-      );
+      final fixed = List<String>.generate(colCount, (c) => c < r.length ? r[c] : '');
       out.add(fixed);
     }
     while (out.length < widget.minRows) {
@@ -546,16 +481,11 @@ class _TableInputSheetState extends State<TableInputSheet> {
     return List<String>.generate(colCount, (c) {
       final col = widget.columns[c];
       if (!col.autoName) return '';
-      final existingCol =
-          existingRows.map((r) => c < r.length ? r[c] : '').toList();
-      if (col.autoNameSingleLetter &&
-          existingCol.every((e) => e.trim().isEmpty)) {
+      final existingCol = existingRows.map((r) => c < r.length ? r[c] : '').toList();
+      if (col.autoNameSingleLetter && existingCol.every((e) => e.trim().isEmpty)) {
         return 'A';
       }
-      return nextAutoPointName(
-        existingCol,
-        prefix: col.autoNamePrefix,
-      );
+      return nextAutoPointName(existingCol, prefix: col.autoNamePrefix);
     });
   }
 
@@ -593,9 +523,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
     final extParsed = widget.parseRows(_currentTexts());
     // 当页面外部改变（清空、模板、单位切换、文本粘贴）导致数据与当前表格内有效行不一致时再重建，
     // 避免覆盖用户刚点“+ 添加行”留出的未完成新行。
-    final currentSerialized = widget.serializeRows(
-      _rows.map((r) => r.snapshot()).toList(),
-    );
+    final currentSerialized = widget.serializeRows(_rows.map((r) => r.snapshot()).toList());
     final currentReparsed = widget.parseRows(currentSerialized);
     if (!_nestedStringListEquals(extParsed, currentReparsed)) {
       _pullFromControllers();
@@ -603,9 +531,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
   }
 
   void _syncToControllers({bool notify = true}) {
-    final serialized = widget.serializeRows(
-      _rows.map((r) => r.snapshot()).toList(),
-    );
+    final serialized = widget.serializeRows(_rows.map((r) => r.snapshot()).toList());
     _syncingExternal = true;
     try {
       for (var i = 0; i < widget.controllers.length; i++) {
@@ -634,17 +560,12 @@ class _TableInputSheetState extends State<TableInputSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_vScroll.hasClients) {
-        _vScroll.animateTo(
-          _vScroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-        );
+        _vScroll.animateTo(_vScroll.position.maxScrollExtent, duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic);
       }
       final newRowIndex = _rows.length - 1;
       for (var c = 0; c < widget.columns.length; c++) {
         final col = widget.columns[c];
-        final enabled =
-            col.isCellEnabled?.call(newRowIndex, _rows.length) ?? true;
+        final enabled = col.isCellEnabled?.call(newRowIndex, _rows.length) ?? true;
         if (enabled && !col.autoName) {
           entry.focuses[c].requestFocus();
           return;
@@ -718,18 +639,10 @@ class _TableInputSheetState extends State<TableInputSheet> {
       }
       handled = true;
     } else {
-      final lines = raw
-          .split(RegExp(r'\r?\n'))
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      final buckets = List<List<String>>.generate(
-        widget.controllers.length,
-        (_) => <String>[],
-      );
+      final lines = raw.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final buckets = List<List<String>>.generate(widget.controllers.length, (_) => <String>[]);
       for (final line in lines) {
-        final cols =
-            line.split(RegExp(r'[\t,;，]+')).map((e) => e.trim()).toList();
+        final cols = line.split(RegExp(r'[\t,;，]+')).map((e) => e.trim()).toList();
         for (var i = 0; i < widget.controllers.length; i++) {
           buckets[i].add(i < cols.length ? cols[i] : '');
         }
@@ -748,10 +661,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
       _pullFromControllers();
       widget.onChanged?.call();
       if (mounted) {
-        SurveyToast.success(
-          context,
-          context.tr('已从剪贴板导入 {count} 行数据', {'count': _rows.length}),
-        );
+        SurveyToast.success(context, context.tr('已从剪贴板导入 {count} 行数据', {'count': _rows.length}));
       }
     }
   }
@@ -770,7 +680,7 @@ class _TableInputSheetState extends State<TableInputSheet> {
   List<TextInputFormatter> _formattersFor(TableCellKind kind) => switch (kind) {
         TableCellKind.number => const [_SignedNumberFormatter()],
         TableCellKind.angle => const [_AngleCellFormatter()],
-        TableCellKind.text => [FilteringTextInputFormatter.singleLineFormatter],
+        TableCellKind.text => [FilteringTextInputFormatter.singleLineFormatter]
       };
 
   @override
@@ -778,24 +688,13 @@ class _TableInputSheetState extends State<TableInputSheet> {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final fillColor = isDark ? IosColors.darkTertiary : IosColors.lightFill;
-    final hairline =
-        scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
+    final hairline = scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
     final headerBg = scheme.onSurface.withValues(alpha: isDark ? 0.045 : 0.03);
-    final countText = widget.countLabelBuilder?.call() ??
-        context.tr('{count} 行', {'count': _rows.length});
-    final hasAnyInput = _rows.any(
-      (r) => r.cells.asMap().entries.any(
-            (e) =>
-                !widget.columns[e.key].autoName &&
-                e.value.text.trim().isNotEmpty,
-          ),
-    );
+    final countText = widget.countLabelBuilder?.call() ?? context.tr('{count} 行', {'count': _rows.length});
+    final hasAnyInput = _rows.any((r) => r.cells.asMap().entries.any((e) => !widget.columns[e.key].autoName && e.value.text.trim().isNotEmpty));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _tableHeading(
-          context,
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _tableHeading(context,
           label: widget.label,
           countText: countText,
           unit: widget.unit,
@@ -803,478 +702,361 @@ class _TableInputSheetState extends State<TableInputSheet> {
           onSelect: widget.textFallbackBuilder == null ? null : _toggleMode,
           hasAngles: widget.columns.any((c) => c.kind == TableCellKind.angle),
           onChanged: widget.onChanged,
-        ),
-        if (_textMode && widget.textFallbackBuilder != null)
-          widget.textFallbackBuilder!(context)
-        else
-          Container(
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: BorderRadius.circular(Radii.field),
-              border: Border.all(color: scheme.outlineVariant, width: 0.5),
-            ),
+          cardModeLabel: widget.cardLayout ? '卡片' : '表格'),
+      if (_textMode && widget.textFallbackBuilder != null)
+        widget.textFallbackBuilder!(context)
+      else if (widget.cardLayout)
+        _buildCardListLayout(context, scheme: scheme, isDark: isDark, hairline: hairline, hasAnyInput: hasAnyInput)
+      else
+        Container(
+            decoration: BoxDecoration(color: fillColor, borderRadius: BorderRadius.circular(Radii.field), border: Border.all(color: scheme.outlineVariant, width: 0.5)),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final fixedSum = (widget.showRowIndex
-                            ? _indexColWidth
-                            : 0.0) +
-                        _actionColWidth +
-                        widget.columns.fold<double>(0, (s, c) => s + c.width);
-                    final fitViewport = constraints.maxWidth >= fixedSum;
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LayoutBuilder(builder: (context, constraints) {
+                final fixedSum = (widget.showRowIndex ? _indexColWidth : 0.0) + _actionColWidth + widget.columns.fold<double>(0, (s, c) => s + c.width);
+                final fitViewport = constraints.maxWidth >= fixedSum;
 
-                    Widget buildTableContent(double? totalWidth) {
-                      final bodyRows = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var r = 0; r < _rows.length; r++)
-                            _buildRowWidget(
-                              context,
-                              r,
-                              fitViewport: fitViewport,
-                              hairline: hairline,
-                              isDark: isDark,
-                            ),
-                        ],
-                      );
+                Widget buildTableContent(double? totalWidth) {
+                  final bodyRows = Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [for (var r = 0; r < _rows.length; r++) _buildRowWidget(context, r, fitViewport: fitViewport, hairline: hairline, isDark: isDark)]);
 
-                      final scrollableBody = _rows.length >
-                              widget.maxVisibleRows
-                          ? ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: widget.maxVisibleRows * _rowHeight,
-                              ),
-                              child: SingleChildScrollView(
-                                controller: _vScroll,
-                                child: bodyRows,
-                              ),
-                            )
-                          : bodyRows;
+                  final scrollableBody = _rows.length > widget.maxVisibleRows
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: widget.maxVisibleRows * _rowHeight), child: SingleChildScrollView(controller: _vScroll, child: bodyRows))
+                      : bodyRows;
 
-                      final tableCol = Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildHeaderRow(
-                            context,
-                            fitViewport: fitViewport,
-                            headerBg: headerBg,
-                            hairline: hairline,
-                          ),
-                          scrollableBody,
-                        ],
-                      );
+                  final tableCol = Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [_buildHeaderRow(context, fitViewport: fitViewport, headerBg: headerBg, hairline: hairline), scrollableBody]);
 
-                      if (totalWidth == null) return tableCol;
-                      return SizedBox(width: totalWidth, child: tableCol);
-                    }
+                  if (totalWidth == null) return tableCol;
+                  return SizedBox(width: totalWidth, child: tableCol);
+                }
 
-                    if (fitViewport) {
-                      return buildTableContent(null);
-                    }
-                    return SingleChildScrollView(
-                      controller: _hScroll,
-                      scrollDirection: Axis.horizontal,
-                      child: buildTableContent(fixedSum),
-                    );
-                  },
-                ),
-                Container(
-                  decoration: BoxDecoration(
-                    color: headerBg,
-                    border:
-                        Border(top: BorderSide(color: hairline, width: 0.5)),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _ActionPillButton(
-                        icon: Icons.add_rounded,
-                        label: widget.addLabel,
-                        accent: true,
-                        onTap: _addRow,
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _ActionPillButton(
-                            icon: Icons.content_paste_rounded,
-                            label: '粘贴批量',
-                            onTap: _pasteBatch,
-                          ),
-                          if (hasAnyInput)
-                            _ActionPillButton(
-                              icon: Icons.delete_sweep_outlined,
-                              label: '清空',
-                              onTap: _clearAll,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (widget.helper != null && widget.helper!.isNotEmpty) ...[
-          const SizedBox(height: 5),
-          Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Text(
-              widget.helper!,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
+                if (fitViewport) {
+                  return buildTableContent(null);
+                }
+                return SingleChildScrollView(controller: _hScroll, scrollDirection: Axis.horizontal, child: buildTableContent(fixedSum));
+              }),
+              Container(
+                  decoration: BoxDecoration(color: headerBg, border: Border(top: BorderSide(color: hairline, width: 0.5))),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    _ActionPillButton(icon: Icons.add_rounded, label: widget.addLabel, accent: true, onTap: _addRow),
+                    Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      _ActionPillButton(icon: Icons.content_paste_rounded, label: '粘贴批量', onTap: _pasteBatch),
+                      if (hasAnyInput) _ActionPillButton(icon: Icons.delete_sweep_outlined, label: '清空', onTap: _clearAll)
+                    ])
+                  ]))
+            ])),
+      if (widget.helper != null && widget.helper!.isNotEmpty) ...[
+        const SizedBox(height: 5),
+        Padding(padding: const EdgeInsets.only(left: 10), child: Text(widget.helper!, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)))
+      ]
+    ]);
   }
 
-  Widget _buildHeaderRow(
-    BuildContext context, {
-    required bool fitViewport,
-    required Color headerBg,
-    required Color hairline,
-  }) {
+  Widget _buildCardListLayout(BuildContext context, {required ColorScheme scheme, required bool isDark, required Color hairline, required bool hasAnyInput}) {
+    final cardBg = isDark ? IosColors.darkCard : Colors.white;
+    final boxBg = isDark ? const Color(0xFF1F2126) : IosColors.lightFill;
+    final hasHeaderCol = widget.columns.isNotEmpty && (widget.columns.first.autoName || widget.columns.first.kind == TableCellKind.text);
+    final bodyIndices = <int>[for (var c = hasHeaderCol ? 1 : 0; c < widget.columns.length; c++) c];
+
+    Widget buildFieldBox(int r, int c) {
+      final col = widget.columns[c];
+      final row = _rows[r];
+      final enabled = col.isCellEnabled?.call(r, _rows.length) ?? true;
+      final isNumber = col.kind == TableCellKind.number;
+      final isAngle = col.kind == TableCellKind.angle;
+      return Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 7),
+          decoration: BoxDecoration(
+              color: boxBg, borderRadius: BorderRadius.circular(8), border: Border.all(color: scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(context.tr(col.title),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 2),
+            TextField(
+                controller: row.cells[c],
+                focusNode: row.focuses[c],
+                enabled: enabled,
+                keyboardType: isNumber || isAngle ? const TextInputType.numberWithOptions(signed: true, decimal: true) : TextInputType.text,
+                inputFormatters: _formattersFor(col.kind),
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: isNumber || isAngle ? kSurveyMono : null,
+                    fontFamilyFallback: const ['Noto Sans SC'],
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: scheme.onSurface),
+                decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: col.hint ?? '',
+                    hintStyle: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant.withValues(alpha: 0.45))),
+                onChanged: (_) => _syncToControllers(notify: true))
+          ]));
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var r = 0; r < _rows.length; r++) ...[
+        Container(
+            margin: const EdgeInsets.only(bottom: Insets.s),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(Radii.card), border: Border.all(color: hairline, width: 0.8)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: boxBg, borderRadius: BorderRadius.circular(Radii.pill)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(width: 5, height: 5, decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle)),
+                      const SizedBox(width: 5),
+                      Text(context.tr('第{n}{unit}', {'n': '${r + 1}', 'unit': context.tr(widget.cardRowLabel)}),
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant))
+                    ])),
+                if (hasHeaderCol) ...[
+                  const SizedBox(width: 8),
+                  Text(context.tr(widget.columns.first.title), style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Container(
+                          height: 30,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                              color: boxBg,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(color: scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7)),
+                          alignment: Alignment.centerLeft,
+                          child: TextField(
+                              controller: _rows[r].cells[0],
+                              focusNode: _rows[r].focuses[0],
+                              style: TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600, fontFamily: kSurveyMono, fontFamilyFallback: const ['Noto Sans SC'], color: scheme.onSurface),
+                              decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: false,
+                                  contentPadding: EdgeInsets.zero,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  hintText: widget.columns.first.hint ?? ''),
+                              onChanged: (_) => _syncToControllers(notify: true))))
+                ] else
+                  const Spacer(),
+                const SizedBox(width: 6),
+                InkWell(
+                    borderRadius: BorderRadius.circular(Radii.pill),
+                    onTap: () => _removeRow(r),
+                    child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.remove_circle_outline_rounded, size: 18, color: scheme.onSurfaceVariant)))
+              ]),
+              const SizedBox(height: 10),
+              for (var i = 0; i < bodyIndices.length; i += 2) ...[
+                if (i > 0) const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: buildFieldBox(r, bodyIndices[i])),
+                  if (i + 1 < bodyIndices.length) ...[const SizedBox(width: 8), Expanded(child: buildFieldBox(r, bodyIndices[i + 1]))]
+                ])
+              ]
+            ]))
+      ],
+      Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        _ActionPillButton(icon: Icons.add_rounded, label: widget.addLabel, accent: true, onTap: _addRow),
+        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          _ActionPillButton(icon: Icons.content_paste_rounded, label: '粘贴批量', onTap: _pasteBatch),
+          if (hasAnyInput) _ActionPillButton(icon: Icons.delete_sweep_outlined, label: '清空', onTap: _clearAll)
+        ])
+      ])
+    ]);
+  }
+
+  Widget _buildHeaderRow(BuildContext context, {required bool fitViewport, required Color headerBg, required Color hairline}) {
     final scheme = Theme.of(context).colorScheme;
-    final textStyle = TextStyle(
-      fontSize: 11.5,
-      fontWeight: FontWeight.w600,
-      color: scheme.onSurfaceVariant,
-    );
+    final textStyle = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant);
 
     Widget wrapCol(TableInputColumn col, Widget child) {
       if (fitViewport) {
-        return Expanded(
-          flex: col.flex ?? col.width.round().clamp(1, 1000),
-          child: child,
-        );
+        return Expanded(flex: col.flex ?? col.width.round().clamp(1, 1000), child: child);
       }
       return SizedBox(width: col.width, child: child);
     }
 
     return Container(
-      decoration: BoxDecoration(
-        color: headerBg,
-        border: Border(bottom: BorderSide(color: hairline, width: 0.5)),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.showRowIndex)
-              Container(
+        decoration: BoxDecoration(color: headerBg, border: Border(bottom: BorderSide(color: hairline, width: 0.5))),
+        child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.showRowIndex)
+            Container(
                 width: _indexColWidth,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  border:
-                      Border(right: BorderSide(color: hairline, width: 0.5)),
-                ),
+                decoration: BoxDecoration(border: Border(right: BorderSide(color: hairline, width: 0.5))),
                 padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Text('#', style: textStyle),
-              ),
-            for (final col in widget.columns)
-              wrapCol(
+                child: Text('#', style: textStyle)),
+          for (final col in widget.columns)
+            wrapCol(
                 col,
                 Container(
-                  alignment: col.kind == TableCellKind.text
-                      ? Alignment.centerLeft
-                      : Alignment.centerRight,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      right: BorderSide(color: hairline, width: 0.5),
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 7,
-                  ),
-                  child: Text(
-                    col.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textStyle,
-                  ),
-                ),
-              ),
-            const SizedBox(width: _actionColWidth),
-          ],
-        ),
-      ),
-    );
+                    alignment: col.kind == TableCellKind.text ? Alignment.centerLeft : Alignment.centerRight,
+                    decoration: BoxDecoration(border: Border(right: BorderSide(color: hairline, width: 0.5))),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                    child: Text(col.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle))),
+          const SizedBox(width: _actionColWidth)
+        ])));
   }
 
-  Widget _buildRowWidget(
-    BuildContext context,
-    int rowIndex, {
-    required bool fitViewport,
-    required Color hairline,
-    required bool isDark,
-  }) {
+  Widget _buildRowWidget(BuildContext context, int rowIndex, {required bool fitViewport, required Color hairline, required bool isDark}) {
     final scheme = Theme.of(context).colorScheme;
     final entry = _rows[rowIndex];
     final isAlt = rowIndex.isOdd;
-    final zebraBg = isAlt
-        ? scheme.onSurface.withValues(alpha: isDark ? 0.025 : 0.018)
-        : Colors.transparent;
+    final zebraBg = isAlt ? scheme.onSurface.withValues(alpha: isDark ? 0.025 : 0.018) : Colors.transparent;
 
     Widget wrapCol(TableInputColumn col, Widget child) {
       if (fitViewport) {
-        return Expanded(
-          flex: col.flex ?? col.width.round().clamp(1, 1000),
-          child: child,
-        );
+        return Expanded(flex: col.flex ?? col.width.round().clamp(1, 1000), child: child);
       }
       return SizedBox(width: col.width, child: child);
     }
 
     return Container(
-      key: ValueKey<int>(entry.id),
-      decoration: BoxDecoration(
-        color: zebraBg,
-        border: Border(
-          bottom: BorderSide(color: hairline, width: 0.5),
-        ),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.showRowIndex)
-              Container(
+        key: ValueKey<int>(entry.id),
+        decoration: BoxDecoration(color: zebraBg, border: Border(bottom: BorderSide(color: hairline, width: 0.5))),
+        child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.showRowIndex)
+            Container(
                 width: _indexColWidth,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  border:
-                      Border(right: BorderSide(color: hairline, width: 0.5)),
-                ),
-                child: Text(
-                  '${rowIndex + 1}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
-                    fontFamily: kSurveyMono,
-                    fontFamilyFallback: const ['Noto Sans SC'],
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            for (var c = 0; c < widget.columns.length; c++) ...[
-              (() {
-                final col = widget.columns[c];
-                final enabled =
-                    col.isCellEnabled?.call(rowIndex, _rows.length) ?? true;
-                return wrapCol(
+                decoration: BoxDecoration(border: Border(right: BorderSide(color: hairline, width: 0.5))),
+                child: Text('${rowIndex + 1}',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+                        fontFamily: kSurveyMono,
+                        fontFamilyFallback: const ['Noto Sans SC'],
+                        fontFeatures: const [FontFeature.tabularFigures()]))),
+          for (var c = 0; c < widget.columns.length; c++) ...[
+            (() {
+              final col = widget.columns[c];
+              final enabled = col.isCellEnabled?.call(rowIndex, _rows.length) ?? true;
+              return wrapCol(
                   col,
                   Container(
-                    decoration: BoxDecoration(
-                      color: enabled
-                          ? null
-                          : scheme.onSurface
-                              .withValues(alpha: isDark ? 0.04 : 0.035),
-                      border: Border(
-                        right: BorderSide(color: hairline, width: 0.5),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: enabled
-                        ? Focus(
-                            skipTraversal: true,
-                            canRequestFocus: false,
-                            onFocusChange: (hasFocus) {
-                              if (!mounted || _disposed) return;
-                              if (hasFocus) {
-                                _fieldEntryCtrl?.register(onAddRow: _addRow);
-                              } else if (col.kind == TableCellKind.angle) {
-                                _normalizeAngleCellOnBlur(rowIndex, c);
-                              }
-                            },
-                            child: TextField(
-                              controller: entry.cells[c],
-                              focusNode: entry.focuses[c],
-                              keyboardType: col.kind == TableCellKind.number
-                                  ? const TextInputType.numberWithOptions(
-                                      signed: true,
-                                      decimal: true,
-                                    )
-                                  : TextInputType.text,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              textAlign: col.kind == TableCellKind.text
-                                  ? TextAlign.left
-                                  : TextAlign.right,
-                              textInputAction: TextInputAction.next,
-                              onEditingComplete: () {
-                                if (col.kind == TableCellKind.angle) {
+                      decoration: BoxDecoration(
+                          color: enabled ? null : scheme.onSurface.withValues(alpha: isDark ? 0.04 : 0.035), border: Border(right: BorderSide(color: hairline, width: 0.5))),
+                      alignment: Alignment.center,
+                      child: enabled
+                          ? Focus(
+                              skipTraversal: true,
+                              canRequestFocus: false,
+                              onFocusChange: (hasFocus) {
+                                if (!mounted || _disposed) return;
+                                if (hasFocus) {
+                                  _fieldEntryCtrl?.register(onAddRow: _addRow);
+                                } else if (col.kind == TableCellKind.angle) {
                                   _normalizeAngleCellOnBlur(rowIndex, c);
                                 }
-                                _advanceCell(rowIndex, c);
                               },
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: col.kind == TableCellKind.text
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                fontFamily: col.kind == TableCellKind.text
-                                    ? null
-                                    : kSurveyMono,
-                                fontFamilyFallback: const ['Noto Sans SC'],
-                                color: scheme.onSurface,
-                                fontFeatures: col.kind == TableCellKind.text
-                                    ? null
-                                    : const [FontFeature.tabularFigures()],
-                              ),
-                              inputFormatters: _formattersFor(col.kind),
-                              onChanged: (val) {
-                                if (c == 0 &&
-                                    col.kind == TableCellKind.text &&
-                                    widget.columns.length >= 3 &&
-                                    widget.columns[1].kind ==
-                                        TableCellKind.number &&
-                                    widget.columns[2].kind ==
-                                        TableCellKind.number) {
-                                  final t1 =
-                                      widget.columns[1].title.toUpperCase();
-                                  final t2 =
-                                      widget.columns[2].title.toUpperCase();
-                                  final looksCoord = (t1.contains('X') ||
-                                          t1.contains('北') ||
-                                          t1.contains('N')) &&
-                                      (t2.contains('Y') ||
-                                          t2.contains('东') ||
-                                          t2.contains('E'));
-                                  if (looksCoord &&
-                                      entry.cells[1].text.trim().isEmpty &&
-                                      entry.cells[2].text.trim().isEmpty) {
-                                    final cp =
-                                        ControlPointScope.maybeRead(context)
-                                            ?.byName(val);
-                                    if (cp != null) {
-                                      final s =
-                                          SettingsScope.maybeRead(context);
-                                      final u =
-                                          s?.lengthUnit ?? LengthUnit.meter;
-                                      final digits =
-                                          u.displayDigits(s?.coordDigits ?? 3);
-                                      entry.cells[1].text = u
-                                          .fromMeters(cp.x)
-                                          .toStringAsFixed(digits);
-                                      entry.cells[2].text = u
-                                          .fromMeters(cp.y)
-                                          .toStringAsFixed(digits);
-                                      if (cp.h != null &&
-                                          widget.columns.length >= 4 &&
-                                          widget.columns[3].kind ==
-                                              TableCellKind.number &&
-                                          entry.cells[3].text.trim().isEmpty) {
-                                        final t3 = widget.columns[3].title
-                                            .toUpperCase();
-                                        if (t3.contains('H') ||
-                                            t3.contains('Z') ||
-                                            t3.contains('高')) {
-                                          entry.cells[3].text = u
-                                              .fromMeters(cp.h!)
-                                              .toStringAsFixed(digits);
+                              child: TextField(
+                                  controller: entry.cells[c],
+                                  focusNode: entry.focuses[c],
+                                  keyboardType: col.kind == TableCellKind.number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : TextInputType.text,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  textAlign: col.kind == TableCellKind.text ? TextAlign.left : TextAlign.right,
+                                  textInputAction: TextInputAction.next,
+                                  onEditingComplete: () {
+                                    if (col.kind == TableCellKind.angle) {
+                                      _normalizeAngleCellOnBlur(rowIndex, c);
+                                    }
+                                    _advanceCell(rowIndex, c);
+                                  },
+                                  style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: col.kind == TableCellKind.text ? FontWeight.w600 : FontWeight.w500,
+                                      fontFamily: col.kind == TableCellKind.text ? null : kSurveyMono,
+                                      fontFamilyFallback: const ['Noto Sans SC'],
+                                      color: scheme.onSurface,
+                                      fontFeatures: col.kind == TableCellKind.text ? null : const [FontFeature.tabularFigures()]),
+                                  inputFormatters: _formattersFor(col.kind),
+                                  onChanged: (val) {
+                                    if (c == 0 &&
+                                        col.kind == TableCellKind.text &&
+                                        widget.columns.length >= 3 &&
+                                        widget.columns[1].kind == TableCellKind.number &&
+                                        widget.columns[2].kind == TableCellKind.number) {
+                                      final t1 = widget.columns[1].title.toUpperCase();
+                                      final t2 = widget.columns[2].title.toUpperCase();
+                                      final looksCoord = (t1.contains('X') || t1.contains('北') || t1.contains('N')) && (t2.contains('Y') || t2.contains('东') || t2.contains('E'));
+                                      if (looksCoord && entry.cells[1].text.trim().isEmpty && entry.cells[2].text.trim().isEmpty) {
+                                        final cp = ControlPointScope.maybeRead(context)?.byName(val);
+                                        if (cp != null) {
+                                          final s = SettingsScope.maybeRead(context);
+                                          final u = s?.lengthUnit ?? LengthUnit.meter;
+                                          final digits = u.displayDigits(s?.coordDigits ?? 3);
+                                          entry.cells[1].text = u.fromMeters(cp.x).toStringAsFixed(digits);
+                                          entry.cells[2].text = u.fromMeters(cp.y).toStringAsFixed(digits);
+                                          if (cp.h != null && widget.columns.length >= 4 && widget.columns[3].kind == TableCellKind.number && entry.cells[3].text.trim().isEmpty) {
+                                            final t3 = widget.columns[3].title.toUpperCase();
+                                            if (t3.contains('H') || t3.contains('Z') || t3.contains('高')) {
+                                              entry.cells[3].text = u.fromMeters(cp.h!).toStringAsFixed(digits);
+                                            }
+                                          }
                                         }
                                       }
                                     }
-                                  }
-                                }
-                                _syncToControllers(notify: true);
-                              },
-                              decoration: InputDecoration(
-                                hintText: col.hint ?? '',
-                                hintStyle: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w400,
-                                  color: scheme.onSurfaceVariant
-                                      .withValues(alpha: 0.45),
-                                ),
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                disabledBorder: InputBorder.none,
-                                errorBorder: InputBorder.none,
-                                focusedErrorBorder: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 10,
-                                ),
-                              ),
-                            ),
-                          )
-                        : Text(
-                            col.disabledHint != null
-                                ? context.tr(col.disabledHint!)
-                                : '—',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: col.disabledHint != null ? 11.5 : 13,
-                              color: scheme.onSurfaceVariant
-                                  .withValues(alpha: 0.55),
-                            ),
-                          ),
-                  ),
-                );
-              })(),
-            ],
-            SizedBox(
+                                    _syncToControllers(notify: true);
+                                  },
+                                  decoration: InputDecoration(
+                                      hintText: col.hint ?? '',
+                                      hintStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w400, color: scheme.onSurfaceVariant.withValues(alpha: 0.45)),
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      disabledBorder: InputBorder.none,
+                                      errorBorder: InputBorder.none,
+                                      focusedErrorBorder: InputBorder.none,
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10))))
+                          : Text(col.disabledHint != null ? context.tr(col.disabledHint!) : '—',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: col.disabledHint != null ? 11.5 : 13, color: scheme.onSurfaceVariant.withValues(alpha: 0.55)))));
+            })()
+          ],
+          SizedBox(
               width: _actionColWidth,
               child: SkipFocusTraversal(
-                child: InkWell(
-                  canRequestFocus: false,
-                  onTap: () => _removeRow(rowIndex),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 15,
-                    color: _rows.length > widget.minRows
-                        ? scheme.onSurfaceVariant.withValues(alpha: 0.78)
-                        : scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+                  child: InkWell(
+                      canRequestFocus: false,
+                      onTap: () => _removeRow(rowIndex),
+                      child: Icon(Icons.close_rounded,
+                          size: 15, color: _rows.length > widget.minRows ? scheme.onSurfaceVariant.withValues(alpha: 0.78) : scheme.onSurfaceVariant.withValues(alpha: 0.35)))))
+        ])));
   }
 }
 
 /// 方格网二维矩阵录入组件：支持任意 `M × N` 网格增删行列与 `[表格 | 文本]` 双模切换。
 class MatrixTableInput extends StatefulWidget {
-  const MatrixTableInput({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.unit,
-    this.helper,
-    this.countLabel,
-    this.minRows = 1,
-    this.minCols = 2,
-    this.cellWidth = 76,
-    this.textFallbackBuilder,
-    this.onChanged,
-  });
+  const MatrixTableInput(
+      {super.key,
+      required this.controller,
+      required this.label,
+      this.unit,
+      this.helper,
+      this.countLabel,
+      this.minRows = 1,
+      this.minCols = 2,
+      this.cellWidth = 76,
+      this.textFallbackBuilder,
+      this.onChanged});
 
   final TextEditingController controller;
   final String label;
@@ -1337,10 +1119,7 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
     for (final line in raw.split(RegExp(r'\r?\n'))) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
-      final tokens = trimmed
-          .split(RegExp(r'[,，\s;；\t]+'))
-          .where((e) => e.isNotEmpty)
-          .toList();
+      final tokens = trimmed.split(RegExp(r'[,，\s;；\t]+')).where((e) => e.isNotEmpty).toList();
       if (tokens.isNotEmpty) {
         if (tokens.length > maxCols) maxCols = tokens.length;
         parsed.add(tokens);
@@ -1358,16 +1137,10 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
   }
 
   void _replaceGrid(List<List<String>> values) {
-    final old = <TextEditingController>[
-      for (final r in _grid) ...r,
-    ];
+    final old = <TextEditingController>[for (final r in _grid) ...r];
     _grid
       ..clear()
-      ..addAll(
-        values.map(
-          (row) => row.map((v) => TextEditingController(text: v)).toList(),
-        ),
-      );
+      ..addAll(values.map((row) => row.map((v) => TextEditingController(text: v)).toList()));
     _cols = _grid.isEmpty ? widget.minCols : _grid.first.length;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in old) {
@@ -1385,8 +1158,7 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
   void _onExternalChanged() {
     if (_syncingExternal || _disposed || _textMode) return;
     final current = _serializeGrid();
-    if (parseNumberMatrix(current).toString() !=
-        parseNumberMatrix(widget.controller.text).toString()) {
+    if (parseNumberMatrix(current).toString() != parseNumberMatrix(widget.controller.text).toString()) {
       _pullFromExternal();
     }
   }
@@ -1418,10 +1190,7 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
 
   void _addRow() {
     setState(() {
-      _grid.add(List<TextEditingController>.generate(
-        _cols,
-        (_) => TextEditingController(),
-      ));
+      _grid.add(List<TextEditingController>.generate(_cols, (_) => TextEditingController()));
     });
     _syncOut(notify: true);
   }
@@ -1485,13 +1254,7 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
     _pullFromExternal();
     widget.onChanged?.call(widget.controller.text);
     if (mounted) {
-      SurveyToast.success(
-        context,
-        context.tr('已导入 {rows}×{cols} 格网矩阵', {
-          'rows': _grid.length,
-          'cols': _cols,
-        }),
-      );
+      SurveyToast.success(context, context.tr('已导入 {rows}×{cols} 格网矩阵', {'rows': _grid.length, 'cols': _cols}));
     }
   }
 
@@ -1523,484 +1286,204 @@ class _MatrixTableInputState extends State<MatrixTableInput> {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final fillColor = isDark ? IosColors.darkTertiary : IosColors.lightFill;
-    final hairline =
-        scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
+    final hairline = scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.7);
     final headerBg = scheme.onSurface.withValues(alpha: isDark ? 0.045 : 0.03);
-    final countText = widget.countLabel?.call(widget.controller.text) ??
-        '${_grid.length}×$_cols';
+    final countText = widget.countLabel?.call(widget.controller.text) ?? '${_grid.length}×$_cols';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _tableHeading(
-          context,
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _tableHeading(context,
           label: widget.label,
           countText: countText,
           unit: widget.unit,
           textMode: _textMode,
           onSelect: widget.textFallbackBuilder == null ? null : _toggleMode,
-          onChanged: () => widget.onChanged?.call(widget.controller.text),
-        ),
-        if (_textMode && widget.textFallbackBuilder != null)
-          widget.textFallbackBuilder!(context)
-        else
-          Container(
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: BorderRadius.circular(Radii.field),
-              border: Border.all(color: scheme.outlineVariant, width: 0.5),
-            ),
+          onChanged: () => widget.onChanged?.call(widget.controller.text)),
+      if (_textMode && widget.textFallbackBuilder != null)
+        widget.textFallbackBuilder!(context)
+      else
+        Container(
+            decoration: BoxDecoration(color: fillColor, borderRadius: BorderRadius.circular(Radii.field), border: Border.all(color: scheme.outlineVariant, width: 0.5)),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final minW = _rowLabelWidth + _cols * widget.cellWidth;
-                    final fit = constraints.maxWidth >= minW;
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LayoutBuilder(builder: (context, constraints) {
+                final minW = _rowLabelWidth + _cols * widget.cellWidth;
+                final fit = constraints.maxWidth >= minW;
 
-                    Widget wrapCell(Widget child) => fit
-                        ? Expanded(child: child)
-                        : SizedBox(width: widget.cellWidth, child: child);
+                Widget wrapCell(Widget child) => fit ? Expanded(child: child) : SizedBox(width: widget.cellWidth, child: child);
 
-                    final table = Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                final table = Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                      decoration: BoxDecoration(color: headerBg, border: Border(bottom: BorderSide(color: hairline, width: 0.5))),
+                      child: IntrinsicHeight(
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         Container(
-                          decoration: BoxDecoration(
-                            color: headerBg,
-                            border: Border(
-                              bottom: BorderSide(color: hairline, width: 0.5),
-                            ),
-                          ),
-                          child: IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Container(
-                                  width: _rowLabelWidth,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      right: BorderSide(
-                                        color: hairline,
-                                        width: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 7,
-                                  ),
-                                  child: Text(
-                                    context.tr('排\\列'),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                                for (var c = 0; c < _cols; c++)
-                                  wrapCell(
-                                    Container(
-                                      alignment: Alignment.centerRight,
-                                      decoration: BoxDecoration(
-                                        border: c < _cols - 1
-                                            ? Border(
-                                                right: BorderSide(
-                                                  color: hairline,
-                                                  width: 0.5,
-                                                ),
-                                              )
-                                            : null,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 7,
-                                      ),
-                                      child: Text(
-                                        'C${c + 1}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        for (var r = 0; r < _grid.length; r++)
+                            width: _rowLabelWidth,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(border: Border(right: BorderSide(color: hairline, width: 0.5))),
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Text(context.tr('排\\列'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant))),
+                        for (var c = 0; c < _cols; c++)
+                          wrapCell(Container(
+                              alignment: Alignment.centerRight,
+                              decoration: BoxDecoration(border: c < _cols - 1 ? Border(right: BorderSide(color: hairline, width: 0.5)) : null),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                              child: Text('C${c + 1}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant))))
+                      ]))),
+                  for (var r = 0; r < _grid.length; r++)
+                    Container(
+                        decoration: BoxDecoration(
+                            color: r.isOdd ? scheme.onSurface.withValues(alpha: isDark ? 0.025 : 0.018) : Colors.transparent,
+                            border: Border(bottom: BorderSide(color: hairline, width: 0.5))),
+                        child: IntrinsicHeight(
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           Container(
-                            decoration: BoxDecoration(
-                              color: r.isOdd
-                                  ? scheme.onSurface.withValues(
-                                      alpha: isDark ? 0.025 : 0.018,
-                                    )
-                                  : Colors.transparent,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: hairline,
-                                  width: 0.5,
-                                ),
-                              ),
-                            ),
-                            child: IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Container(
-                                    width: _rowLabelWidth,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: headerBg,
-                                      border: Border(
-                                        right: BorderSide(
-                                          color: hairline,
-                                          width: 0.5,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'R${r + 1}',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                  for (var c = 0; c < _cols; c++)
-                                    wrapCell(
-                                      Container(
-                                        decoration: BoxDecoration(
-                                          border: c < _cols - 1
-                                              ? Border(
-                                                  right: BorderSide(
-                                                    color: hairline,
-                                                    width: 0.5,
-                                                  ),
-                                                )
-                                              : null,
-                                        ),
-                                        child: TextField(
-                                          controller: _grid[r][c],
-                                          keyboardType: const TextInputType
-                                              .numberWithOptions(
-                                            signed: true,
-                                            decimal: true,
-                                          ),
-                                          autocorrect: false,
-                                          enableSuggestions: false,
-                                          textAlign: TextAlign.right,
-                                          textInputAction:
-                                              (r == _grid.length - 1 &&
-                                                      c == _cols - 1)
-                                                  ? TextInputAction.done
-                                                  : TextInputAction.next,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: scheme.onSurface,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                          inputFormatters: const [
-                                            _SignedNumberFormatter(),
-                                          ],
-                                          onChanged: (_) =>
-                                              _syncOut(notify: true),
-                                          decoration: InputDecoration(
-                                            hintStyle: TextStyle(
-                                              fontSize: 12.5,
-                                              color: scheme.onSurfaceVariant
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                            filled: false,
-                                            border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            disabledBorder: InputBorder.none,
-                                            errorBorder: InputBorder.none,
-                                            focusedErrorBorder:
-                                                InputBorder.none,
-                                            isDense: true,
-                                            contentPadding:
-                                                const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 10,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
+                              width: _rowLabelWidth,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: headerBg, border: Border(right: BorderSide(color: hairline, width: 0.5))),
+                              child: Text('R${r + 1}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant))),
+                          for (var c = 0; c < _cols; c++)
+                            wrapCell(Container(
+                                decoration: BoxDecoration(border: c < _cols - 1 ? Border(right: BorderSide(color: hairline, width: 0.5)) : null),
+                                child: TextField(
+                                    controller: _grid[r][c],
+                                    keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    textAlign: TextAlign.right,
+                                    textInputAction: (r == _grid.length - 1 && c == _cols - 1) ? TextInputAction.done : TextInputAction.next,
+                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: scheme.onSurface, fontFeatures: const [FontFeature.tabularFigures()]),
+                                    inputFormatters: const [_SignedNumberFormatter()],
+                                    onChanged: (_) => _syncOut(notify: true),
+                                    decoration: InputDecoration(
+                                        hintStyle: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant.withValues(alpha: 0.4)),
+                                        filled: false,
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
+                                        errorBorder: InputBorder.none,
+                                        focusedErrorBorder: InputBorder.none,
+                                        isDense: true,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10)))))
+                        ])))
+                ]);
 
-                    if (fit) return table;
-                    return SingleChildScrollView(
-                      controller: _hScroll,
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(width: minW, child: table),
-                    );
-                  },
-                ),
-                Container(
-                  decoration: BoxDecoration(
-                    color: headerBg,
-                    border:
-                        Border(top: BorderSide(color: hairline, width: 0.5)),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _ActionPillButton(
-                        icon: Icons.add_rounded,
-                        label: '行',
-                        accent: true,
-                        onTap: _addRow,
-                      ),
-                      if (_grid.length > widget.minRows)
-                        _ActionPillButton(
-                          icon: Icons.remove_rounded,
-                          label: '行',
-                          onTap: _removeRow,
-                        ),
-                      _ActionPillButton(
-                        icon: Icons.add_rounded,
-                        label: '列',
-                        accent: true,
-                        onTap: _addCol,
-                      ),
-                      if (_cols > widget.minCols)
-                        _ActionPillButton(
-                          icon: Icons.remove_rounded,
-                          label: '列',
-                          onTap: _removeCol,
-                        ),
-                      _ActionPillButton(
-                        icon: Icons.content_paste_rounded,
-                        label: '粘贴矩阵',
-                        onTap: _pasteMatrix,
-                      ),
-                      _ActionPillButton(
-                        icon: Icons.delete_sweep_outlined,
-                        label: '清空',
-                        onTap: _clearMatrix,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (widget.helper != null && widget.helper!.isNotEmpty) ...[
-          const SizedBox(height: 5),
-          Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Text(
-              widget.helper!,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
+                if (fit) return table;
+                return SingleChildScrollView(controller: _hScroll, scrollDirection: Axis.horizontal, child: SizedBox(width: minW, child: table));
+              }),
+              Container(
+                  decoration: BoxDecoration(color: headerBg, border: Border(top: BorderSide(color: hairline, width: 0.5))),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    _ActionPillButton(icon: Icons.add_rounded, label: '行', accent: true, onTap: _addRow),
+                    if (_grid.length > widget.minRows) _ActionPillButton(icon: Icons.remove_rounded, label: '行', onTap: _removeRow),
+                    _ActionPillButton(icon: Icons.add_rounded, label: '列', accent: true, onTap: _addCol),
+                    if (_cols > widget.minCols) _ActionPillButton(icon: Icons.remove_rounded, label: '列', onTap: _removeCol),
+                    _ActionPillButton(icon: Icons.content_paste_rounded, label: '粘贴矩阵', onTap: _pasteMatrix),
+                    _ActionPillButton(icon: Icons.delete_sweep_outlined, label: '清空', onTap: _clearMatrix)
+                  ]))
+            ])),
+      if (widget.helper != null && widget.helper!.isNotEmpty) ...[
+        const SizedBox(height: 5),
+        Padding(padding: const EdgeInsets.only(left: 10), child: Text(widget.helper!, style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant)))
+      ]
+    ]);
   }
 }
 
-Widget _tableHeading(
-  BuildContext context, {
-  required String label,
-  required String countText,
-  required String? unit,
-  required bool textMode,
-  required ValueChanged<bool>? onSelect,
-  required VoidCallback? onChanged,
-  bool hasAngles = false,
-}) {
+Widget _tableHeading(BuildContext context,
+    {required String label,
+    required String countText,
+    required String? unit,
+    required bool textMode,
+    required ValueChanged<bool>? onSelect,
+    required VoidCallback? onChanged,
+    bool hasAngles = false,
+    String cardModeLabel = '表格'}) {
   final scheme = Theme.of(context).colorScheme;
   final isDark = scheme.brightness == Brightness.dark;
-  final lengthUnit = unit != null &&
-      const ['m', 'cm', 'mm'].any((u) => unit == u || unit.contains('· $u'));
+  final lengthUnit = unit != null && const ['m', 'cm', 'mm'].any((u) => unit == u || unit.contains('· $u'));
   return Padding(
-    padding: const EdgeInsets.only(left: 2, bottom: 6),
-    child: SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 6,
-        runSpacing: 4,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              if (hasAngles && SettingsScope.maybeOf(context) != null)
-                InlineAngleModeChip(onChanged: onChanged),
+      padding: const EdgeInsets.only(left: 2, bottom: 6),
+      child: SizedBox(
+          width: double.infinity,
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 4, children: [
+            Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(context.tr(label), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant)),
+              if (hasAngles && SettingsScope.maybeOf(context) != null) InlineAngleModeChip(onChanged: onChanged),
               if (lengthUnit && SettingsScope.maybeOf(context) != null)
                 InlineLengthUnitChip(onChanged: onChanged)
               else if (unit != null && unit.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (isDark
-                            ? IosColors.darkQuaternary
-                            : IosColors.lightTertiary)
-                        .withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    unit,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                    decoration: BoxDecoration(color: (isDark ? IosColors.darkQuaternary : IosColors.lightTertiary).withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
+                    child: Text(unit, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant)))
+            ]),
+            Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.12),
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                ),
-                child: Text(
-                  countText,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.primary,
-                    fontFamily: kSurveyMono,
-                    fontFamilyFallback: const ['Noto Sans SC'],
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              if (onSelect != null)
-                _ModeTogglePill(
-                  textMode: textMode,
-                  onSelect: onSelect,
-                ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(color: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(Radii.pill)),
+                  child: Text(countText,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                          fontFamily: kSurveyMono,
+                          fontFamilyFallback: const ['Noto Sans SC'],
+                          fontFeatures: const [FontFeature.tabularFigures()]))),
+              if (onSelect != null) _ModeTogglePill(textMode: textMode, onSelect: onSelect, structuredLabel: cardModeLabel)
+            ])
+          ])));
 }
 
 class _ModeTogglePill extends StatelessWidget {
-  const _ModeTogglePill({
-    required this.textMode,
-    required this.onSelect,
-  });
+  const _ModeTogglePill({required this.textMode, required this.onSelect, this.structuredLabel = '表格'});
 
   final bool textMode;
   final ValueChanged<bool> onSelect;
+  final String structuredLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
     final trackBg = isDark ? IosColors.darkQuaternary : IosColors.lightTertiary;
-    final thumbBg = isDark ? const Color(0xFF3A3A3C) : Colors.white;
 
     Widget item(String text, bool targetTextMode) {
       final active = textMode == targetTextMode;
       return InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => onSelect(targetTextMode),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: active ? thumbBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: active && !isDark
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            context.tr(text),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? scheme.onSurface : scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
+          borderRadius: BorderRadius.circular(Radii.pill),
+          onTap: () => onSelect(targetTextMode),
+          child: AnimatedContainer(
+              duration: const Duration(milliseconds: 130),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                  color: active ? scheme.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  boxShadow: active ? [BoxShadow(color: scheme.primary.withValues(alpha: 0.28), blurRadius: 6, offset: const Offset(0, 1))] : null),
+              child: Text(context.tr(text),
+                  style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? Colors.white : scheme.onSurfaceVariant))));
     }
 
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: trackBg,
-        borderRadius: BorderRadius.circular(Radii.chip),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          item(context.tr('表格'), false),
-          item(context.tr('文本'), true),
-        ],
-      ),
-    );
+    return LayoutBuilder(builder: (context, _) {
+      return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragUpdate: (details) {
+            final box = context.findRenderObject() as RenderBox?;
+            if (box == null || box.size.width <= 0) return;
+            final toText = details.localPosition.dx >= box.size.width * 0.5;
+            if (toText != textMode) onSelect(toText);
+          },
+          child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(color: trackBg, borderRadius: BorderRadius.circular(Radii.pill)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [item(context.tr(structuredLabel), false), item(context.tr('文本'), true)])));
+    });
   }
 }
 
 class _ActionPillButton extends StatelessWidget {
-  const _ActionPillButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.accent = false,
-  });
+  const _ActionPillButton({required this.icon, required this.label, required this.onTap, this.accent = false});
 
   final IconData icon;
   final String label;
@@ -2011,36 +1494,19 @@ class _ActionPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
-    final bg = accent
-        ? scheme.primary.withValues(alpha: isDark ? 0.22 : 0.12)
-        : (isDark ? IosColors.darkQuaternary : IosColors.lightTertiary);
+    final bg = accent ? scheme.primary.withValues(alpha: isDark ? 0.22 : 0.12) : (isDark ? IosColors.darkQuaternary : IosColors.lightTertiary);
     final fg = accent ? scheme.primary : scheme.onSurfaceVariant;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(Radii.chip),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(Radii.chip),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: fg),
-            const SizedBox(width: 3),
-            Text(
-              context.tr(label),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: fg,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+        borderRadius: BorderRadius.circular(Radii.chip),
+        onTap: onTap,
+        child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.chip)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 14, color: fg),
+              const SizedBox(width: 3),
+              Text(context.tr(label), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg))
+            ])));
   }
 }

@@ -18,8 +18,7 @@ import '../../widgets/tutorial_panel.dart';
 import '../../widgets/widgets.dart';
 import 'control_points_page.dart';
 
-String _tl(BuildContext context, String zh, String en) =>
-    SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
+String _tl(BuildContext context, String zh, String en) => SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
 
 class TinWorkspacePage extends StatelessWidget {
   const TinWorkspacePage({super.key});
@@ -75,67 +74,44 @@ class TinWorkspaceController extends ChangeNotifier {
   void calculate(BuildContext context, {bool notify = false}) {
     if (_disposed || !context.mounted) return;
     onInputChanged('');
-    final input =
-        (points: points.text, triangles: triangles.text, height: height.text);
-    if (input.points.trim().isEmpty &&
-        input.triangles.trim().isEmpty &&
-        input.height.trim().isEmpty) {
+    final input = (points: points.text, triangles: triangles.text, height: height.text);
+    if (input.points.trim().isEmpty && input.triangles.trim().isEmpty && input.height.trim().isEmpty) {
       return;
     }
-    bool current() =>
-        !_disposed &&
-        context.mounted &&
-        points.text == input.points &&
-        triangles.text == input.triangles &&
-        height.text == input.height;
+    bool current() => !_disposed && context.mounted && points.text == input.points && triangles.text == input.triangles && height.text == input.height;
     _jobs.submit<TinOutput>(
-      work: () => SurveyHybridEngine.runInBackground(input, solveTin),
-      accept: (output) {
-        if (!current()) return;
-        _result = output.result;
-        _plot = output.plot;
-        _edges = output.edges;
-        notifyListeners();
-        if (!context.mounted ||
-            !TickerMode.of(context) ||
-            ModalRoute.of(context)?.isActive == false) {
-          return;
-        }
-        LivePlotScope.maybeRead(context)?.updateSnapshot(
-          LivePlotSnapshot(
-            title: _tl(context, '土方 TIN', 'TIN Earthwork'),
-            sourceToolId: 'tin',
-            sourceLabel:
-                _tl(context, 'TIN 三角网土方', 'TIN Triangulated Earthwork'),
-            surveyNorthUp: true,
-            unit: 'm',
-            points: output.points,
-            lines: output.lines,
-          ),
-        );
-        if (notify) {
-          SurveyToast.calcSuccess(
-            context,
-            _tl(context, 'TIN 土方计算成功', 'TIN volume calculated'),
-          );
-        }
-      },
-      onError: (error, stack) {
-        if (!current()) return;
-        if (error is! FormatException) {
-          debugPrint('TIN calculation failed: $error\n$stack');
-        }
-        _error = error is FormatException
-            ? _tl(
-                context,
-                '请检查点坐标、设计高程与三角形点序号',
-                'Check point coordinates, design elevation, and triangle vertex indices',
-              )
-            : _tl(context, '土方计算失败，请检查输入',
-                'Volume calculation failed. Check the input.');
-        notifyListeners();
-      },
-    );
+        work: () => SurveyHybridEngine.runInBackground(input, solveTin),
+        accept: (output) {
+          if (!current()) return;
+          _result = output.result;
+          _plot = output.plot;
+          _edges = output.edges;
+          notifyListeners();
+          if (!context.mounted || !TickerMode.of(context) || ModalRoute.of(context)?.isActive == false) {
+            return;
+          }
+          LivePlotScope.maybeRead(context)?.updateSnapshot(LivePlotSnapshot(
+              title: _tl(context, '土方 TIN', 'TIN Earthwork'),
+              sourceToolId: 'tin',
+              sourceLabel: _tl(context, 'TIN 三角网土方', 'TIN Triangulated Earthwork'),
+              surveyNorthUp: true,
+              unit: 'm',
+              points: output.points,
+              lines: output.lines));
+          if (notify) {
+            SurveyToast.calcSuccess(context, _tl(context, 'TIN 土方计算成功', 'TIN volume calculated'));
+          }
+        },
+        onError: (error, stack) {
+          if (!current()) return;
+          if (error is! FormatException) {
+            debugPrint('TIN calculation failed: $error\n$stack');
+          }
+          _error = error is FormatException
+              ? _tl(context, '请检查点坐标、设计高程与三角形点序号', 'Check point coordinates, design elevation, and triangle vertex indices')
+              : _tl(context, '土方计算失败，请检查输入', 'Volume calculation failed. Check the input.');
+          notifyListeners();
+        });
   }
 
   void onInputChanged(String _) {
@@ -154,29 +130,22 @@ class TinWorkspaceController extends ChangeNotifier {
     return [
       'Vnet = ${res.cutVolume.toStringAsFixed(3)} − '
           '${res.fillVolume.toStringAsFixed(3)} = '
-          '${res.netVolume.toStringAsFixed(3)} m³',
+          '${res.netVolume.toStringAsFixed(3)} m³'
     ];
   }
 
   SheetTable exportTable(BuildContext context) {
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final r = _result;
-    return SheetTable(
-      title: isZh ? 'TIN 三角网土方' : 'TIN Triangulated Earthwork',
-      rows: [
-        [
-          isZh ? '项目' : 'Item',
-          isZh ? '值' : 'Value',
-          isZh ? '单位' : 'Unit',
-        ],
-        if (r != null) ...[
-          [isZh ? '挖方量' : 'Cut Volume', fmt(r.cutVolume, 3), 'm³'],
-          [isZh ? '填方量' : 'Fill Volume', fmt(r.fillVolume, 3), 'm³'],
-          [isZh ? '净方量' : 'Net Volume', fmt(r.netVolume, 3), 'm³'],
-          [isZh ? '平面面积' : 'Plan Area', fmt(r.planArea, 3), 'm²'],
-        ],
-      ],
-    );
+    return SheetTable(title: isZh ? 'TIN 三角网土方' : 'TIN Triangulated Earthwork', rows: [
+      [isZh ? '项目' : 'Item', isZh ? '值' : 'Value', isZh ? '单位' : 'Unit'],
+      if (r != null) ...[
+        [isZh ? '挖方量' : 'Cut Volume', fmt(r.cutVolume, 3), 'm³'],
+        [isZh ? '填方量' : 'Fill Volume', fmt(r.fillVolume, 3), 'm³'],
+        [isZh ? '净方量' : 'Net Volume', fmt(r.netVolume, 3), 'm³'],
+        [isZh ? '平面面积' : 'Plan Area', fmt(r.planArea, 3), 'm²']
+      ]
+    ]);
   }
 
   @override
@@ -192,11 +161,7 @@ class TinWorkspaceController extends ChangeNotifier {
 
 /// Left-pane inputs & validation alert for TIN triangulated earthwork.
 class TinWorkspaceInputs extends StatelessWidget {
-  const TinWorkspaceInputs({
-    super.key,
-    required this.controller,
-    this.showTutorial = true,
-  });
+  const TinWorkspaceInputs({super.key, required this.controller, this.showTutorial = true});
 
   final TinWorkspaceController controller;
   final bool showTutorial;
@@ -210,89 +175,42 @@ class TinWorkspaceInputs extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showTutorial)
-              PageTutorial(
-                id: 'tin',
-                onLoadSample: () => controller.loadSample(context),
-                liveCalcBuilder: (_) => controller.liveCalcSummary(),
-              ),
+            if (showTutorial) PageTutorial(id: 'tin', onLoadSample: () => controller.loadSample(context), liveCalcBuilder: (_) => controller.liveCalcSummary()),
             // 水平设计面 · 三角网棱柱体法。
             InputCard(
-              step: 1,
-              wideBreakpoint: 720,
-              icon: Icons.change_history_outlined,
-              title: _tl(context, 'TIN 三角网数据', 'TIN Mesh Data'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                step: 1,
+                wideBreakpoint: 720,
+                icon: Icons.change_history_outlined,
+                title: _tl(context, 'TIN 三角网数据', 'TIN Mesh Data'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   TextButton.icon(
-                    onPressed: () => controller.pickControlPoint(context),
-                    icon: const Icon(Icons.my_location_outlined, size: 16),
-                    label: Text(_tl(context, '选控制点', 'Pick Point')),
-                  ),
-                  TextButton(
-                    onPressed: () => controller.loadSample(context),
-                    child: Text(_tl(context, '示例', 'Sample')),
-                  ),
+                      onPressed: () => controller.pickControlPoint(context),
+                      icon: const Icon(Icons.my_location_outlined, size: 16),
+                      label: Text(_tl(context, '选控制点', 'Pick Point'))),
+                  TextButton(onPressed: () => controller.loadSample(context), child: Text(_tl(context, '示例', 'Sample')))
+                ]),
+                fields: [
+                  TextField(
+                      controller: controller.points,
+                      onChanged: controller.onInputChanged,
+                      minLines: 3,
+                      maxLines: 6,
+                      decoration: InputDecoration(labelText: _tl(context, '点坐标，每行 X,Y,H（m）', 'Points (one per line: X,Y,H in m)'))),
+                  TextField(
+                      controller: controller.triangles,
+                      onChanged: controller.onInputChanged,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: InputDecoration(labelText: _tl(context, '三角形，每行三个点序号（从 1 起）', 'Triangles (3 1-based vertex indices per line)'))),
+                  TextField(
+                      controller: controller.height,
+                      onChanged: controller.onInputChanged,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      decoration: InputDecoration(labelText: _tl(context, '设计高程（m）', 'Design Elevation (m)')))
                 ],
-              ),
-              fields: [
-                TextField(
-                  controller: controller.points,
-                  onChanged: controller.onInputChanged,
-                  minLines: 3,
-                  maxLines: 6,
-                  decoration: InputDecoration(
-                    labelText: _tl(
-                      context,
-                      '点坐标，每行 X,Y,H（m）',
-                      'Points (one per line: X,Y,H in m)',
-                    ),
-                  ),
-                ),
-                TextField(
-                  controller: controller.triangles,
-                  onChanged: controller.onInputChanged,
-                  minLines: 2,
-                  maxLines: 5,
-                  decoration: InputDecoration(
-                    labelText: _tl(
-                      context,
-                      '三角形，每行三个点序号（从 1 起）',
-                      'Triangles (3 1-based vertex indices per line)',
-                    ),
-                  ),
-                ),
-                TextField(
-                  controller: controller.height,
-                  onChanged: controller.onInputChanged,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: _tl(
-                      context,
-                      '设计高程（m）',
-                      'Design Elevation (m)',
-                    ),
-                  ),
-                ),
-              ],
-              action: PrimaryAction(
-                label: _tl(context, '计算土方', 'Compute Volume'),
-                onPressed: () => controller.calculate(context, notify: true),
-              ),
-            ),
+                action: PrimaryAction(label: _tl(context, '计算土方', 'Compute Volume'), onPressed: () => controller.calculate(context, notify: true))),
             if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: Insets.m),
-                child: SurveyAlert(
-                  tone: AlertTone.error,
-                  title: _tl(context, 'TIN 输入提示', 'TIN Input Error'),
-                  message: error,
-                ),
-              ),
+              Padding(padding: const EdgeInsets.only(top: Insets.m), child: SurveyAlert(tone: AlertTone.error, title: _tl(context, 'TIN 输入提示', 'TIN Input Error'), message: error)),
           ],
         );
       },
@@ -310,61 +228,34 @@ class TinWorkspaceSidePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = SettingsScope.of(context).lengthUnit;
     return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final result = controller.result;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LivePlot(
-              points: controller.plot,
-              lines: controller.edges,
-              surveyNorthUp: true,
-              exportTitle: 'TIN',
-              emptyHint: _tl(
-                context,
-                '计算后显示三角网',
-                'Compute to display TIN mesh',
-              ),
-            ),
+        listenable: controller,
+        builder: (context, _) {
+          final result = controller.result;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            LivePlot(points: controller.plot, lines: controller.edges, surveyNorthUp: true, exportTitle: 'TIN', emptyHint: _tl(context, '计算后显示三角网', 'Compute to display TIN mesh')),
             if (result != null) ...[
               const SizedBox(height: Insets.l),
               SectionHeader(title: _tl(context, '土方量', 'Earthwork Volume')),
               const SizedBox(height: Insets.s),
-              ResultGrid(
-                items: [
-                  ResultTile(
+              ResultGrid(items: [
+                ResultTile(
                     label: _tl(context, '挖方量', 'Cut Volume'),
                     value: fmt(u.volumeFromCubicMeters(result.cutVolume), 3),
                     unit: u.volumeSymbol,
                     emphasis: true,
-                    icon: Icons.arrow_upward,
-                  ),
-                  ResultTile(
+                    icon: Icons.arrow_upward),
+                ResultTile(
                     label: _tl(context, '填方量', 'Fill Volume'),
                     value: fmt(u.volumeFromCubicMeters(result.fillVolume), 3),
                     unit: u.volumeSymbol,
                     emphasis: true,
-                    icon: Icons.arrow_downward,
-                  ),
-                  ResultTile(
-                    label: _tl(context, '净方量', 'Net Volume'),
-                    value: fmt(u.volumeFromCubicMeters(result.netVolume), 3),
-                    unit: u.volumeSymbol,
-                    icon: Icons.balance,
-                  ),
-                  ResultTile(
-                    label: _tl(context, '平面面积', 'Plan Area'),
-                    value: fmt(u.areaFromSqMeters(result.planArea), 3),
-                    unit: u.areaSymbol,
-                  ),
-                ],
-              ),
-            ],
-          ],
-        );
-      },
-    );
+                    icon: Icons.arrow_downward),
+                ResultTile(label: _tl(context, '净方量', 'Net Volume'), value: fmt(u.volumeFromCubicMeters(result.netVolume), 3), unit: u.volumeSymbol, icon: Icons.balance),
+                ResultTile(label: _tl(context, '平面面积', 'Plan Area'), value: fmt(u.areaFromSqMeters(result.planArea), 3), unit: u.areaSymbol)
+              ])
+            ]
+          ]);
+        });
   }
 }
 
@@ -377,19 +268,14 @@ class TinWorkspaceView extends StatefulWidget {
   State<TinWorkspaceView> createState() => _TinWorkspaceViewState();
 }
 
-class _TinWorkspaceViewState extends State<TinWorkspaceView>
-    with DraftMixin<TinWorkspaceView> {
+class _TinWorkspaceViewState extends State<TinWorkspaceView> with DraftMixin<TinWorkspaceView> {
   final TinWorkspaceController _ctrl = TinWorkspaceController();
 
   @override
   String get draftPageId => 'tin';
 
   @override
-  Map<String, TextEditingController> get draftFields => {
-        'points': _ctrl.points,
-        'triangles': _ctrl.triangles,
-        'height': _ctrl.height,
-      };
+  Map<String, TextEditingController> get draftFields => {'points': _ctrl.points, 'triangles': _ctrl.triangles, 'height': _ctrl.height};
 
   @override
   void didChangeDependencies() {
@@ -399,8 +285,7 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
   }
 
   @override
-  void onDraftRestored(Map<String, String> snapshot) =>
-      _ctrl.calculate(context);
+  void onDraftRestored(Map<String, String> snapshot) => _ctrl.calculate(context);
 
   @override
   void initState() {
@@ -418,33 +303,21 @@ class _TinWorkspaceViewState extends State<TinWorkspaceView>
   Widget build(BuildContext context) {
     if (widget.embedded) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TinWorkspaceInputs(controller: _ctrl, showTutorial: false),
-          const SizedBox(height: Insets.m),
-          TinWorkspaceSidePanel(controller: _ctrl),
-        ],
-      );
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [TinWorkspaceInputs(controller: _ctrl, showTutorial: false), const SizedBox(height: Insets.m), TinWorkspaceSidePanel(controller: _ctrl)]);
     }
     return DetailScaffold(
-      title: _tl(context, '土方 TIN', 'TIN Earthwork'),
-      subtitle: _tl(
-        context,
-        '水平设计面 · 三角网棱柱体法',
-        'Horizontal design plane · Triangulated prism method',
-      ),
-      toolbar: DraftScope.maybeRead(context) != null
-          ? PageActions.forDraft(
-              this,
-              refresh: () => _ctrl.calculate(context),
-              refreshHistory: true,
-              showUnitSelector: false,
-              buildTable: () => _ctrl.exportTable(context),
-              onLoadSample: () => _ctrl.loadSample(context),
-            )
-          : null,
-      sideVisual: TinWorkspaceSidePanel(controller: _ctrl),
-      children: [TinWorkspaceInputs(controller: _ctrl, showTutorial: true)],
-    );
+        title: _tl(context, '土方 TIN', 'TIN Earthwork'),
+        subtitle: _tl(context, '水平设计面 · 三角网棱柱体法', 'Horizontal design plane · Triangulated prism method'),
+        toolbar: DraftScope.maybeRead(context) != null
+            ? PageActions.forDraft(this,
+                refresh: () => _ctrl.calculate(context),
+                refreshHistory: true,
+                showUnitSelector: false,
+                buildTable: () => _ctrl.exportTable(context),
+                onLoadSample: () => _ctrl.loadSample(context))
+            : null,
+        sideVisual: TinWorkspaceSidePanel(controller: _ctrl),
+        children: [TinWorkspaceInputs(controller: _ctrl, showTutorial: true)]);
   }
 }

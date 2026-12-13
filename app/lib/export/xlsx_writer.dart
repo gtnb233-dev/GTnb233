@@ -21,7 +21,7 @@ enum XlsxCellStyle {
   cellLeftTop,
   cellRight,
   headerSub,
-  cellBoldCenter,
+  cellBoldCenter
 }
 
 /// 工程测量略图基类（供图片导出在略图单元格内绘制矢量示意）。
@@ -31,12 +31,7 @@ abstract class SurveyFormSketch {
 
 /// 水准路线矢量略图数据。
 class LevelingRouteSketch extends SurveyFormSketch {
-  const LevelingRouteSketch({
-    required this.pointNames,
-    required this.isClosed,
-    this.elevationsM = const <double>[],
-    this.segmentLengthsM = const <double>[],
-  });
+  const LevelingRouteSketch({required this.pointNames, required this.isClosed, this.elevationsM = const <double>[], this.segmentLengthsM = const <double>[]});
 
   final List<String> pointNames;
   final bool isClosed;
@@ -46,16 +41,15 @@ class LevelingRouteSketch extends SurveyFormSketch {
 
 /// 平面坐标 / 交会 / 曲线 / 地块几何矢量略图数据。
 class GeometryPlotSketch extends SurveyFormSketch {
-  const GeometryPlotSketch({
-    this.points = const <({double x, double y, String label, bool emphasis})>[],
-    this.lines = const <({int from, int to, bool dashed, String? label})>[],
-    this.closedPolygon = false,
-    this.showNorthArrow = true,
-    this.surveyNorthUp = false,
-    this.startNorthRay = false,
-    this.curvePath = const <({double x, double y})>[],
-    this.uniformScale = true,
-  });
+  const GeometryPlotSketch(
+      {this.points = const <({double x, double y, String label, bool emphasis})>[],
+      this.lines = const <({int from, int to, bool dashed, String? label})>[],
+      this.closedPolygon = false,
+      this.showNorthArrow = true,
+      this.surveyNorthUp = false,
+      this.startNorthRay = false,
+      this.curvePath = const <({double x, double y})>[],
+      this.uniformScale = true});
 
   final List<({double x, double y, String label, bool emphasis})> points;
   final List<({int from, int to, bool dashed, String? label})> lines;
@@ -74,14 +68,7 @@ class GeometryPlotSketch extends SurveyFormSketch {
 
 /// 表格内的略图区域（行号 1 起算，列号 0 起算，闭区间）。
 class XlsxSketchArea {
-  const XlsxSketchArea({
-    required this.r1,
-    required this.c1,
-    required this.r2,
-    required this.c2,
-    required this.headerText,
-    required this.sketch,
-  });
+  const XlsxSketchArea({required this.r1, required this.c1, required this.r2, required this.c2, required this.headerText, required this.sketch});
 
   final int r1;
   final int c1;
@@ -93,13 +80,7 @@ class XlsxSketchArea {
 
 /// 带位置、内容与样式的单元格定义（行号 1 起算，列号 0 起算）。
 class XlsxCell {
-  const XlsxCell({
-    required this.row,
-    required this.col,
-    required this.value,
-    this.style = XlsxCellStyle.cellCenter,
-    this.forceString = false,
-  });
+  const XlsxCell({required this.row, required this.col, required this.value, this.style = XlsxCellStyle.cellCenter, this.forceString = false});
 
   final int row;
   final int col;
@@ -122,14 +103,7 @@ class XlsxMerge {
 
 /// 工作表内嵌入的 PNG 位图（行号 1 起算，列号 0 起算，闭区间）。
 class XlsxEmbeddedImage {
-  const XlsxEmbeddedImage({
-    required this.pngBytes,
-    required this.fromRow,
-    required this.fromCol,
-    required this.toRow,
-    required this.toCol,
-    this.name = 'SurveyPlot',
-  });
+  const XlsxEmbeddedImage({required this.pngBytes, required this.fromRow, required this.fromCol, required this.toRow, required this.toCol, this.name = 'SurveyPlot'});
 
   final Uint8List pngBytes;
   final int fromRow;
@@ -141,22 +115,21 @@ class XlsxEmbeddedImage {
 
 /// 支持合并单元格、对齐、边框、行高列宽、A4 打印设置与略图区的单工作表数据。
 class XlsxSheetData {
-  const XlsxSheetData({
-    required this.sheetName,
-    required this.cells,
-    this.merges = const <XlsxMerge>[],
-    this.colWidths = const <int, double>{},
-    this.rowHeights = const <int, double>{},
-    this.landscape = false,
-    this.fitToWidth = 1,
-    this.fitToHeight = 0,
-    this.paperSize = 9,
-    this.tableOuterStartRow,
-    this.tableOuterEndRow,
-    this.tableOuterEndCol,
-    this.sketches = const <XlsxSketchArea>[],
-    this.images = const <XlsxEmbeddedImage>[],
-  });
+  const XlsxSheetData(
+      {required this.sheetName,
+      required this.cells,
+      this.merges = const <XlsxMerge>[],
+      this.colWidths = const <int, double>{},
+      this.rowHeights = const <int, double>{},
+      this.landscape = false,
+      this.fitToWidth = 1,
+      this.fitToHeight = 0,
+      this.paperSize = 9,
+      this.tableOuterStartRow,
+      this.tableOuterEndRow,
+      this.tableOuterEndCol,
+      this.sketches = const <XlsxSketchArea>[],
+      this.images = const <XlsxEmbeddedImage>[]});
 
   final String sheetName;
   final List<XlsxCell> cells;
@@ -191,74 +164,46 @@ class XlsxSheetData {
     return RegExp(r'^[+\-]?\d+(?:\.\d+)?$').hasMatch(t);
   }
 
-  static String _translateLine(
-    String line,
-    String Function(String) translate, {
-    bool isNonCjk = false,
-  }) {
+  static String _translateLine(String line, String Function(String) translate, {bool isNonCjk = false}) {
     if (line.trim().isEmpty || _isNumericLiteral(line)) return line;
     final direct = translate(line);
     if (direct != line) return direct;
     if (line.contains('    ')) {
       final parts = line.split('    ');
-      final translated = [
-        for (final p in parts)
-          p.trim().isEmpty
-              ? p
-              : _translateLine(p, translate, isNonCjk: isNonCjk),
-      ];
+      final translated = [for (final p in parts) p.trim().isEmpty ? p : _translateLine(p, translate, isNonCjk: isNonCjk)];
       return translated.join('    ');
     }
     if (!isNonCjk) return line;
     return _translateCompositeNonCjk(line, translate);
   }
 
-  static String _translateCompositeNonCjk(
-    String text,
-    String Function(String) translate,
-  ) {
+  static String _translateCompositeNonCjk(String text, String Function(String) translate) {
     var out = text;
     // 日期 YYYY年MM月DD日 / YYYY 年 MM 月 DD 日 -> YYYY-MM-DD
-    out = out.replaceAllMapped(
-      RegExp(r'(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日'),
-      (m) => '${m[1]}-${m[2]!.padLeft(2, '0')}-${m[3]!.padLeft(2, '0')}',
-    );
+    out = out.replaceAllMapped(RegExp(r'(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日'), (m) => '${m[1]}-${m[2]!.padLeft(2, '0')}-${m[3]!.padLeft(2, '0')}');
     // 测站限差：|d| ≤ X m、|Σd| ≤ Y m、|K+黑−红| ≤ Z mm。
-    out = out.replaceAllMapped(
-      RegExp(
-          r'测站限差[：:]\s*\|d\|\s*≤\s*([^、,]+)\s*m[、,]\s*\|Σd\|\s*≤\s*([^、,]+)\s*m[、,]\s*\|K\+黑[−\-]红\|\s*≤\s*([^\s。]+)\s*mm[。.]?'),
-      (m) =>
-          'Station tolerances: |d| ≤ ${m[1]} m, |Σd| ≤ ${m[2]} m, |K+B-R| ≤ ${m[3]} mm.',
-    );
+    out = out.replaceAllMapped(RegExp(r'测站限差[：:]\s*\|d\|\s*≤\s*([^、,]+)\s*m[、,]\s*\|Σd\|\s*≤\s*([^、,]+)\s*m[、,]\s*\|K\+黑[−\-]红\|\s*≤\s*([^\s。]+)\s*mm[。.]?'),
+        (m) => 'Station tolerances: |d| ≤ ${m[1]} m, |Σd| ≤ ${m[2]} m, |K+B-R| ≤ ${m[3]} mm.');
     // 视线高 > X m（读数 > Y mm）。
-    out = out.replaceAllMapped(
-      RegExp(r'视线高\s*>\s*([^\s（(]+)\s*m\s*[（(]读数\s*>\s*([^\s）)]+)\s*mm[）)][。.]?'),
-      (m) => 'Sight height > ${m[1]} m (reading > ${m[2]} mm).',
-    );
+    out = out.replaceAllMapped(RegExp(r'视线高\s*>\s*([^\s（(]+)\s*m\s*[（(]读数\s*>\s*([^\s）)]+)\s*mm[）)][。.]?'), (m) => 'Sight height > ${m[1]} m (reading > ${m[2]} mm).');
     // 视线长度 ≤ X m。经尺常数改正的红黑面高差之差 ≤ Y mm。
     out = out.replaceAllMapped(
-      RegExp(r'视线长度\s*≤\s*([^\s。]+)\s*m[。.]\s*经尺常数改正的红黑面高差之差\s*≤\s*([^\s。]+)\s*mm[。.]?'),
-      (m) => 'Sight length ≤ ${m[1]} m. B/R ΔH diff after K corr. ≤ ${m[2]} mm.',
-    );
+        RegExp(r'视线长度\s*≤\s*([^\s。]+)\s*m[。.]\s*经尺常数改正的红黑面高差之差\s*≤\s*([^\s。]+)\s*mm[。.]?'), (m) => 'Sight length ≤ ${m[1]} m. B/R ΔH diff after K corr. ≤ ${m[2]} mm.');
     // 起点已知高程为 X m；
-    out = out.replaceAllMapped(
-      RegExp(r'起点已知高程为\s*([^\s；;]+)\s*m[；;]?'),
-      (m) => 'Start benchmark known elevation: ${m[1]} m;',
-    );
+    out = out.replaceAllMapped(RegExp(r'起点已知高程为\s*([^\s；;]+)\s*m[；;]?'), (m) => 'Start benchmark known elevation: ${m[1]} m;');
     const orderedTokens = <(String, String)>[
       ('按最大余数法整数配赋', 'integer-allocated by largest remainder'),
       ('高差改正数单位为 mm', 'Elevation diff corrections are in mm'),
       ('尾差调于末段', 'rounding residual applied to last segment'),
       ('Σ改正值', 'ΣCorrection'),
       ('本表转点列已按手簿点名序列展开', 'Turning points follow the field-book sequence'),
-      ('正式上交可按课堂要求填写起终点与待定水准点',
-          'fill in start/end benchmarks and unknown points per submission rules'),
-      ('起终点选用固定标志，转点使用尺垫，核对两尺常数 K。',
-          'Use fixed benchmarks at start/end and turning plates at TPs; verify both rod constants K.'),
-      ('计算顺序（对照手簿编号）：(1)(2) 后尺上/下丝→(9) 后视距；(3)(4) 黑面读数→(15) 黑差；(5)(6) 前尺上/下丝→(10) 前视距；(7)(8) 红面读数→(16) 红差；(11) d = 后视距 − 前视距 → (12) Σd；(13)(14) K + 黑 − 红 → (17) 检核差 → (18) 高差中数(m)。',
-          'Order (by field-book #): (1)(2) BS upper/lower → (9) BS dist; (3)(4) Black → (15) ΔH_B; (5)(6) FS upper/lower → (10) FS dist; (7)(8) Red → (16) ΔH_R; (11) d = BS−FS → (12) Σd; (13)(14) K+B−R → (17) Check → (18) Mean ΔH (m).'),
-      ('高差中数(m) = [(黑后 − 黑前) + (红后 − 红前 − (K后 − K前))] ÷ 2 ÷ 1000。',
-          'Mean ΔH (m) = [(BS_B − FS_B) + (BS_R − FS_R − (K_B − K_R))] ÷ 2000.'),
+      ('正式上交可按课堂要求填写起终点与待定水准点', 'fill in start/end benchmarks and unknown points per submission rules'),
+      ('起终点选用固定标志，转点使用尺垫，核对两尺常数 K。', 'Use fixed benchmarks at start/end and turning plates at TPs; verify both rod constants K.'),
+      (
+        '计算顺序（对照手簿编号）：(1)(2) 后尺上/下丝→(9) 后视距；(3)(4) 黑面读数→(15) 黑差；(5)(6) 前尺上/下丝→(10) 前视距；(7)(8) 红面读数→(16) 红差；(11) d = 后视距 − 前视距 → (12) Σd；(13)(14) K + 黑 − 红 → (17) 检核差 → (18) 高差中数(m)。',
+        'Order (by field-book #): (1)(2) BS upper/lower → (9) BS dist; (3)(4) Black → (15) ΔH_B; (5)(6) FS upper/lower → (10) FS dist; (7)(8) Red → (16) ΔH_R; (11) d = BS−FS → (12) Σd; (13)(14) K+B−R → (17) Check → (18) Mean ΔH (m).'
+      ),
+      ('高差中数(m) = [(黑后 − 黑前) + (红后 − 红前 − (K后 − K前))] ÷ 2 ÷ 1000。', 'Mean ΔH (m) = [(BS_B − FS_B) + (BS_R − FS_R − (K_B − K_R))] ÷ 2000.'),
       ('闭合导线坐标计算表', 'Closed Traverse Coordinate Computation'),
       ('附合导线坐标计算表', 'Connecting Traverse Coordinate Computation'),
       ('闭合导线计算表', 'Closed Traverse'),
@@ -389,7 +334,7 @@ class XlsxSheetData {
       ('Σ黑', 'ΣBlack'),
       ('Σ红', 'ΣRed'),
       ('Σβ测', 'Σβ_obs'),
-      ('Σβ理', 'Σβ_theo'),
+      ('Σβ理', 'Σβ_theo')
     ];
     for (final (zh, enFallback) in orderedTokens) {
       if (out.contains(zh)) {
@@ -397,30 +342,16 @@ class XlsxSheetData {
         out = out.replaceAll(zh, tr != zh ? tr : enFallback);
       }
     }
-    out = out
-        .replaceAll('，', ', ')
-        .replaceAll('：', ': ')
-        .replaceAll('；', '; ')
-        .replaceAll('。', '.')
-        .replaceAll('（', ' (')
-        .replaceAll('）', ')')
-        .replaceAll('、', ', ');
+    out = out.replaceAll('，', ', ').replaceAll('：', ': ').replaceAll('；', '; ').replaceAll('。', '.').replaceAll('（', ' (').replaceAll('）', ')').replaceAll('、', ', ');
     return out;
   }
 
-  static String _translateCellValue(
-    String value,
-    String Function(String) translate, {
-    bool isNonCjk = false,
-  }) {
+  static String _translateCellValue(String value, String Function(String) translate, {bool isNonCjk = false}) {
     if (value.trim().isEmpty || _isNumericLiteral(value)) return value;
     final direct = translate(value);
     if (direct != value) return direct;
     if (value.contains('\n')) {
-      return value
-          .split('\n')
-          .map((line) => _translateLine(line, translate, isNonCjk: isNonCjk))
-          .join('\n');
+      return value.split('\n').map((line) => _translateLine(line, translate, isNonCjk: isNonCjk)).join('\n');
     }
     return _translateLine(value, translate, isNonCjk: isNonCjk);
   }
@@ -434,21 +365,10 @@ class XlsxSheetData {
   }
 
   XlsxSheetData localizeLabels(String Function(String) translate) {
-    final isNonCjk =
-        translate('点号') != '点号' || translate('合格') != '合格';
+    final isNonCjk = translate('点号') != '点号' || translate('合格') != '合格';
     final localizedCells = <XlsxCell>[
       for (final cell in cells)
-        XlsxCell(
-          row: cell.row,
-          col: cell.col,
-          value: _translateCellValue(
-            cell.value,
-            translate,
-            isNonCjk: isNonCjk,
-          ),
-          style: cell.style,
-          forceString: cell.forceString,
-        ),
+        XlsxCell(row: cell.row, col: cell.col, value: _translateCellValue(cell.value, translate, isNonCjk: isNonCjk), style: cell.style, forceString: cell.forceString)
     ];
 
     Map<int, double> adaptedColWidths = colWidths;
@@ -464,10 +384,7 @@ class XlsxSheetData {
       for (final cell in localizedCells) {
         final m = mergeSpans[(cell.row, cell.col)];
         if (m != null && m.c2 > m.c1) continue;
-        if (cell.style == XlsxCellStyle.title ||
-            cell.style == XlsxCellStyle.metaLine ||
-            cell.style == XlsxCellStyle.note ||
-            cell.style == XlsxCellStyle.sectionTitle) {
+        if (cell.style == XlsxCellStyle.title || cell.style == XlsxCellStyle.metaLine || cell.style == XlsxCellStyle.note || cell.style == XlsxCellStyle.sectionTitle) {
           continue;
         }
         var maxLineW = 0.0;
@@ -484,47 +401,27 @@ class XlsxSheetData {
         }
       }
       adaptedColWidths = newWidths;
-      adaptedRowHeights = XlsxRowHeightEstimator.resolve(
-        cells: localizedCells,
-        merges: merges,
-        colWidths: adaptedColWidths,
-        rowHeights: rowHeights,
-      );
+      adaptedRowHeights = XlsxRowHeightEstimator.resolve(cells: localizedCells, merges: merges, colWidths: adaptedColWidths, rowHeights: rowHeights);
     }
 
     return XlsxSheetData(
-      sheetName: _translateCellValue(
-        sheetName,
-        translate,
-        isNonCjk: isNonCjk,
-      ),
-      cells: localizedCells,
-      merges: merges,
-      colWidths: adaptedColWidths,
-      rowHeights: adaptedRowHeights,
-      landscape: landscape,
-      fitToWidth: fitToWidth,
-      fitToHeight: fitToHeight,
-      paperSize: paperSize,
-      tableOuterStartRow: tableOuterStartRow,
-      tableOuterEndRow: tableOuterEndRow,
-      tableOuterEndCol: tableOuterEndCol,
-      sketches: [
-        for (final area in sketches)
-          XlsxSketchArea(
-              r1: area.r1,
-              c1: area.c1,
-              r2: area.r2,
-              c2: area.c2,
-              headerText: _translateCellValue(
-                area.headerText,
-                translate,
-                isNonCjk: isNonCjk,
-              ),
-              sketch: area.sketch),
-      ],
-      images: images,
-    );
+        sheetName: _translateCellValue(sheetName, translate, isNonCjk: isNonCjk),
+        cells: localizedCells,
+        merges: merges,
+        colWidths: adaptedColWidths,
+        rowHeights: adaptedRowHeights,
+        landscape: landscape,
+        fitToWidth: fitToWidth,
+        fitToHeight: fitToHeight,
+        paperSize: paperSize,
+        tableOuterStartRow: tableOuterStartRow,
+        tableOuterEndRow: tableOuterEndRow,
+        tableOuterEndCol: tableOuterEndCol,
+        sketches: [
+          for (final area in sketches)
+            XlsxSketchArea(r1: area.r1, c1: area.c1, r2: area.r2, c2: area.c2, headerText: _translateCellValue(area.headerText, translate, isNonCjk: isNonCjk), sketch: area.sketch)
+        ],
+        images: images);
   }
 }
 
@@ -537,13 +434,10 @@ class XlsxRowHeightEstimator {
 
   static double _fontSize(XlsxCellStyle style) => switch (style) {
         XlsxCellStyle.title => 15.0,
-        XlsxCellStyle.sectionTitle ||
-        XlsxCellStyle.normal ||
-        XlsxCellStyle.boldHeader =>
-          11.0,
+        XlsxCellStyle.sectionTitle || XlsxCellStyle.normal || XlsxCellStyle.boldHeader => 11.0,
         XlsxCellStyle.note || XlsxCellStyle.metaLine => 9.5,
         XlsxCellStyle.headerSub => 9.0,
-        _ => 10.0,
+        _ => 10.0
       };
 
   static bool _isBold(XlsxCellStyle style) => switch (style) {
@@ -559,18 +453,11 @@ class XlsxRowHeightEstimator {
         XlsxCellStyle.headerSub ||
         XlsxCellStyle.cellBoldCenter =>
           true,
-        _ => false,
+        _ => false
       };
 
-  static bool _isHeaderLike(XlsxCellStyle style) => switch (style) {
-        XlsxCellStyle.title ||
-        XlsxCellStyle.boldHeader ||
-        XlsxCellStyle.headerCenter ||
-        XlsxCellStyle.headerSub ||
-        XlsxCellStyle.sectionTitle =>
-          true,
-        _ => false,
-      };
+  static bool _isHeaderLike(XlsxCellStyle style) =>
+      switch (style) { XlsxCellStyle.title || XlsxCellStyle.boldHeader || XlsxCellStyle.headerCenter || XlsxCellStyle.headerSub || XlsxCellStyle.sectionTitle => true, _ => false };
 
   static bool _isWideRune(int rune) =>
       rune > 0x2E80 ||
@@ -594,19 +481,10 @@ class XlsxRowHeightEstimator {
   }
 
   /// 基于工作表单元格、合并区域、列宽与初始行高，返回补足 Deficit 后（向上取整到 0.5pt）的行高映射。
-  static Map<int, double> resolveSheet(XlsxSheetData sheetData) => resolve(
-        cells: sheetData.cells,
-        merges: sheetData.merges,
-        colWidths: sheetData.colWidths,
-        rowHeights: sheetData.rowHeights,
-      );
+  static Map<int, double> resolveSheet(XlsxSheetData sheetData) =>
+      resolve(cells: sheetData.cells, merges: sheetData.merges, colWidths: sheetData.colWidths, rowHeights: sheetData.rowHeights);
 
-  static Map<int, double> resolve({
-    required List<XlsxCell> cells,
-    required List<XlsxMerge> merges,
-    required Map<int, double> colWidths,
-    required Map<int, double> rowHeights,
-  }) {
+  static Map<int, double> resolve({required List<XlsxCell> cells, required List<XlsxMerge> merges, required Map<int, double> colWidths, required Map<int, double> rowHeights}) {
     final resolved = Map<int, double>.from(rowHeights);
     final mergeByAnchor = <(int, int), XlsxMerge>{};
     for (final m in merges) {
@@ -684,10 +562,7 @@ class XlsxWriter {
 
   /// [rows] 里能解析成数字的单元格写成数值（右对齐、可在 Excel 里继续算），
   /// 其余写成 inline 字符串；第一行按表头加粗。
-  static Uint8List build(
-    List<List<String>> rows, {
-    String sheetName = 'Sheet1',
-  }) {
+  static Uint8List build(List<List<String>> rows, {String sheetName = 'Sheet1'}) {
     final sheet = _sheetXml(rows);
     final files = <String, Uint8List>{
       '[Content_Types].xml': _utf8(_contentTypes(1)),
@@ -695,29 +570,20 @@ class XlsxWriter {
       'xl/workbook.xml': _utf8(_workbook(<String>[sheetName])),
       'xl/_rels/workbook.xml.rels': _utf8(_workbookRels(1)),
       'xl/styles.xml': _utf8(_styles),
-      'xl/worksheets/sheet1.xml': _utf8(sheet),
+      'xl/worksheets/sheet1.xml': _utf8(sheet)
     };
     return _zip(files);
   }
 
   /// 生成带合并单元格、居中等宽边框、高亮配色与 A4 打印设置的单表 `.xlsx` 字节流。
-  static Uint8List buildStyled(XlsxSheetData sheetData) =>
-      buildWorkbook(<XlsxSheetData>[sheetData]);
+  static Uint8List buildStyled(XlsxSheetData sheetData) => buildWorkbook(<XlsxSheetData>[sheetData]);
 
   /// 生成支持多工作表的 `.xlsx` 工作簿（所有工作表共享统一样式表与打印设置）。
   static Uint8List buildWorkbook(List<XlsxSheetData> sheets) {
-    final list = sheets.isEmpty
-        ? const <XlsxSheetData>[
-            XlsxSheetData(sheetName: 'Sheet1', cells: <XlsxCell>[]),
-          ]
-        : sheets;
+    final list = sheets.isEmpty ? const <XlsxSheetData>[XlsxSheetData(sheetName: 'Sheet1', cells: <XlsxCell>[])] : sheets;
     final usedNames = <String>{};
     final sheetNames = <String>[];
-    final files = <String, Uint8List>{
-      '_rels/.rels': _utf8(_rootRels),
-      'xl/_rels/workbook.xml.rels': _utf8(_workbookRels(list.length)),
-      'xl/styles.xml': _utf8(_styles),
-    };
+    final files = <String, Uint8List>{'_rels/.rels': _utf8(_rootRels), 'xl/_rels/workbook.xml.rels': _utf8(_workbookRels(list.length)), 'xl/styles.xml': _utf8(_styles)};
     var drawingCount = 0;
     var imageCount = 0;
     for (var i = 0; i < list.length; i++) {
@@ -729,27 +595,19 @@ class XlsxWriter {
       while (!usedNames.add(unique)) {
         final tag = '_$suffix';
         final maxBase = 31 - tag.length;
-        unique =
-            '${base.length > maxBase ? base.substring(0, maxBase) : base}$tag';
+        unique = '${base.length > maxBase ? base.substring(0, maxBase) : base}$tag';
         suffix++;
       }
       sheetNames.add(unique);
 
       final hasDrawing = sheet.images.isNotEmpty;
       final resolvedHeights = XlsxRowHeightEstimator.resolveSheet(sheet);
-      files['xl/worksheets/sheet$sheetIdx.xml'] = _utf8(
-        _sheetXmlStyled(
-          sheet,
-          hasDrawing: hasDrawing,
-          resolvedRowHeights: resolvedHeights,
-        ),
-      );
+      files['xl/worksheets/sheet$sheetIdx.xml'] = _utf8(_sheetXmlStyled(sheet, hasDrawing: hasDrawing, resolvedRowHeights: resolvedHeights));
 
       if (hasDrawing) {
         drawingCount++;
         final drawingIdx = drawingCount;
-        files['xl/worksheets/_rels/sheet$sheetIdx.xml.rels'] =
-            _utf8(_sheetDrawingRels(drawingIdx));
+        files['xl/worksheets/_rels/sheet$sheetIdx.xml.rels'] = _utf8(_sheetDrawingRels(drawingIdx));
 
         final imageIds = <int>[];
         for (final img in sheet.images) {
@@ -757,24 +615,11 @@ class XlsxWriter {
           imageIds.add(imageCount);
           files['xl/media/image$imageCount.png'] = img.pngBytes;
         }
-        files['xl/drawings/drawing$drawingIdx.xml'] = _utf8(
-          _drawingXml(
-            sheet.images,
-            colWidths: sheet.colWidths,
-            rowHeights: resolvedHeights,
-          ),
-        );
-        files['xl/drawings/_rels/drawing$drawingIdx.xml.rels'] =
-            _utf8(_drawingImageRels(imageIds));
+        files['xl/drawings/drawing$drawingIdx.xml'] = _utf8(_drawingXml(sheet.images, colWidths: sheet.colWidths, rowHeights: resolvedHeights));
+        files['xl/drawings/_rels/drawing$drawingIdx.xml.rels'] = _utf8(_drawingImageRels(imageIds));
       }
     }
-    files['[Content_Types].xml'] = _utf8(
-      _contentTypes(
-        list.length,
-        hasPng: imageCount > 0,
-        drawingCount: drawingCount,
-      ),
-    );
+    files['[Content_Types].xml'] = _utf8(_contentTypes(list.length, hasPng: imageCount > 0, drawingCount: drawingCount));
     files['xl/workbook.xml'] = _utf8(_workbook(sheetNames));
     return _zip(files);
   }
@@ -793,23 +638,15 @@ class XlsxWriter {
     final n = double.tryParse(t);
     if (n == null || !n.isFinite) return false;
     // 避免把「0001」「-0001」「1838」这类编号当数字丢掉前导零。
-    final unsigned =
-        (t.startsWith('+') || t.startsWith('-')) ? t.substring(1) : t;
-    if (unsigned.length > 1 &&
-        unsigned.startsWith('0') &&
-        !unsigned.contains('.') &&
-        !unsigned.contains('e') &&
-        !unsigned.contains('E')) {
+    final unsigned = (t.startsWith('+') || t.startsWith('-')) ? t.substring(1) : t;
+    if (unsigned.length > 1 && unsigned.startsWith('0') && !unsigned.contains('.') && !unsigned.contains('e') && !unsigned.contains('E')) {
       return false;
     }
     return true;
   }
 
   static String _sanitizeSheetName(String name) {
-    final cleaned = name
-        .replaceAll(RegExp(r'[:\\/?*\[\]]'), '_')
-        .trim()
-        .replaceAll(RegExp(r"^'+|'+$"), '');
+    final cleaned = name.replaceAll(RegExp(r'[:\\/?*\[\]]'), '_').trim().replaceAll(RegExp(r"^'+|'+$"), '');
     if (cleaned.isEmpty) return 'Sheet1';
     return cleaned.length > 31 ? cleaned.substring(0, 31) : cleaned;
   }
@@ -827,13 +664,8 @@ class XlsxWriter {
     return String.fromCharCodes(buf.toString().codeUnits.reversed);
   }
 
-  static String _sheetXmlStyled(
-    XlsxSheetData sheetData, {
-    bool hasDrawing = false,
-    Map<int, double>? resolvedRowHeights,
-  }) {
-    final effectiveRowHeights =
-        resolvedRowHeights ?? XlsxRowHeightEstimator.resolveSheet(sheetData);
+  static String _sheetXmlStyled(XlsxSheetData sheetData, {bool hasDrawing = false, Map<int, double>? resolvedRowHeights}) {
+    final effectiveRowHeights = resolvedRowHeights ?? XlsxRowHeightEstimator.resolveSheet(sheetData);
     final grid = <(int, int), XlsxCell>{};
     for (final cell in sheetData.cells) {
       grid[(cell.row, cell.col)] = cell;
@@ -843,16 +675,7 @@ class XlsxWriter {
       final anchorStyle = grid[(m.r1, m.c1)]?.style ?? XlsxCellStyle.cellCenter;
       for (var r = m.r1; r <= m.r2; r++) {
         for (var c = m.c1; c <= m.c2; c++) {
-          grid.putIfAbsent(
-            (r, c),
-            () => XlsxCell(
-              row: r,
-              col: c,
-              value: '',
-              style: anchorStyle,
-              forceString: true,
-            ),
-          );
+          grid.putIfAbsent((r, c), () => XlsxCell(row: r, col: c, value: '', style: anchorStyle, forceString: true));
         }
       }
     }
@@ -869,20 +692,14 @@ class XlsxWriter {
 
     final sb = StringBuffer();
     sb.write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-    final rNs = hasDrawing
-        ? ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
-        : '';
-    sb.write(
-      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"$rNs>',
-    );
+    final rNs = hasDrawing ? ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' : '';
+    sb.write('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"$rNs>');
     sb.write('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
     if (maxCol >= 0) {
       sb.write('<cols>');
       for (var c = 0; c <= maxCol; c++) {
         final w = (sheetData.colWidths[c] ?? 12.0).clamp(5.0, 56.0);
-        sb.write(
-          '<col min="${c + 1}" max="${c + 1}" width="${w.toStringAsFixed(1)}" customWidth="1"/>',
-        );
+        sb.write('<col min="${c + 1}" max="${c + 1}" width="${w.toStringAsFixed(1)}" customWidth="1"/>');
       }
       sb.write('</cols>');
     }
@@ -891,9 +708,7 @@ class XlsxWriter {
     for (final r in rowKeys) {
       final ht = effectiveRowHeights[r];
       if (ht != null) {
-        sb.write(
-          '<row r="$r" ht="${ht.toStringAsFixed(1)}" customHeight="1">',
-        );
+        sb.write('<row r="$r" ht="${ht.toStringAsFixed(1)}" customHeight="1">');
       } else {
         sb.write('<row r="$r">');
       }
@@ -907,9 +722,7 @@ class XlsxWriter {
           final normalized = t.startsWith('+') ? t.substring(1) : t;
           sb.write('<c r="$ref"$sAttr><v>$normalized</v></c>');
         } else if (v.isNotEmpty) {
-          sb.write(
-            '<c r="$ref"$sAttr t="inlineStr"><is><t xml:space="preserve">${_esc(v)}</t></is></c>',
-          );
+          sb.write('<c r="$ref"$sAttr t="inlineStr"><is><t xml:space="preserve">${_esc(v)}</t></is></c>');
         } else if (sAttr.isNotEmpty) {
           sb.write('<c r="$ref"$sAttr/>');
         }
@@ -928,20 +741,14 @@ class XlsxWriter {
       }
       sb.write('<mergeCells count="${uniqueMerges.length}">');
       for (final m in uniqueMerges) {
-        sb.write(
-          '<mergeCell ref="${_colName(m.c1)}${m.r1}:${_colName(m.c2)}${m.r2}"/>',
-        );
+        sb.write('<mergeCell ref="${_colName(m.c1)}${m.r1}:${_colName(m.c2)}${m.r2}"/>');
       }
       sb.write('</mergeCells>');
     }
     sb.write('<printOptions horizontalCentered="1"/>');
-    sb.write(
-      '<pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>',
-    );
+    sb.write('<pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>');
     final orient = sheetData.landscape ? 'landscape' : 'portrait';
-    sb.write(
-      '<pageSetup paperSize="${sheetData.paperSize}" orientation="$orient" fitToWidth="${sheetData.fitToWidth}" fitToHeight="${sheetData.fitToHeight}"/>',
-    );
+    sb.write('<pageSetup paperSize="${sheetData.paperSize}" orientation="$orient" fitToWidth="${sheetData.fitToWidth}" fitToHeight="${sheetData.fitToHeight}"/>');
     if (hasDrawing) {
       sb.write('<drawing r:id="rId1"/>');
     }
@@ -952,8 +759,7 @@ class XlsxWriter {
   static String _sheetXml(List<List<String>> rows) {
     final sb = StringBuffer();
     sb.write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
-    sb.write(
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+    sb.write('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
     // 列宽：按每列最长文本估一个宽度，中文按 2 个字宽算。
     final widths = <int, int>{};
     for (final row in rows) {
@@ -967,8 +773,7 @@ class XlsxWriter {
       sb.write('<cols>');
       for (final c in cols) {
         final w = (widths[c]! + 2).clamp(8, 42);
-        sb.write(
-            '<col min="${_colIndex(c) + 1}" max="${_colIndex(c) + 1}" width="$w" customWidth="1"/>');
+        sb.write('<col min="${_colIndex(c) + 1}" max="${_colIndex(c) + 1}" width="$w" customWidth="1"/>');
       }
       sb.write('</cols>');
     }
@@ -985,8 +790,7 @@ class XlsxWriter {
           final normalized = t.startsWith('+') ? t.substring(1) : t;
           sb.write('<c r="$ref"$style><v>$normalized</v></c>');
         } else if (v.isNotEmpty) {
-          sb.write(
-              '<c r="$ref"$style t="inlineStr"><is><t xml:space="preserve">${_esc(v)}</t></is></c>');
+          sb.write('<c r="$ref"$style t="inlineStr"><is><t xml:space="preserve">${_esc(v)}</t></is></c>');
         }
       }
       sb.write('</row>');
@@ -1003,46 +807,29 @@ class XlsxWriter {
     return w;
   }
 
-  static String _contentTypes(
-    int sheetCount, {
-    bool hasPng = false,
-    int drawingCount = 0,
-  }) {
+  static String _contentTypes(int sheetCount, {bool hasPng = false, int drawingCount = 0}) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write(
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-      )
-      ..write(
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-      )
+      ..write('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">')
+      ..write('<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>')
       ..write('<Default Extension="xml" ContentType="application/xml"/>');
     if (hasPng) {
       sb.write('<Default Extension="png" ContentType="image/png"/>');
     }
-    sb.write(
-      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
-    );
+    sb.write('<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>');
     for (var i = 1; i <= sheetCount; i++) {
-      sb.write(
-        '<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>',
-      );
+      sb.write('<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
     }
     for (var d = 1; d <= drawingCount; d++) {
-      sb.write(
-        '<Override PartName="/xl/drawings/drawing$d.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>',
-      );
+      sb.write('<Override PartName="/xl/drawings/drawing$d.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>');
     }
     sb
-      ..write(
-        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>',
-      )
+      ..write('<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>')
       ..write('</Types>');
     return sb.toString();
   }
 
-  static String _sheetDrawingRels(int drawingIndex) =>
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  static String _sheetDrawingRels(int drawingIndex) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing$drawingIndex.xml"/>'
       '</Relationships>';
@@ -1050,13 +837,9 @@ class XlsxWriter {
   static String _drawingImageRels(List<int> imageIds) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write(
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
-      );
+      ..write('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
     for (var i = 0; i < imageIds.length; i++) {
-      sb.write(
-        '<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${imageIds[i]}.png"/>',
-      );
+      sb.write('<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${imageIds[i]}.png"/>');
     }
     sb.write('</Relationships>');
     return sb.toString();
@@ -1068,10 +851,7 @@ class XlsxWriter {
     for (var i = 0; i < 8; i++) {
       if (bytes[i] != sig[i]) return null;
     }
-    if (bytes[12] != 0x49 ||
-        bytes[13] != 0x48 ||
-        bytes[14] != 0x44 ||
-        bytes[15] != 0x52) {
+    if (bytes[12] != 0x49 || bytes[13] != 0x48 || bytes[14] != 0x44 || bytes[15] != 0x52) {
       return null;
     }
     final bd = ByteData.sublistView(bytes);
@@ -1089,11 +869,7 @@ class XlsxWriter {
 
   static int _rowEmu(double rowPt) => (rowPt * 12700.0).round();
 
-  static ({int index, int offset}) _locateAxis(
-    int posEmu,
-    int startIndex,
-    List<int> cellEmus,
-  ) {
+  static ({int index, int offset}) _locateAxis(int posEmu, int startIndex, List<int> cellEmus) {
     final total = cellEmus.fold<int>(0, (a, b) => a + b);
     var rem = posEmu.clamp(0, total);
     for (var i = 0; i < cellEmus.length; i++) {
@@ -1106,18 +882,12 @@ class XlsxWriter {
     return (index: startIndex, offset: 0);
   }
 
-  static String _drawingXml(
-    List<XlsxEmbeddedImage> images, {
-    required Map<int, double> colWidths,
-    required Map<int, double> rowHeights,
-  }) {
+  static String _drawingXml(List<XlsxEmbeddedImage> images, {required Map<int, double> colWidths, required Map<int, double> rowHeights}) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write(
-        '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
-        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
-      );
+      ..write('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+          'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">');
     for (var i = 0; i < images.length; i++) {
       final img = images[i];
       final rStart0 = math.max(0, img.fromRow - 1);
@@ -1125,12 +895,8 @@ class XlsxWriter {
       final cStart0 = math.max(0, img.fromCol);
       final cEnd0 = math.max(cStart0, img.toCol);
 
-      final colEmus = <int>[
-        for (var c = cStart0; c <= cEnd0; c++) _colEmu(colWidths[c] ?? 12.0),
-      ];
-      final rowEmus = <int>[
-        for (var r = rStart0; r <= rEnd0; r++) _rowEmu(rowHeights[r + 1] ?? 20.0),
-      ];
+      final colEmus = <int>[for (var c = cStart0; c <= cEnd0; c++) _colEmu(colWidths[c] ?? 12.0)];
+      final rowEmus = <int>[for (var r = rStart0; r <= rEnd0; r++) _rowEmu(rowHeights[r + 1] ?? 20.0)];
       final boxW = colEmus.fold<int>(0, (a, b) => a + b);
       final boxH = rowEmus.fold<int>(0, (a, b) => a + b);
       final marginX = math.min(50800, boxW ~/ 8);
@@ -1160,16 +926,12 @@ class XlsxWriter {
       sb
         ..write('<xdr:twoCellAnchor editAs="oneCell">')
         ..write('<xdr:from>')
-        ..write(
-            '<xdr:col>${fromX.index}</xdr:col><xdr:colOff>${fromX.offset}</xdr:colOff>')
-        ..write(
-            '<xdr:row>${fromY.index}</xdr:row><xdr:rowOff>${fromY.offset}</xdr:rowOff>')
+        ..write('<xdr:col>${fromX.index}</xdr:col><xdr:colOff>${fromX.offset}</xdr:colOff>')
+        ..write('<xdr:row>${fromY.index}</xdr:row><xdr:rowOff>${fromY.offset}</xdr:rowOff>')
         ..write('</xdr:from>')
         ..write('<xdr:to>')
-        ..write(
-            '<xdr:col>${toX.index}</xdr:col><xdr:colOff>${toX.offset}</xdr:colOff>')
-        ..write(
-            '<xdr:row>${toY.index}</xdr:row><xdr:rowOff>${toY.offset}</xdr:rowOff>')
+        ..write('<xdr:col>${toX.index}</xdr:col><xdr:colOff>${toX.offset}</xdr:colOff>')
+        ..write('<xdr:row>${toY.index}</xdr:row><xdr:rowOff>${toY.offset}</xdr:rowOff>')
         ..write('</xdr:to>')
         ..write('<xdr:pic>')
         ..write('<xdr:nvPicPr>')
@@ -1181,8 +943,7 @@ class XlsxWriter {
         ..write('<a:stretch><a:fillRect/></a:stretch>')
         ..write('</xdr:blipFill>')
         ..write('<xdr:spPr>')
-        ..write(
-            '<a:xfrm><a:off x="0" y="0"/><a:ext cx="$drawW" cy="$drawH"/></a:xfrm>')
+        ..write('<a:xfrm><a:off x="0" y="0"/><a:ext cx="$drawW" cy="$drawH"/></a:xfrm>')
         ..write('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>')
         ..write('</xdr:spPr>')
         ..write('</xdr:pic>')
@@ -1193,8 +954,7 @@ class XlsxWriter {
     return sb.toString();
   }
 
-  static const String _rootRels =
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  static const String _rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
       '</Relationships>';
@@ -1202,18 +962,12 @@ class XlsxWriter {
   static String _workbookRels(int sheetCount) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write(
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
-      );
+      ..write('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
     for (var i = 1; i <= sheetCount; i++) {
-      sb.write(
-        '<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$i.xml"/>',
-      );
+      sb.write('<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$i.xml"/>');
     }
     sb
-      ..write(
-        '<Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
-      )
+      ..write('<Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>')
       ..write('</Relationships>');
     return sb.toString();
   }
@@ -1221,23 +975,18 @@ class XlsxWriter {
   static String _workbook(List<String> sheetNames) {
     final sb = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
-      ..write(
-        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
-      )
+      ..write('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">')
       ..write('<sheets>');
     for (var i = 0; i < sheetNames.length; i++) {
-      sb.write(
-        '<sheet name="${_esc(_sanitizeSheetName(sheetNames[i]))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>',
-      );
+      sb.write('<sheet name="${_esc(_sanitizeSheetName(sheetNames[i]))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>');
     }
     sb.write('</sheets></workbook>');
     return sb.toString();
   }
 
   /// cellXfs 序号对应 [XlsxCellStyle] 枚举顺序：0/1 与简表兼容，2..11 供观测手簿，12..17 供工程打印表。
-  static const String _styles =
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  static const String _styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
       '<fonts count="14">'
       '<font><sz val="11"/><name val="Calibri"/></font>'
@@ -1364,11 +1113,9 @@ class XlsxWriter {
     return (date, time);
   }
 
-  static Uint8List _u16(int v) =>
-      Uint8List(2)..buffer.asByteData().setUint16(0, v, Endian.little);
+  static Uint8List _u16(int v) => Uint8List(2)..buffer.asByteData().setUint16(0, v, Endian.little);
 
-  static Uint8List _u32(int v) =>
-      Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little);
+  static Uint8List _u32(int v) => Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little);
 
   static final List<int> _crcTable = List<int>.generate(256, (n) {
     var c = n;

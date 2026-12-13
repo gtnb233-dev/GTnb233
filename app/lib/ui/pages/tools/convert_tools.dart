@@ -29,8 +29,7 @@ double? _parseAngleOpt(String text, AngleInputMode mode) {
   }
 }
 
-String _cl(BuildContext context, String zh, String en) =>
-    SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
+String _cl(BuildContext context, String zh, String en) => SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
 
 String _quadrantBearingText(BuildContext context, double deg, int secDigits) {
   final b = quadrantFromAzimuth(deg);
@@ -38,12 +37,7 @@ String _quadrantBearingText(BuildContext context, double deg, int secDigits) {
   if (SurveyStrings.of(context).languageCode == 'zh') {
     return '${b.label} $rStr';
   }
-  return switch (b.quadrant) {
-    Quadrant.northEast => 'N $rStr E',
-    Quadrant.southEast => 'S $rStr E',
-    Quadrant.southWest => 'S $rStr W',
-    Quadrant.northWest => 'N $rStr W',
-  };
+  return switch (b.quadrant) { Quadrant.northEast => 'N $rStr E', Quadrant.southEast => 'S $rStr E', Quadrant.southWest => 'S $rStr W', Quadrant.northWest => 'N $rStr W' };
 }
 
 /// 单位与角度换算。
@@ -62,21 +56,13 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
   int _slopeMode = 0; // 0=百分比, 1=角度, 2=千分数
   int _lengthUnit = 0; // 0=m, 1=km, 2=cm, 3=mm, 4=ft
 
-  static const _sampleDefaults = <String, String>{
-    'deg': '123.4530',
-    'slope': '5',
-    'length': '1000',
-  };
+  static const _sampleDefaults = <String, String>{'deg': '123.4530', 'slope': '5', 'length': '1000'};
 
   @override
   String get draftPageId => 'convert';
 
   @override
-  late final Map<String, TextEditingController> draftFields = {
-    'deg': _deg,
-    'slope': _slope,
-    'length': _length,
-  };
+  late final Map<String, TextEditingController> draftFields = {'deg': _deg, 'slope': _slope, 'length': _length};
 
   @override
   void onFormReady() => _pushLivePlot();
@@ -84,9 +70,7 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
   void _loadSample() {
     final mode = SettingsScope.read(context).angleMode;
     const sampleDeg = 123 + 45 / 60 + 30 / 3600;
-    _deg.text = mode == AngleInputMode.dmsCompact
-        ? _sampleDefaults['deg']!
-        : mode.encodeDegrees(sampleDeg);
+    _deg.text = mode == AngleInputMode.dmsCompact ? _sampleDefaults['deg']! : mode.encodeDegrees(sampleDeg);
     _slope.text = _sampleDefaults['slope']!;
     _length.text = _sampleDefaults['length']!;
     setState(() {
@@ -105,8 +89,7 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
     const r = 100.0;
     final endX = r * math.cos(rad);
     final endY = r * math.sin(rad);
-    LivePlotScope.maybeRead(context)?.updateSnapshot(
-      LivePlotSnapshot(
+    LivePlotScope.maybeRead(context)?.updateSnapshot(LivePlotSnapshot(
         title: _cl(context, '单位换算', 'Unit & Angle Conversion'),
         sourceToolId: 'convert',
         sourceLabel: _cl(context, '单位换算', 'Unit Conversion'),
@@ -114,28 +97,16 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
         unit: 'm',
         points: [
           const LivePlotPointData(x: 0, y: 0, label: 'O'),
-          LivePlotPointData(
-            x: endX,
-            y: endY,
-            label: fmtAngle(deg, secDigits: s.angleSecDigits),
-            emphasis: true,
-          ),
+          LivePlotPointData(x: endX, y: endY, label: fmtAngle(deg, secDigits: s.angleSecDigits), emphasis: true)
         ],
         lines: [
           LivePlotLineData(
-            from: const LivePlotPointData(x: 0, y: 0, label: ''),
-            to: const LivePlotPointData(x: 100, y: 0, label: ''),
-            color: const Color(0xFFFF3B30),
-            label: _cl(context, '北 N', 'N'),
-          ),
-          LivePlotLineData(
-            from: const LivePlotPointData(x: 0, y: 0, label: 'O'),
-            to: LivePlotPointData(x: endX, y: endY, label: ''),
-            label: '${fmt(deg, 4)}°',
-          ),
-        ],
-      ),
-    );
+              from: const LivePlotPointData(x: 0, y: 0, label: ''),
+              to: const LivePlotPointData(x: 100, y: 0, label: ''),
+              color: const Color(0xFFFF3B30),
+              label: _cl(context, '北 N', 'N')),
+          LivePlotLineData(from: const LivePlotPointData(x: 0, y: 0, label: 'O'), to: LivePlotPointData(x: endX, y: endY, label: ''), label: '${fmt(deg, 4)}°')
+        ]));
   }
 
   /// 导出：角度 / 坡度 / 长度三组换算。
@@ -143,118 +114,44 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
     final s = SettingsScope.read(context);
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
-    final slopeValue = _slopeMode == 1
-        ? _parseAngleOpt(_slope.text, s.angleMode)
-        : _num(_slope);
-    final slopeAngleDeg = slopeValue == null
-        ? null
-        : switch (_slopeMode) {
-            0 => math.atan(slopeValue / 100) * 180 / math.pi,
-            1 => slopeValue,
-            _ => math.atan(slopeValue / 1000) * 180 / math.pi,
-          };
-    final percent = slopeAngleDeg == null
-        ? null
-        : math.tan(slopeAngleDeg * math.pi / 180) * 100;
+    final slopeValue = _slopeMode == 1 ? _parseAngleOpt(_slope.text, s.angleMode) : _num(_slope);
+    final slopeAngleDeg =
+        slopeValue == null ? null : switch (_slopeMode) { 0 => math.atan(slopeValue / 100) * 180 / math.pi, 1 => slopeValue, _ => math.atan(slopeValue / 1000) * 180 / math.pi };
+    final percent = slopeAngleDeg == null ? null : math.tan(slopeAngleDeg * math.pi / 180) * 100;
     const toMeter = [1.0, 1000.0, 0.01, 0.001, 0.3048];
     const unitLabels = ['m', 'km', 'cm', 'mm', 'ft'];
     final lengthRaw = _num(_length);
     final meters = lengthRaw == null ? null : lengthRaw * toMeter[_lengthUnit];
     return SheetTable(
-      title: isZh ? '单位换算' : 'Unit & Angle Conversion',
-      rows: <List<String>>[
-        <String>[
-          isZh ? '分组' : 'Group',
-          isZh ? '量' : 'Quantity',
-          isZh ? '值' : 'Value',
-          isZh ? '单位' : 'Unit',
+        title: isZh ? '单位换算' : 'Unit & Angle Conversion',
+        rows: <List<String>>[
+          <String>[isZh ? '分组' : 'Group', isZh ? '量' : 'Quantity', isZh ? '值' : 'Value', isZh ? '单位' : 'Unit'],
+          if (deg != null) ...<List<String>>[
+            <String>[isZh ? '角度' : 'Angle', isZh ? '十进制度' : 'Decimal Degrees (DD)', fmt(deg, 6), '°'],
+            <String>[isZh ? '角度' : 'Angle', isZh ? '度分秒' : 'DMS', fmtAngle(deg, secDigits: s.angleSecDigits), ''],
+            <String>[isZh ? '角度' : 'Angle', isZh ? '压缩格式 GG.MMSS' : 'Compact GG.MMSS', fmtDmsCompact(deg, secDigits: s.angleSecDigits), ''],
+            <String>[isZh ? '角度' : 'Angle', isZh ? '弧度' : 'Radians (RAD)', fmt(degToRad(deg), 8), 'rad'],
+            <String>[isZh ? '角度' : 'Angle', isZh ? '密位（6000 制）' : 'Mil (6000)', fmt(deg / 0.06, 2), 'mil'],
+            <String>[isZh ? '角度' : 'Angle', isZh ? '象限角' : 'Quadrant Bearing', _quadrantBearingText(context, deg, s.angleSecDigits), '']
+          ],
+          if (slopeAngleDeg != null && percent != null) ...<List<String>>[
+            <String>[isZh ? '坡度' : 'Slope', isZh ? '坡度角' : 'Slope Angle', fmtAngle(slopeAngleDeg, secDigits: 1), ''],
+            <String>[isZh ? '坡度' : 'Slope', isZh ? '百分比坡度' : 'Percent Grade', fmt(percent, 4), '%'],
+            <String>[isZh ? '坡度' : 'Slope', isZh ? '千分数' : 'Permille Grade', fmt(percent * 10, 3), '‰']
+          ],
+          if (meters != null) ...<List<String>>[
+            <String>[isZh ? '长度' : 'Length', isZh ? '输入值' : 'Input', _length.text.trim(), unitLabels[_lengthUnit]],
+            for (var i = 0; i < toMeter.length; i++)
+              <String>[isZh ? '长度' : 'Length', isZh ? '换算为 ${unitLabels[i]}' : 'Convert to ${unitLabels[i]}', fmt(meters / toMeter[i], 6), unitLabels[i]]
+          ]
         ],
-        if (deg != null) ...<List<String>>[
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '十进制度' : 'Decimal Degrees (DD)',
-            fmt(deg, 6),
-            '°',
-          ],
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '度分秒' : 'DMS',
-            fmtAngle(deg, secDigits: s.angleSecDigits),
-            '',
-          ],
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '压缩格式 GG.MMSS' : 'Compact GG.MMSS',
-            fmtDmsCompact(deg, secDigits: s.angleSecDigits),
-            '',
-          ],
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '弧度' : 'Radians (RAD)',
-            fmt(degToRad(deg), 8),
-            'rad',
-          ],
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '密位（6000 制）' : 'Mil (6000)',
-            fmt(deg / 0.06, 2),
-            'mil',
-          ],
-          <String>[
-            isZh ? '角度' : 'Angle',
-            isZh ? '象限角' : 'Quadrant Bearing',
-            _quadrantBearingText(context, deg, s.angleSecDigits),
-            '',
-          ],
-        ],
-        if (slopeAngleDeg != null && percent != null) ...<List<String>>[
-          <String>[
-            isZh ? '坡度' : 'Slope',
-            isZh ? '坡度角' : 'Slope Angle',
-            fmtAngle(slopeAngleDeg, secDigits: 1),
-            '',
-          ],
-          <String>[
-            isZh ? '坡度' : 'Slope',
-            isZh ? '百分比坡度' : 'Percent Grade',
-            fmt(percent, 4),
-            '%',
-          ],
-          <String>[
-            isZh ? '坡度' : 'Slope',
-            isZh ? '千分数' : 'Permille Grade',
-            fmt(percent * 10, 3),
-            '‰',
-          ],
-        ],
-        if (meters != null) ...<List<String>>[
-          <String>[
-            isZh ? '长度' : 'Length',
-            isZh ? '输入值' : 'Input',
-            _length.text.trim(),
-            unitLabels[_lengthUnit],
-          ],
-          for (var i = 0; i < toMeter.length; i++)
-            <String>[
-              isZh ? '长度' : 'Length',
-              isZh ? '换算为 ${unitLabels[i]}' : 'Convert to ${unitLabels[i]}',
-              fmt(meters / toMeter[i], 6),
-              unitLabels[i]
-            ],
-        ],
-      ],
-      notes: isZh
-          ? const [
-              '坡度角 α = atan(i)，i 为百分比坡度；千分数 = 百分比 × 10。',
-              '密位按 6000 制：1 密位 = 0.06°。',
-              '长度换算以米为中间量：1 km = 1000 m，1 ft = 0.3048 m。',
-            ]
-          : const [
-              'Slope angle α = atan(i), where i is percent grade; permille = percent × 10.',
-              'Mil (6000 system): 1 mil = 0.06°.',
-              'Length conversion via meters: 1 km = 1000 m, 1 ft = 0.3048 m.',
-            ],
-    );
+        notes: isZh
+            ? const ['坡度角 α = atan(i)，i 为百分比坡度；千分数 = 百分比 × 10。', '密位按 6000 制：1 密位 = 0.06°。', '长度换算以米为中间量：1 km = 1000 m，1 ft = 0.3048 m。']
+            : const [
+                'Slope angle α = atan(i), where i is percent grade; permille = percent × 10.',
+                'Mil (6000 system): 1 mil = 0.06°.',
+                'Length conversion via meters: 1 km = 1000 m, 1 ft = 0.3048 m.'
+              ]);
   }
 
   @override
@@ -262,20 +159,11 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
     final s = SettingsScope.of(context);
     final deg = _parseAngleOpt(_deg.text, s.angleMode);
     final dms = deg == null ? null : degToDms(deg, secDigits: s.angleSecDigits);
-    final slopeValue = _slopeMode == 1
-        ? _parseAngleOpt(_slope.text, s.angleMode)
-        : _num(_slope);
+    final slopeValue = _slopeMode == 1 ? _parseAngleOpt(_slope.text, s.angleMode) : _num(_slope);
     // 统一换算到「坡度角」
-    final slopeAngleDeg = slopeValue == null
-        ? null
-        : switch (_slopeMode) {
-            0 => math.atan(slopeValue / 100) * 180 / math.pi,
-            1 => slopeValue,
-            _ => math.atan(slopeValue / 1000) * 180 / math.pi,
-          };
-    final percent = slopeAngleDeg == null
-        ? null
-        : math.tan(slopeAngleDeg * math.pi / 180) * 100;
+    final slopeAngleDeg =
+        slopeValue == null ? null : switch (_slopeMode) { 0 => math.atan(slopeValue / 100) * 180 / math.pi, 1 => slopeValue, _ => math.atan(slopeValue / 1000) * 180 / math.pi };
+    final percent = slopeAngleDeg == null ? null : math.tan(slopeAngleDeg * math.pi / 180) * 100;
     final permille = percent == null ? null : percent * 10;
     const toMeter = [1.0, 1000.0, 0.01, 0.001, 0.3048];
     const unitLabels = ['m', 'km', 'cm', 'mm', 'ft'];
@@ -285,185 +173,100 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
 
     return DetailScaffold(
       title: _cl(context, '单位换算', 'Unit & Angle Conversion'),
-      subtitle: _cl(
-        context,
-        '角度、坡度与长度单位的快速互算',
-        'Convert angles (DMS/DD/RAD), slopes, and length scales',
-      ),
-      toolbar: PageActions.forDraft(
-        this,
-        showUnitSelector: false,
-        buildTable: _exportTable,
-        showAngleSelector: true,
-        onLoadSample: _loadSample,
-        refresh: () {
-          setState(() {});
-          _pushLivePlot();
-        },
-      ),
+      subtitle: _cl(context, '角度、坡度与长度单位的快速互算', 'Convert angles (DMS/DD/RAD), slopes, and length scales'),
+      toolbar: PageActions.forDraft(this, showUnitSelector: false, buildTable: _exportTable, showAngleSelector: true, onLoadSample: _loadSample, refresh: () {
+        setState(() {});
+        _pushLivePlot();
+      }),
       children: [
         PageTutorial(
-          id: 'convert',
-          onLoadSample: _loadSample,
-          liveCalcBuilder: (ctx) => [
-            if (deg != null)
-              '${fmt(deg, 6)}° × π ÷ 180 = ${fmt(degToRad(deg), 9)} rad',
-            if (slopeAngleDeg != null && percent != null)
-              'i = tan(${fmt(slopeAngleDeg, 6)}°) × 100 = ${fmt(percent, 4)}%',
-            if (lengthRaw != null && meters != null)
-              '${fmt(lengthRaw, 6)} × ${toMeter[_lengthUnit]} = ${fmt(meters, 6)} m',
-          ],
-        ),
+            id: 'convert',
+            onLoadSample: _loadSample,
+            liveCalcBuilder: (ctx) => [
+                  if (deg != null) '${fmt(deg, 6)}° × π ÷ 180 = ${fmt(degToRad(deg), 9)} rad',
+                  if (slopeAngleDeg != null && percent != null) 'i = tan(${fmt(slopeAngleDeg, 6)}°) × 100 = ${fmt(percent, 4)}%',
+                  if (lengthRaw != null && meters != null) '${fmt(lengthRaw, 6)} × ${toMeter[_lengthUnit]} = ${fmt(meters, 6)} m'
+                ]),
         InputCard(
-          step: 1,
-          icon: Icons.rotate_90_degrees_ccw_outlined,
-          title: _cl(context, '角度换算', 'Angle Conversion'),
-          caption: _cl(
-            context,
-            '支持分格输入度分秒（空格/小数点跳格）或十进制度，同步换算弧度与密位',
-            'Supports DMS, decimal degrees (DD), radians (RAD), and 6000-mil',
-          ),
-          fields: [
-            AngleField(
-              key: _degKey,
-              controller: _deg,
-              label: _cl(context, '输入角度', 'Input Angle'),
-              mode: s.angleMode,
-              secDigits: s.angleSecDigits,
-              onChanged: (_) {
-                setState(() {});
-                _pushLivePlot();
-              },
-            ),
-          ],
-        ),
-        if (deg != null && dms != null)
+            step: 1,
+            icon: Icons.rotate_90_degrees_ccw_outlined,
+            title: _cl(context, '角度换算', 'Angle Conversion'),
+            caption: _cl(context, '支持分格输入度分秒（空格/小数点跳格）或十进制度，同步换算弧度与密位', 'Supports DMS, decimal degrees (DD), radians (RAD), and 6000-mil'),
+            fields: [
+              AngleField(
+                  key: _degKey,
+                  controller: _deg,
+                  label: _cl(context, '输入角度', 'Input Angle'),
+                  mode: s.angleMode,
+                  secDigits: s.angleSecDigits,
+                  onChanged: (_) {
+                    setState(() {});
+                    _pushLivePlot();
+                  })
+            ]),
+        if (deg != null && dms != null) ...[
           Padding(
-            padding: const EdgeInsets.only(top: Insets.s),
-            child: ResultGrid(
-              items: [
-                ResultTile(
-                  label: _cl(context, '度分秒', 'DMS'),
-                  value: fmtAngle(deg, secDigits: s.angleSecDigits),
-                  emphasis: true,
-                  copyable: true,
-                  icon: Icons.straighten,
-                ),
-                ResultTile(
-                  label: _cl(context, '十进制度', 'DD (Decimal Deg)'),
-                  value: fmt(deg, 6),
-                  unit: '°',
-                  copyable: true,
-                ),
-                ResultTile(
-                  label: _cl(context, '压缩格式 GG.MMSS', 'Compact DD.MMSS'),
-                  value: fmtDmsCompact(deg, secDigits: s.angleSecDigits),
-                  copyable: true,
-                  note: _cl(
-                    context,
-                    '可直接作为全站仪输入',
-                    'Ready for total station input',
-                  ),
-                ),
-                ResultTile(
-                  label: _cl(context, '弧度', 'RAD (Radians)'),
-                  value: fmt(degToRad(deg), 8),
-                  unit: 'rad',
-                ),
-                ResultTile(
-                  label: _cl(context, '密位（6000 制）', 'Mil (6000)'),
-                  value: fmt(deg / 0.06, 2),
-                  unit: 'mil',
-                ),
-                ResultTile(
-                  label: _cl(context, '象限角', 'Quadrant Bearing'),
-                  value: _quadrantBearingText(context, deg, s.angleSecDigits),
-                  copyable: true,
-                ),
-                ResultTile(
-                  label: _cl(context, '正余弦', 'sin / cos'),
-                  value: 'sin ${fmt(math.sin(degToRad(deg)), 6)} / '
-                      'cos ${fmt(math.cos(degToRad(deg)), 6)}',
-                ),
-              ],
-            ),
-          ),
+              padding: const EdgeInsets.only(top: Insets.s),
+              child: ResultGrid(items: [
+                ResultTile(label: _cl(context, '度分秒', 'DMS'), value: fmtAngle(deg, secDigits: s.angleSecDigits), emphasis: true, copyable: true, icon: Icons.straighten),
+                ResultTile(label: _cl(context, '十进制度', 'DD (Decimal Deg)'), value: fmt(deg, 6), unit: '°', copyable: true),
+                ResultTile(label: _cl(context, '弧度', 'RAD (Radians)'), value: fmt(degToRad(deg), 8), unit: 'rad')
+              ])),
+          Padding(
+              padding: const EdgeInsets.only(top: Insets.s),
+              child: CollapsibleDetailCard(
+                  title: '更多要素与增量明细',
+                  badge: _cl(context, '4 项', '4 items'),
+                  child: ResultGrid(items: [
+                    ResultTile(
+                        label: _cl(context, '压缩格式 GG.MMSS', 'Compact DD.MMSS'),
+                        value: fmtDmsCompact(deg, secDigits: s.angleSecDigits),
+                        copyable: true,
+                        note: _cl(context, '可直接作为全站仪输入', 'Ready for total station input')),
+                    ResultTile(label: _cl(context, '密位（6000 制）', 'Mil (6000)'), value: fmt(deg / 0.06, 2), unit: 'mil'),
+                    ResultTile(label: _cl(context, '象限角', 'Quadrant Bearing'), value: _quadrantBearingText(context, deg, s.angleSecDigits), copyable: true),
+                    ResultTile(
+                        label: _cl(context, '正余弦', 'sin / cos'),
+                        value: 'sin ${fmt(math.sin(degToRad(deg)), 6)} / '
+                            'cos ${fmt(math.cos(degToRad(deg)), 6)}')
+                  ])))
+        ],
         const SizedBox(height: Insets.l),
         InputCard(
-          step: 2,
-          icon: Icons.trending_up,
-          title: _cl(context, '坡度换算', 'Slope / Grade Conversion'),
-          caption: _cl(
-            context,
-            '坡度角 α = atan(i)，i 为百分比坡度',
-            'Slope angle α = atan(i), where i is percent grade',
-          ),
-          fields: [
-            Row(
-              children: [
+            step: 2,
+            icon: Icons.trending_up,
+            title: _cl(context, '坡度换算', 'Slope / Grade Conversion'),
+            caption: _cl(context, '坡度角 α = atan(i)，i 为百分比坡度', 'Slope angle α = atan(i), where i is percent grade'),
+            fields: [
+              Row(children: [
                 Expanded(
-                  child: SurveySegmentedControl<int>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('%')),
-                      ButtonSegment(value: 1, label: Text('°')),
-                      ButtonSegment(value: 2, label: Text('‰')),
-                    ],
-                    selected: {_slopeMode},
-                    onSelectionChanged: (v) =>
-                        setState(() => _slopeMode = v.first),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.m),
-            if (_slopeMode == 1)
-              AngleField(
-                controller: _slope,
-                label: _cl(context, '坡度角', 'Slope Angle'),
-                mode: s.angleMode,
-                secDigits: s.angleSecDigits,
-                onChanged: (_) => setState(() {}),
-              )
-            else
-              NumberField(
-                controller: _slope,
-                label: _cl(context, '坡度值', 'Slope Value'),
-                prefixTag: 'i',
-                unit: const ['%', '°', '‰'][_slopeMode],
-                allowNegative: true,
-                onChanged: (_) => setState(() {}),
-              ),
-          ],
-        ),
+                    child: SurveySegmentedControl<int>(
+                        showSelectedIcon: false,
+                        segments: const [ButtonSegment(value: 0, label: Text('%')), ButtonSegment(value: 1, label: Text('°')), ButtonSegment(value: 2, label: Text('‰'))],
+                        selected: {_slopeMode},
+                        onSelectionChanged: (v) => setState(() => _slopeMode = v.first)))
+              ]),
+              const SizedBox(height: Insets.m),
+              if (_slopeMode == 1)
+                AngleField(controller: _slope, label: _cl(context, '坡度角', 'Slope Angle'), mode: s.angleMode, secDigits: s.angleSecDigits, onChanged: (_) => setState(() {}))
+              else
+                NumberField(
+                    controller: _slope,
+                    label: _cl(context, '坡度值', 'Slope Value'),
+                    prefixTag: 'i',
+                    unit: const ['%', '°', '‰'][_slopeMode],
+                    allowNegative: true,
+                    onChanged: (_) => setState(() {}))
+            ]),
         if (slopeAngleDeg != null && percent != null && permille != null)
           Padding(
-            padding: const EdgeInsets.only(top: Insets.s),
-            child: ResultGrid(
-              items: [
-                ResultTile(
-                  label: _cl(context, '坡度角', 'Slope Angle'),
-                  value: fmtAngle(slopeAngleDeg, secDigits: s.angleSecDigits),
-                  emphasis: true,
-                  copyable: true,
-                ),
-                ResultTile(
-                  label: _cl(context, '百分比坡度', 'Percent Grade'),
-                  value: '${fmt(percent, 4)}%',
-                  emphasis: true,
-                ),
-                ResultTile(
-                  label: _cl(context, '千分数', 'Permille Grade'),
-                  value: '${fmt(permille, 3)}‰',
-                ),
-                ResultTile(
-                  label: _cl(context, '每 100m 升降', 'Rise / Run (per 100m)'),
-                  value: fmt(percent, 3),
-                  unit: 'm',
-                ),
-              ],
-            ),
-          ),
+              padding: const EdgeInsets.only(top: Insets.s),
+              child: ResultGrid(items: [
+                ResultTile(label: _cl(context, '坡度角', 'Slope Angle'), value: fmtAngle(slopeAngleDeg, secDigits: s.angleSecDigits), emphasis: true, copyable: true),
+                ResultTile(label: _cl(context, '百分比坡度', 'Percent Grade'), value: '${fmt(percent, 4)}%', emphasis: true),
+                ResultTile(label: _cl(context, '千分数', 'Permille Grade'), value: '${fmt(permille, 3)}‰'),
+                ResultTile(label: _cl(context, '每 100m 升降', 'Rise / Run (per 100m)'), value: fmt(percent, 3), unit: 'm')
+              ])),
         const SizedBox(height: Insets.l),
         InputCard(
           step: 3,
@@ -472,78 +275,45 @@ class _ConvertPageState extends DraftFormState<ConvertPage> {
           fields: [
             // 5 段在窄屏（320dp）会超出可用宽度，放进横向滚动容器里。
             SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SurveySegmentedControl<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('m')),
-                  ButtonSegment(value: 1, label: Text('km')),
-                  ButtonSegment(value: 2, label: Text('cm')),
-                  ButtonSegment(value: 3, label: Text('mm')),
-                  ButtonSegment(value: 4, label: Text('ft')),
-                ],
-                selected: {_lengthUnit},
-                onSelectionChanged: (v) =>
-                    setState(() => _lengthUnit = v.first),
-              ),
-            ),
+                scrollDirection: Axis.horizontal,
+                child: SurveySegmentedControl<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('m')),
+                      ButtonSegment(value: 1, label: Text('km')),
+                      ButtonSegment(value: 2, label: Text('cm')),
+                      ButtonSegment(value: 3, label: Text('mm')),
+                      ButtonSegment(value: 4, label: Text('ft'))
+                    ],
+                    selected: {_lengthUnit},
+                    onSelectionChanged: (v) => setState(() => _lengthUnit = v.first))),
             const SizedBox(height: Insets.m),
             NumberField(
-              controller: _length,
-              label: _cl(
-                context,
-                '长度（${unitLabels[_lengthUnit]}）',
-                'Length (${unitLabels[_lengthUnit]})',
-              ),
-              prefixTag: 'L',
-              unit: unitLabels[_lengthUnit],
-              allowNegative: true,
-              onChanged: (_) => setState(() {}),
-            ),
+                controller: _length,
+                label: _cl(context, '长度（${unitLabels[_lengthUnit]}）', 'Length (${unitLabels[_lengthUnit]})'),
+                prefixTag: 'L',
+                unit: unitLabels[_lengthUnit],
+                allowNegative: true,
+                onChanged: (_) => setState(() {})),
           ],
         ),
         if (meters != null)
           Padding(
-            padding: const EdgeInsets.only(top: Insets.s),
-            child: ResultGrid(
-              items: [
+              padding: const EdgeInsets.only(top: Insets.s),
+              child: ResultGrid(items: [
                 for (var i = 0; i < toMeter.length; i++)
-                  ResultTile(
-                    label: _cl(
-                      context,
-                      '换算为 ${unitLabels[i]}',
-                      'In ${unitLabels[i]}',
-                    ),
-                    value: fmt(meters / toMeter[i], 6),
-                    unit: unitLabels[i],
-                    emphasis: i == 0,
-                  ),
-              ],
-            ),
-          ),
-        if (allBlank) ...[
-          const SizedBox(height: Insets.m),
-          EmptyResultCard(onLoadSample: _loadSample),
-        ],
+                  ResultTile(label: _cl(context, '换算为 ${unitLabels[i]}', 'In ${unitLabels[i]}'), value: fmt(meters / toMeter[i], 6), unit: unitLabels[i], emphasis: i == 0)
+              ])),
+        if (allBlank) ...[const SizedBox(height: Insets.m), EmptyResultCard(onLoadSample: _loadSample)],
         const SizedBox(height: Insets.l),
         // 象限角换算（§4.4）单独立页，入口放在角度换算旁边。
         SurfaceCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: ChoiceTile(
-            title: _cl(context, '象限角与方位角换算', 'Quadrant Bearing & Azimuth'),
-            subtitle: _cl(
-              context,
-              'R = α / 180°−α / α−180° / 360°−α，四象限双向即时换算',
-              'Bidirectional 4-quadrant bearing / azimuth conversion',
-            ),
-            icon: Icons.explore_outlined,
-            onTap: () => openWorkspacePage(
-              context,
-              name: 'tool/quadrant',
-              builder: (_) => const QuadrantPage(),
-            ),
-          ),
-        ),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ChoiceTile(
+                title: _cl(context, '象限角与方位角换算', 'Quadrant Bearing & Azimuth'),
+                subtitle: _cl(context, 'R = α / 180°−α / α−180° / 360°−α，四象限双向即时换算', 'Bidirectional 4-quadrant bearing / azimuth conversion'),
+                icon: Icons.explore_outlined,
+                onTap: () => openWorkspacePage(context, name: 'tool/quadrant', builder: (_) => const QuadrantPage()))),
         // Active angle input mode is shown in the top toolbar selector.
       ],
     );

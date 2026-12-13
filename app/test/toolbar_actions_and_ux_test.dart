@@ -80,9 +80,10 @@ void main() {
         greaterThan(tester.getTopLeft(workspace).dx));
     expect(
         tester.getTopLeft(home).dx, lessThan(tester.getTopLeft(workspace).dx));
+    // 切页动画进行到第 30ms 时，顶栏液态玻璃胶囊仍保持实时模糊在线（不挂起、不末帧跳变）。
     expect(
         find.descendant(of: workspace, matching: find.byType(BackdropFilter)),
-        findsNothing);
+        findsWidgets);
     final original = tester.state(inverse);
     final route = ModalRoute.of(tester.element(inverse))!;
     expect(route, isA<WorkspaceToolRoute>());

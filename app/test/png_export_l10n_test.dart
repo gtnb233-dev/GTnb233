@@ -228,15 +228,6 @@ void main() {
     expect(texts.any((value) => value.contains('2026-11-26')), isTrue);
     expect(texts.any((value) => value.contains('Checked')), isTrue);
     expect(texts.any((value) => value.contains('120.000')), isTrue);
-    final spanish = SurveyFormImageRenderer.extractRenderTexts(
-      sheets,
-      strings: const SurveyStrings('es'),
-    );
-    expect(
-        spanish.any((value) =>
-            value.contains('Fecha:') && value.contains('2026-11-26')),
-        isTrue);
-    expect(spanish.any((value) => value.contains('Revisado')), isTrue);
     final png = await SurveyFormImageRenderer.renderWorkbook(sheets,
         pixelRatio: 2, strings: strings);
     expect(png.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);

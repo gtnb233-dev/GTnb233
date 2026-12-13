@@ -70,17 +70,12 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
   String? get draftProject => drafts.projectOf(draftPageId);
 
   /// 设置当前页面所属项目分组。
-  Future<void> setDraftProject(String? project) =>
-      drafts.setProject(draftPageId, project);
+  Future<void> setDraftProject(String? project) => drafts.setProject(draftPageId, project);
 
   bool get canUndo => _undoStack.isNotEmpty;
   bool get canRedo => _redoStack.isNotEmpty;
 
-  Map<String, String> _captureSnapshot() => {
-        ...draftOptions,
-        for (final entry in draftFields.entries)
-          entry.key: draftInputText(entry.value),
-      };
+  Map<String, String> _captureSnapshot() => {...draftOptions, for (final entry in draftFields.entries) entry.key: draftInputText(entry.value)};
 
   bool _rememberChange() {
     final current = _captureSnapshot();
@@ -214,8 +209,7 @@ mixin DraftMixin<T extends StatefulWidget> on State<T> {
 }
 
 /// 仅用于页面独占控制器的固定表单。动态手簿和外部控制器仍由原组件释放。
-abstract class DraftFormState<T extends StatefulWidget> extends State<T>
-    with DraftMixin<T> {
+abstract class DraftFormState<T extends StatefulWidget> extends State<T> with DraftMixin<T> {
   Iterable<FocusNode> get fieldFocusNodes => const [];
 
   @protected
@@ -231,13 +225,8 @@ abstract class DraftFormState<T extends StatefulWidget> extends State<T>
   }
 
   @protected
-  void applyCarriedPoint(
-    TextEditingController x,
-    TextEditingController y, {
-    String? toolId,
-  }) {
-    final point = RecentResultScope.maybeRead(context)
-        ?.consumeCarry(toolId ?? draftPageId);
+  void applyCarriedPoint(TextEditingController x, TextEditingController y, {String? toolId}) {
+    final point = RecentResultScope.maybeRead(context)?.consumeCarry(toolId ?? draftPageId);
     if (point == null) return;
     x.text = RecentResultBus.formatMetersForDisplay(context, point.xMeters);
     y.text = RecentResultBus.formatMetersForDisplay(context, point.yMeters);

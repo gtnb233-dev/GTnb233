@@ -9,11 +9,8 @@ const double kTopBarHeight = 44;
 const double kTopBarButtonSize = 40;
 const double kSidebarExpandedWidth = 280;
 const double kSidebarIconSlotWidth = 24;
-const TextHeightBehavior kSurveyTextHeightBehavior = TextHeightBehavior(
-  applyHeightToFirstAscent: false,
-  applyHeightToLastDescent: false,
-  leadingDistribution: TextLeadingDistribution.even,
-);
+const TextHeightBehavior kSurveyTextHeightBehavior =
+    TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false, leadingDistribution: TextLeadingDistribution.even);
 
 /// Survey GT 设计系统的 4dp 间距网格。
 abstract final class Insets {
@@ -42,24 +39,12 @@ abstract final class Radii {
   static const double pushAside = 28;
   static const double pill = 999;
 
-  static double concentric(double outer, double padding, {double min = 6.0}) =>
-      math.max(outer - padding, min);
+  static double concentric(double outer, double padding, {double min = 6.0}) => math.max(outer - padding, min);
 
-  static BorderRadius concentricBorder(
-    double outer,
-    double padding, {
-    double min = 6.0,
-  }) =>
-      BorderRadius.circular(concentric(outer, padding, min: min));
+  static BorderRadius concentricBorder(double outer, double padding, {double min = 6.0}) => BorderRadius.circular(concentric(outer, padding, min: min));
 
-  static ContinuousRectangleBorder continuousShape(
-    double radius, {
-    BorderSide side = BorderSide.none,
-  }) =>
-      ContinuousRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: side,
-      );
+  static ContinuousRectangleBorder continuousShape(double radius, {BorderSide side = BorderSide.none}) =>
+      ContinuousRectangleBorder(borderRadius: BorderRadius.circular(radius), side: side);
 }
 
 /// Atrium 文字层级透明度。
@@ -81,8 +66,7 @@ abstract final class IosColors {
   static const Color tealLight = Color(0xFF0D9488);
   static const Color tealDark = Color(0xFF2DD4BF);
 
-  static Color teal(Brightness b) =>
-      b == Brightness.dark ? tealDark : tealLight;
+  static Color teal(Brightness b) => b == Brightness.dark ? tealDark : tealLight;
 
   /// 唯一主交互强调色：测绘蓝 #1D63ED / 深色 #4F8BFF
   static const Color systemBlueLight = Color(0xFF1D63ED);
@@ -131,61 +115,38 @@ abstract final class IosColors {
   static const Color lightMutedLabel = Color(0xFF737373);
   static const Color darkMutedLabel = Color(0xFF85858B);
 
-  static Color labelPrimary(Brightness b) =>
-      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
-          .withValues(alpha: TextOpacity.primary);
+  static Color labelPrimary(Brightness b) => (b == Brightness.dark ? _darkLabelBase : _lightLabelBase).withValues(alpha: TextOpacity.primary);
 
-  static Color labelSecondary(Brightness b) =>
-      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
-          .withValues(alpha: TextOpacity.secondary);
+  static Color labelSecondary(Brightness b) => (b == Brightness.dark ? _darkLabelBase : _lightLabelBase).withValues(alpha: TextOpacity.secondary);
 
-  static Color labelMuted(Brightness b) =>
-      (b == Brightness.dark ? _darkLabelBase : _lightLabelBase)
-          .withValues(alpha: TextOpacity.muted);
+  static Color labelMuted(Brightness b) => (b == Brightness.dark ? _darkLabelBase : _lightLabelBase).withValues(alpha: TextOpacity.muted);
 
   /// 键盘/输入聚焦框（无外发光）
   static const Color focusHaloLight = Color(0x241D63ED);
   static const Color focusHaloDark = Color(0x2E4F8BFF);
 
-  static Color focusHalo(Brightness b) =>
-      b == Brightness.dark ? focusHaloDark : focusHaloLight;
+  static Color focusHalo(Brightness b) => b == Brightness.dark ? focusHaloDark : focusHaloLight;
 
-  static Color blue(Brightness b) =>
-      b == Brightness.dark ? systemBlueDark : systemBlueLight;
+  static Color blue(Brightness b) => b == Brightness.dark ? systemBlueDark : systemBlueLight;
 
-  static Color green(Brightness b) =>
-      b == Brightness.dark ? systemGreenDark : systemGreenLight;
+  static Color green(Brightness b) => b == Brightness.dark ? systemGreenDark : systemGreenLight;
 
-  static Color orange(Brightness b) =>
-      b == Brightness.dark ? systemOrangeDark : systemOrangeLight;
+  static Color orange(Brightness b) => b == Brightness.dark ? systemOrangeDark : systemOrangeLight;
 
-  static Color red(Brightness b) =>
-      b == Brightness.dark ? systemRedDark : systemRedLight;
+  static Color red(Brightness b) => b == Brightness.dark ? systemRedDark : systemRedLight;
 
-  static Color indigo(Brightness b) =>
-      b == Brightness.dark ? systemIndigoDark : systemIndigoLight;
+  static Color indigo(Brightness b) => b == Brightness.dark ? systemIndigoDark : systemIndigoLight;
 
-  static Color purple(Brightness b) =>
-      b == Brightness.dark ? systemPurpleDark : systemPurpleLight;
+  static Color purple(Brightness b) => b == Brightness.dark ? systemPurpleDark : systemPurpleLight;
 
-  static Color separator(Brightness b) =>
-      b == Brightness.dark ? darkSeparator : lightSeparator;
+  static Color separator(Brightness b) => b == Brightness.dark ? darkSeparator : lightSeparator;
 }
 
 /// 物理临界阻尼弹簧曲线（k = 380, ζ = 1.00，零过冲、收口干脆）。
 class _CriticallyDampedSpringCurve extends Curve {
   const _CriticallyDampedSpringCurve();
 
-  static final SpringSimulation _sim = SpringSimulation(
-    SpringDescription.withDampingRatio(
-      mass: 1.0,
-      stiffness: 380.0,
-      ratio: 1.0,
-    ),
-    0.0,
-    1.0,
-    0.0,
-  );
+  static final SpringSimulation _sim = SpringSimulation(SpringDescription.withDampingRatio(mass: 1.0, stiffness: 380.0, ratio: 1.0), 0.0, 1.0, 0.0);
 
   @override
   double transformInternal(double t) {
@@ -211,32 +172,21 @@ abstract final class Motion {
   static const Curve exitCurve = Curves.easeOutCubic;
 
   /// 供原生物理动画控制器直接使用的临界阻尼弹簧参数。
-  static final SpringDescription criticalSpring =
-      SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 380.0,
-    ratio: 1.0,
-  );
+  static final SpringDescription criticalSpring = SpringDescription.withDampingRatio(mass: 1.0, stiffness: 380.0, ratio: 1.0);
 }
 
 const String kSurveyMono = 'JetBrains Mono';
 
 /// 数字文本样式：等宽数位，避免数值跳动时字符宽度变化。
-TextStyle monoNumber(
-  BuildContext context, {
-  double size = 22,
-  FontWeight weight = FontWeight.w600,
-  Color? color,
-}) {
+TextStyle monoNumber(BuildContext context, {double size = 22, FontWeight weight = FontWeight.w600, Color? color}) {
   final theme = Theme.of(context);
   return (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
-    fontFamily: kSurveyMono,
-    fontFamilyFallback: const ['Noto Sans SC'],
-    fontSize: size,
-    fontWeight: weight,
-    color: color ?? theme.colorScheme.onSurface,
-    fontFeatures: const [FontFeature.tabularFigures()],
-    letterSpacing: -0.2,
-    leadingDistribution: TextLeadingDistribution.even,
-  );
+      fontFamily: kSurveyMono,
+      fontFamilyFallback: const ['Noto Sans SC'],
+      fontSize: size,
+      fontWeight: weight,
+      color: color ?? theme.colorScheme.onSurface,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      letterSpacing: -0.2,
+      leadingDistribution: TextLeadingDistribution.even);
 }

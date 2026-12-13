@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,17 +13,29 @@ import 'package:survey_pro/state/control_points.dart';
 import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/live_plot_controller.dart';
 import 'package:survey_pro/state/settings.dart';
+import 'package:survey_pro/theme/app_theme.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/settings_page.dart';
 import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/pages/tools/control_points_page.dart';
+import 'package:survey_pro/ui/pages/tools/csms_pro_tools.dart';
 import 'package:survey_pro/ui/pages/tools/elevation_calc_page.dart';
 import 'package:survey_pro/ui/pages/tools/four_order_leveling.dart';
+import 'package:survey_pro/ui/widgets/apple_icons.dart';
+import 'package:survey_pro/ui/widgets/compact_controls.dart';
 import 'package:survey_pro/ui/widgets/foundation.dart';
 import 'package:survey_pro/ui/widgets/fps_monitor.dart';
+import 'package:survey_pro/ui/widgets/glass_nav.dart';
 import 'package:survey_pro/ui/widgets/haptics.dart';
 import 'package:survey_pro/ui/widgets/liquid_glass.dart';
+import 'package:survey_pro/ui/widgets/measurement_units_button.dart';
+import 'package:survey_pro/ui/widgets/outline_symbol.dart';
+import 'package:survey_pro/ui/widgets/overlays.dart';
+import 'package:survey_pro/ui/widgets/sliding_bottom_nav.dart';
 import 'package:survey_pro/ui/widgets/survey_charts.dart';
+import 'package:survey_pro/ui/widgets/workspace_popover.dart';
+import 'package:survey_pro/ui/windows/windows_desktop_environment.dart';
+import 'package:survey_pro/ui/windows/windows_settings_dialog.dart';
 
 import 'support/app_scope.dart';
 
@@ -686,6 +700,775 @@ void main() {
       await tester.pump();
       expect(initCount, 1);
       expect(find.byKey(const ValueKey('fps-monitor-overlay')), findsNothing);
+    });
+
+    test('SurveyFpsMonitor 剔除 65ms 非连续操作空档避免 165Hz 被误拉低至 80 FPS', () {
+      const stepUs = 6061;
+      final samples = <({int vsyncUs, double buildMs, double rasterMs})>[
+        for (var i = 0; i < 6; i++)
+          (vsyncUs: 1000000 + i * stepUs, buildMs: 0.7, rasterMs: 1.8),
+        // 两次连续滑动间的 65ms 停顿（应被剔除，而非拉低平均帧率）
+        for (var i = 0; i < 6; i++)
+          (vsyncUs: 1000000 + 5 * stepUs + 65000 + i * stepUs, buildMs: 0.7, rasterMs: 1.8),
+      ];
+      final res = SurveyFpsMonitor.computeStatsFromRaw(samples);
+      expect(res, isNotNull);
+      expect(res!.fps, greaterThan(160));
+    });
+
+    testWidgets('液态玻璃开启时 Popover 与 Modal 打开第 0 帧即带 BackdropFilter 无实底闪变',
+        (tester) async {
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setGlassNav(true);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: _wrapPage(
+            settings: settings,
+            Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Builder(
+                      builder: (btnCtx) => ElevatedButton(
+                        key: const ValueKey('open-glass-popover'),
+                        onPressed: () {
+                          showWorkspacePopover<void>(
+                            anchor: btnCtx,
+                            label: '测试弹层',
+                            builder: (_) => const SizedBox(
+                              width: 180,
+                              height: 60,
+                              child: Text('弹层内容'),
+                            ),
+                          );
+                        },
+                        child: const Text('Popover'),
+                      ),
+                    ),
+                    Builder(
+                      builder: (btnCtx) => ElevatedButton(
+                        key: const ValueKey('open-glass-modal'),
+                        onPressed: () {
+                          SurveyModal.show<void>(
+                            btnCtx,
+                            title: '测试模态框',
+                            child: const Text('模态内容'),
+                          );
+                        },
+                        child: const Text('Modal'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Popover 刚触发 20ms（仍在展开动画中）即应已挂载 BackdropFilter，
+      //    且外层绝无 Opacity/FadeTransition 包裹 BackdropFilter（防 Skia saveLayer 末帧跳变）。
+      await tester.tap(find.byKey(const ValueKey('open-glass-popover')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      final popBackdrop = find.descendant(
+        of: find.byKey(const ValueKey('workspace-popover')),
+        matching: find.byType(BackdropFilter),
+      );
+      expect(popBackdrop, findsOneWidget);
+      for (final op in tester.widgetList<Opacity>(
+        find.ancestor(of: popBackdrop, matching: find.byType(Opacity)),
+      )) {
+        expect(op.opacity, 1.0);
+      }
+      for (final fade in tester.widgetList<FadeTransition>(
+        find.ancestor(of: popBackdrop, matching: find.byType(FadeTransition)),
+      )) {
+        expect(fade.opacity.value, 1.0);
+      }
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      // 2) Modal 刚触发 20ms（仍在入场动画中）即应已挂载 BackdropFilter，且外层无 FadeTransition 隔断模糊。
+      await tester.tap(find.byKey(const ValueKey('open-glass-modal')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      final modalBackdrop = find.byType(BackdropFilter);
+      expect(modalBackdrop, findsOneWidget);
+      for (final fade in tester.widgetList<FadeTransition>(
+        find.ancestor(of: modalBackdrop, matching: find.byType(FadeTransition)),
+      )) {
+        expect(fade.opacity.value, 1.0);
+      }
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+        'Android 液态玻璃双设计语言（Apple Liquid Glass HIG vs Google Material 3）与 SpringPress 零重建',
+        (tester) async {
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setGlassNav(true);
+      var tapped = 0;
+      var cardBuilds = 0;
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: _wrapPage(
+            settings: settings,
+            Scaffold(
+              body: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SurfaceCard(
+                    onTap: () => tapped++,
+                    child: Builder(
+                      builder: (ctx) {
+                        cardBuilds++;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const OutlineSymbol(Icons.dashboard_outlined),
+                            Icon(surveyIcon(ctx, Icons.ios_share)),
+                            const Text('双设计语言卡片'),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  SurveySwitchTile(
+                    value: true,
+                    onChanged: (_) {},
+                    title: const Text('示例开关'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Container cardContainer() => tester.widget<Container>(
+            find
+                .ancestor(
+                  of: find.text('双设计语言卡片'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+      // 1) 液态玻璃开启：遵循 Apple HIG（内容层克制分组卡 #FFFFFF + 0.5pt 发丝线无玻璃叠玻璃，
+      //    图标切为 CupertinoIcons，开关为 CupertinoSwitch）。
+      final onDeco = cardContainer().decoration! as BoxDecoration;
+      expect(onDeco.color, const Color(0xFFFFFFFF));
+      expect(onDeco.gradient, isNull);
+      expect(find.byIcon(CupertinoIcons.square_grid_2x2), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.share), findsOneWidget);
+      expect(find.byType(CupertinoSwitch), findsOneWidget);
+
+      final buildsBeforeTap = cardBuilds;
+      await tester.tap(find.text('双设计语言卡片'));
+      await tester.pumpAndSettle();
+      expect(tapped, 1);
+      expect(cardBuilds, buildsBeforeTap);
+
+      // 2) 液态玻璃关闭：自动切换为 Google 官方 Material Design 3（Material 图标 + Material Switch）。
+      await settings.setGlassNav(false);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.dashboard_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.ios_share), findsOneWidget);
+      expect(find.byType(Switch), findsOneWidget);
+      expect(find.byType(CupertinoSwitch), findsNothing);
+    });
+
+    testWidgets('Windows 桌面端彻底移除液态玻璃开关与模糊并保留满帧监测入口',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 820);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setGlassNav(true);
+      final prefs = WindowsDesktopPreferences();
+
+      await tester.pumpWidget(
+        AppScope(
+          settings: settings,
+          child: MaterialApp(
+            theme: buildAppTheme(Brightness.dark, windowsDesktop: true).copyWith(
+              platform: TargetPlatform.windows,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => Column(
+                  children: [
+                    const LiquidGlassSurface(
+                      blurSigma: 14,
+                      child: Text('Windows 桌面容器'),
+                    ),
+                    ElevatedButton(
+                      key: const ValueKey('open-win-settings'),
+                      onPressed: () {
+                        showWindowsSettingsDialog(
+                          ctx,
+                          preferences: prefs,
+                          onCheckUpdates: () {},
+                        );
+                      },
+                      child: const Text('Open Settings'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Windows 端即便传入 blurSigma > 0 也绝不挂载 BackdropFilter。
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('open-win-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('windows-settings-nav-appearance')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('windows-settings-glass-nav')), findsNothing);
+      expect(find.byKey(const ValueKey('windows-settings-refresh-rate')), findsOneWidget);
+      expect(find.byKey(const ValueKey('windows-settings-fps-overlay')), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+  });
+
+  group('Apple Liquid Glass 光学交互物理与全胶囊覆盖回归', () {
+    test('liquidGlassRubberBand 满足奇函数单调阻尼与严格上界约束', () {
+      expect(liquidGlassRubberBand(0), 0.0);
+      final p1 = liquidGlassRubberBand(24, maxPull: 8.0, stiffness: 68.0);
+      final p2 = liquidGlassRubberBand(96, maxPull: 8.0, stiffness: 68.0);
+      final p3 = liquidGlassRubberBand(800, maxPull: 8.0, stiffness: 68.0);
+      expect(p1, greaterThan(0.0));
+      expect(p2, greaterThan(p1));
+      expect(p3, greaterThan(p2));
+      expect(p3, lessThanOrEqualTo(8.0));
+      expect(
+        liquidGlassRubberBand(-48, maxPull: 8.0, stiffness: 68.0),
+        closeTo(-liquidGlassRubberBand(48, maxPull: 8.0, stiffness: 68.0), 1e-9),
+      );
+    });
+
+    testWidgets('LiquidGlassInteractive 按住外拉触发弹性位移与触摸点光影且子组件零重建',
+        (tester) async {
+      var childBuilds = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(Brightness.dark, appleLiquidGlass: true)
+              .copyWith(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: Center(
+              child: LiquidGlassSurface(
+                width: 140,
+                height: 44,
+                borderRadius: BorderRadius.circular(999),
+                blurSigma: 8,
+                interactive: true,
+                maxPull: 8.0,
+                child: Builder(
+                  builder: (_) {
+                    childBuilds++;
+                    return const Center(child: Text('光学胶囊'));
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final buildsBefore = childBuilds;
+
+      final pillCenter = tester.getCenter(find.text('光学胶囊'));
+      final gesture = await tester.startGesture(pillCenter);
+      await tester.pump();
+
+      // 按住即亮起触摸点光影，且不触发子组件重建。
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TouchIlluminationPainter,
+        ),
+        findsOneWidget,
+      );
+      expect(childBuilds, buildsBefore);
+
+      // 向右下方外拉 60dp：胶囊发生阻尼弹性位移，幅度受 maxPull 约束。
+      await gesture.moveTo(pillCenter + const Offset(60, 24));
+      await tester.pump();
+      final movedCenter = tester.getCenter(find.text('光学胶囊'));
+      expect(movedCenter.dx, greaterThan(pillCenter.dx + 1.0));
+      expect(movedCenter.dx, lessThan(pillCenter.dx + 9.0));
+      expect(movedCenter.dy, greaterThan(pillCenter.dy + 0.5));
+      expect(childBuilds, buildsBefore);
+
+      // 松手弹簧回弹复位，光影淡出，依然零子组件重建。
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final restoredCenter = tester.getCenter(find.text('光学胶囊'));
+      expect(restoredCenter.dx, closeTo(pillCenter.dx, 0.5));
+      expect(restoredCenter.dy, closeTo(pillCenter.dy, 0.5));
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TouchIlluminationPainter,
+        ),
+        findsNothing,
+      );
+      expect(childBuilds, buildsBefore);
+    });
+
+    testWidgets('GlassNavBar 拖动触发放大棱镜水滴与越界回拉弹性复位', (tester) async {
+      var selected = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(Brightness.dark, appleLiquidGlass: true)
+              .copyWith(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: GlassNavBar(
+                index: selected,
+                items: const [
+                  GlassNavItem(
+                    label: '首页',
+                    icon: Icons.dashboard_outlined,
+                    selectedIcon: Icons.dashboard,
+                  ),
+                  GlassNavItem(
+                    label: '工具库',
+                    icon: Icons.apps_outlined,
+                    selectedIcon: Icons.apps,
+                  ),
+                  GlassNavItem(
+                    label: '设置',
+                    icon: Icons.settings_outlined,
+                    selectedIcon: Icons.settings,
+                  ),
+                ],
+                onSelect: (i) => selected = i,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dockFinder = find.descendant(
+        of: find.byType(GlassNavBar),
+        matching: find.byType(ClipRRect),
+      );
+      final indicatorFinder = find.byKey(SlidingBottomNav.indicatorKey);
+      final restDock = tester.getRect(dockFinder);
+      final restIndW = tester.getSize(indicatorFinder).width;
+
+      // 从左侧向外拖过左边界，触发棱镜放大水滴 + 整条浮栏向左弹性回拉。
+      final drag = await tester.startGesture(
+        Offset(restDock.left + restDock.width / 6, restDock.center.dy),
+      );
+      await drag.moveTo(Offset(restDock.left - 48, restDock.center.dy - 16));
+      await tester.pump();
+      expect(tester.getSize(indicatorFinder).width, greaterThan(restIndW));
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter is OpticalGlassRimPainter &&
+              (w.painter! as OpticalGlassRimPainter).prismatic,
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getRect(dockFinder).left, lessThan(restDock.left - 1.0));
+
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(dockFinder).left, closeTo(restDock.left, 0.5));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('全量胶囊控件在苹果液态玻璃开启时挂载互动玻璃，关闭后切回 Material 3 零模糊',
+        (tester) async {
+      final settings = AppSettings();
+      await settings.setLanguage(AppLanguage.chinese);
+      await settings.setGlassNav(true);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: AppScope(
+            settings: settings,
+            child: ListenableBuilder(
+              listenable: settings,
+              builder: (context, _) => MaterialApp(
+                theme: buildAppTheme(
+                  Brightness.light,
+                  appleLiquidGlass: settings.floatingGlassNav,
+                ).copyWith(platform: TargetPlatform.android),
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      SurveySegmentedControl<int>(
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('附合')),
+                          ButtonSegment(value: 1, label: Text('闭合')),
+                        ],
+                        selected: const {0},
+                        onSelectionChanged: (_) {},
+                      ),
+                      const InlineLengthUnitChip(),
+                      const InlineAngleModeChip(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 开启 Apple Liquid Glass：三个胶囊均挂载交互玻璃与光学模糊。
+      expect(find.byType(LiquidGlassInteractive), findsNWidgets(3));
+      expect(find.byType(BackdropFilter), findsNWidgets(3));
+
+      // 关闭液态玻璃：三个胶囊全部退回官方 Material 3，零交互玻璃与零 BackdropFilter。
+      await settings.setGlassNav(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(LiquidGlassInteractive), findsNothing);
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+  });
+
+  group('图表滚轮缩放、卡片输入、安卓无长按提示、滑选胶囊与计算器防偏移回归', () {
+    testWidgets('InteractiveAxisViewport 鼠标滚轮放大与缩小均独占事件不被父滚动截胡',
+        (tester) async {
+      final scrollCtrl = ScrollController();
+      addTearDown(scrollCtrl.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: scrollCtrl,
+              child: const Column(
+                children: [
+                  SizedBox(
+                    width: 400,
+                    height: 240,
+                    child: InteractiveAxisViewport(
+                      canvasKey: ValueKey('wheel-chart'),
+                      child: ColoredBox(color: Colors.blueGrey),
+                    ),
+                  ),
+                  SizedBox(height: 1200),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final center = tester.getCenter(find.byKey(const ValueKey('wheel-chart')));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: center);
+      addTearDown(mouse.removePointer);
+
+      // 滚轮向上放大 -> 出现重置视图按钮
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: center,
+          scrollDelta: const Offset(0, -120),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chart-zoom-reset')), findsOneWidget);
+      expect(scrollCtrl.offset, 0.0);
+
+      // 滚轮向下缩小 -> 顺利缩回 1.0（重置按钮消失）且页面未滚动
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: center,
+          scrollDelta: const Offset(0, 120),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chart-zoom-reset')), findsNothing);
+      expect(scrollCtrl.offset, 0.0);
+    });
+
+    testWidgets('SettlementMonitorPage 默认渲染四等水准同款卡片输入并保留文本切换',
+        (tester) async {
+      final settings = AppSettings();
+      await settings.setLanguage(AppLanguage.chinese);
+      await tester.pumpWidget(
+        _wrapPage(const SettlementMonitorPage(), settings: settings),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('监测点三期高程卡片'), findsOneWidget);
+      expect(find.text('添加监测点'), findsOneWidget);
+      expect(find.text('卡片'), findsOneWidget);
+      expect(find.text('文本'), findsOneWidget);
+    });
+
+    testWidgets('安卓端主题禁用长按文字 Tooltip，长按侧栏设置直接打开设置页且侧栏不显示冗余工具库',
+        (tester) async {
+      final androidTheme = buildAppTheme(
+        Brightness.dark,
+        windowsDesktop: false,
+        appleLiquidGlass: true,
+      );
+      expect(androidTheme.tooltipTheme.triggerMode, TooltipTriggerMode.manual);
+
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+      await settings.setSidebarCollapsed(false);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: SurveyApp(settings: settings, drafts: DraftStore()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 安卓侧边栏隐藏冗余“工具库”项
+      expect(find.byKey(const ValueKey('sidebar-tool-library')), findsNothing);
+
+      // 长按设置按钮直接打开设置页，不弹文字提示框
+      await tester.longPress(find.byKey(const ValueKey('sidebar-settings')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+    });
+
+    testWidgets('并列胶囊支持手指滑选：SurveySegmentedControl 与 InlineLengthUnitChip',
+        (tester) async {
+      var selectedSeg = 0;
+      final settings = AppSettings();
+      await settings.setLanguage(AppLanguage.chinese);
+      await settings.setLengthUnit(LengthUnit.meter);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: AppScope(
+            settings: settings,
+            child: StatefulBuilder(
+              builder: (context, setLocal) => MaterialApp(
+                theme: buildAppTheme(Brightness.dark, appleLiquidGlass: true)
+                    .copyWith(platform: TargetPlatform.android),
+                home: Scaffold(
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SurveySegmentedControl<int>(
+                          key: const ValueKey('slide-seg'),
+                          alwaysSlide: true,
+                          segments: const [
+                            ButtonSegment(value: 0, label: Text('基础')),
+                            ButtonSegment(value: 1, label: Text('科学')),
+                            ButtonSegment(value: 2, label: Text('换算')),
+                          ],
+                          selected: {selectedSeg},
+                          onSelectionChanged: (v) =>
+                              setLocal(() => selectedSeg = v.first),
+                        ),
+                        const SizedBox(height: 16),
+                        const InlineLengthUnitChip(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final segRect = tester.getRect(find.byKey(const ValueKey('slide-seg')));
+      await tester.dragFrom(
+        Offset(segRect.left + segRect.width * 0.16, segRect.center.dy),
+        Offset(segRect.width * 0.70, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(selectedSeg, 2);
+
+      final unitRect =
+          tester.getRect(find.byKey(const ValueKey('inline-length-unit-chip')));
+      await tester.dragFrom(
+        Offset(unitRect.left + unitRect.width * 0.16, unitRect.center.dy),
+        Offset(unitRect.width * 0.72, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(settings.lengthUnit, LengthUnit.millimeter);
+    });
+
+    testWidgets('安卓计算器点击换算时顶部模式胶囊水平位置零偏移', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: _wrapPage(
+            ElevationCalcPage(onExitToHome: () {}),
+            settings: settings,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final modeFinder = find.byKey(const ValueKey('elevation-calc-mode'));
+      final beforeCenterX = tester.getCenter(modeFinder).dx;
+
+      await tester.tap(find.descendant(of: modeFinder, matching: find.text('换算')));
+      await tester.pumpAndSettle();
+
+      final afterCenterX = tester.getCenter(modeFinder).dx;
+      expect(afterCenterX, closeTo(beforeCenterX, 0.5));
+    });
+
+    testWidgets('竖屏首页上方展开侧栏隐藏重复搜索按钮，切入工具页后再展开则恢复显示', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final settings = AppSettings();
+      await settings.load();
+      await settings.setLanguage(AppLanguage.chinese);
+      await settings.setSidebarCollapsed(true);
+
+      await tester.pumpWidget(
+        WorkspaceHost(
+          android: true,
+          child: SurveyApp(settings: settings, drafts: DraftStore()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 首页展开侧栏：主页顶栏已有搜索，侧栏不重复显示搜索按钮
+      await tester.tap(find.byKey(const ValueKey('sidebar-toggle-btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sidebar-search-btn')), findsNothing);
+
+      // 点开四等水准后再展开侧栏：此时恢复显示侧栏搜索按钮
+      await tester.tap(find.byKey(const ValueKey('sidebar-tool-leveling4')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sidebar-toggle-btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sidebar-search-btn')), findsOneWidget);
+    });
+
+    testWidgets('底部导航栏静止态无突兀悬浮玻璃层，手指按住任意页签立即浮现液态玻璃水滴与触摸点光影',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(Brightness.dark, appleLiquidGlass: true)
+              .copyWith(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: GlassNavBar(
+                index: 0,
+                items: const [
+                  GlassNavItem(
+                    label: '首页',
+                    icon: Icons.dashboard_outlined,
+                    selectedIcon: Icons.dashboard,
+                  ),
+                  GlassNavItem(
+                    label: '计算器',
+                    icon: Icons.calculate_outlined,
+                    selectedIcon: Icons.calculate,
+                  ),
+                  GlassNavItem(
+                    label: '设置',
+                    icon: Icons.settings_outlined,
+                    selectedIcon: Icons.settings,
+                  ),
+                ],
+                onSelect: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 静止态：无棱镜液态玻璃边框层、无触摸点光影
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter is OpticalGlassRimPainter &&
+              (w.painter! as OpticalGlassRimPainter).prismatic,
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TouchIlluminationPainter,
+        ),
+        findsNothing,
+      );
+
+      // 手指点按「计算器」第 0 帧：立刻在「计算器」处浮现棱镜液态玻璃水滴 + 触摸点光影照射
+      final calcCenter = tester.getCenter(find.text('计算器'));
+      final press = await tester.startGesture(calcCenter);
+      await tester.pump();
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter is OpticalGlassRimPainter &&
+              (w.painter! as OpticalGlassRimPainter).prismatic,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is TouchIlluminationPainter,
+        ),
+        findsOneWidget,
+      );
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter is OpticalGlassRimPainter &&
+              (w.painter! as OpticalGlassRimPainter).prismatic,
+        ),
+        findsNothing,
+      );
     });
   });
 }

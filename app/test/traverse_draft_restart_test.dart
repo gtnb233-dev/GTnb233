@@ -51,12 +51,13 @@ void main() {
     addTearDown(tester.view.reset);
     final initial = await openPage(tester);
     expect(initial.read('traverse'), isEmpty);
+    // 全局液态玻璃开启时详情页顶栏胶囊启用共享 BackdropGroup 磨砂折射，不回退为普通纯色。
     expect(
         find.descendant(
           of: find.byKey(const ValueKey('workspace-detail-header')),
           matching: find.byType(BackdropFilter),
         ),
-        findsNothing);
+        findsWidgets);
     await loadPageSample(tester);
     expectRightAngleResult(tester);
     final version = await initial.saveSnapshot('traverse', 'right');

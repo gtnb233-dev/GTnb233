@@ -221,6 +221,119 @@ pub fn adjust_leveling_route(
     }
 }
 
+/// 水准超限粗差自动定位诊断结果。
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct FfiLevelingBlunder {
+    /// 0 = 无明显单一测站粗差；1 = 疑似单面读数/尺常数粗差；2 = 疑似本站整站高差粗差（如转点变动/记录抄错）。
+    pub kind: u32,
+    /// 最可疑测站下标（0-based）。
+    pub station_index: u32,
+    /// 估计粗差大小（mm，与观测值同号，减去即可消除闭合差）。
+    pub estimated_blunder_mm: f64,
+    /// 置信度（0.0 ~ 1.0）。
+    pub confidence: f64,
+}
+
+/// 根据逐站黑/红面高差较差与路线闭合差 `misclosure_mm`，定位最可疑粗差测站。
+pub fn diagnose_leveling_blunder(
+    black_diffs_mm: &[f64],
+    red_diffs_mm: &[f64],
+    k_diffs_mm: &[f64],
+    misclosure_mm: f64,
+) -> FfiLevelingBlunder {
+    let n = black_diffs_mm
+        .len()
+        .min(red_diffs_mm.len())
+        .min(k_diffs_mm.len());
+    if n == 0 || !misclosure_mm.is_finite() || misclosure_mm.abs() < 1e-6 {
+        return FfiLevelingBlunder {
+            kind: 0,
+            station_index: 0,
+            estimated_blunder_mm: 0.0,
+            confidence: 0.0,
+        };
+    }
+
+    // 1. 优先检核单站红黑面高差较差 Δ_i = (黑差 - (红差 - K差))：
+    // 若某站仅一面读错 e，则高差中数偏差为 e/2，Δ_i ≈ ±e ≈ ±2*fh。
+    let mut best_idx = 0usize;
+    let mut best_score = f64::INFINITY;
+    let mut best_half_err = 0.0;
+    let mut max_internal_disc = 0.0_f64;
+    let mut max_internal_idx = 0usize;
+    let mut max_internal_signed = 0.0_f64;
+
+    for i in 0..n {
+        let disc = black_diffs_mm[i] - (red_diffs_mm[i] - k_diffs_mm[i]);
+        let abs_disc = disc.abs();
+        if abs_disc > max_internal_disc {
+            max_internal_disc = abs_disc;
+            max_internal_idx = i;
+            max_internal_signed = disc;
+        }
+        // 黑面错 +e → mean 偏 +e/2, disc = +e → e/2 = disc/2
+        // 红面错 +e → mean 偏 +e/2, disc = -e → e/2 = -disc/2
+        let err_black = (disc * 0.5 - misclosure_mm).abs();
+        let err_red = (-disc * 0.5 - misclosure_mm).abs();
+        let (local_err, signed_est) = if err_black <= err_red {
+            (err_black, disc * 0.5)
+        } else {
+            (err_red, -disc * 0.5)
+        };
+        if local_err < best_score {
+            best_score = local_err;
+            best_idx = i;
+            best_half_err = signed_est;
+        }
+    }
+
+    if max_internal_disc >= 2.0 && best_score <= misclosure_mm.abs() * 0.35 + 2.0 {
+        let conf = (1.0 - best_score / (misclosure_mm.abs() + 1.0)).clamp(0.45, 0.98);
+        return FfiLevelingBlunder {
+            kind: 1,
+            station_index: best_idx as u32,
+            estimated_blunder_mm: best_half_err,
+            confidence: conf,
+        };
+    }
+
+    if max_internal_disc >= 3.0 {
+        let conf = (max_internal_disc / (max_internal_disc + 5.0)).clamp(0.4, 0.85);
+        return FfiLevelingBlunder {
+            kind: 1,
+            station_index: max_internal_idx as u32,
+            estimated_blunder_mm: max_internal_signed * 0.5,
+            confidence: conf,
+        };
+    }
+
+    // 2. 各站内部自洽但整条路线超限：检查是否存在整站高差离群（例如抄错或转点沉降）
+    let mut sum = 0.0;
+    let mut means = Vec::with_capacity(n);
+    for i in 0..n {
+        let m = (black_diffs_mm[i] + red_diffs_mm[i] - k_diffs_mm[i]) * 0.5;
+        means.push(m);
+        sum += m;
+    }
+    let avg = sum / (n as f64);
+    let mut outlier_idx = 0usize;
+    let mut max_dev = -1.0_f64;
+    for (i, &m) in means.iter().enumerate() {
+        let dev = (m - avg).abs();
+        if dev > max_dev {
+            max_dev = dev;
+            outlier_idx = i;
+        }
+    }
+    FfiLevelingBlunder {
+        kind: 2,
+        station_index: outlier_idx as u32,
+        estimated_blunder_mm: misclosure_mm,
+        confidence: 0.55,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

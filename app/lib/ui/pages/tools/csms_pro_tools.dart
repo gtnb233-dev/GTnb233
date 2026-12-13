@@ -20,6 +20,9 @@ import '../../widgets/widgets.dart';
 // 1. 南方 CASS 数据转换（点号,编码,东Y,北X,高程H 双向防北东颠倒）
 // ═══════════════════════════════════════════════════════════════════════════
 
+String _csmsCount(BuildContext context, int n, String zhUnit, String enUnit) =>
+    SurveyStrings.of(context).languageCode == 'zh' ? '$n $zhUnit' : '$n $enUnit';
+
 /// 安全解析角度文本为弧度；空串或格式非法返回 null。
 double? _tryParseAngleRad(String raw, AngleInputMode mode) {
   final t = raw.trim();
@@ -32,13 +35,7 @@ double? _tryParseAngleRad(String raw, AngleInputMode mode) {
 }
 
 class CassParsedPoint {
-  const CassParsedPoint({
-    required this.name,
-    required this.code,
-    required this.xNorth,
-    required this.yEast,
-    required this.h,
-  });
+  const CassParsedPoint({required this.name, required this.code, required this.xNorth, required this.yEast, required this.h});
 
   final String name;
   final String code;
@@ -46,21 +43,16 @@ class CassParsedPoint {
   final double yEast;
   final double h;
 
-  String toCassLine([int digits = 3]) =>
-      '$name,$code,${fmt(yEast, digits)},${fmt(xNorth, digits)},${fmt(h, digits)}';
+  String toCassLine([int digits = 3]) => '$name,$code,${fmt(yEast, digits)},${fmt(xNorth, digits)},${fmt(h, digits)}';
 
-  String toStandardLine([int digits = 3]) => code.isEmpty
-      ? '$name, ${fmt(xNorth, digits)}, ${fmt(yEast, digits)}, ${fmt(h, digits)}'
-      : '$name, ${fmt(xNorth, digits)}, ${fmt(yEast, digits)}, ${fmt(h, digits)}, $code';
+  String toStandardLine([int digits = 3]) =>
+      code.isEmpty ? '$name, ${fmt(xNorth, digits)}, ${fmt(yEast, digits)}, ${fmt(h, digits)}' : '$name, ${fmt(xNorth, digits)}, ${fmt(yEast, digits)}, ${fmt(h, digits)}, $code';
 }
 
 /// 解析多行坐标：
 /// - [fromCassDat] 为 true 时按南方 CASS `.dat` 规范：`点号,编码,东Y,北X[,高程H]`；
 /// - [fromCassDat] 为 false 时按测量常规：`点号,北X,东Y[,高程H,编码]`。
-List<CassParsedPoint> parseCassOrStandardPoints(
-  String raw, {
-  required bool fromCassDat,
-}) {
+List<CassParsedPoint> parseCassOrStandardPoints(String raw, {required bool fromCassDat}) {
   final out = <CassParsedPoint>[];
   final lines = raw.replaceAll('\r\n', '\n').split('\n');
   for (var idx = 0; idx < lines.length; idx++) {
@@ -77,19 +69,9 @@ List<CassParsedPoint> parseCassOrStandardPoints(
       final xNorth = double.tryParse(parts[3].trim());
       if (yEast == null || xNorth == null) continue;
       final h = parts.length >= 5 ? (double.tryParse(parts[4].trim()) ?? 0.0) : 0.0;
-      out.add(
-        CassParsedPoint(
-          name: name,
-          code: code,
-          xNorth: xNorth,
-          yEast: yEast,
-          h: h,
-        ),
-      );
+      out.add(CassParsedPoint(name: name, code: code, xNorth: xNorth, yEast: yEast, h: h));
     } else {
-      final parts = trimmed.contains(RegExp(r'[,，;\t]'))
-          ? trimmed.split(RegExp(r'[,，;\t]'))
-          : trimmed.split(RegExp(r'\s+'));
+      final parts = trimmed.contains(RegExp(r'[,，;\t]')) ? trimmed.split(RegExp(r'[,，;\t]')) : trimmed.split(RegExp(r'\s+'));
       if (parts.length < 3) continue;
       final firstNum = double.tryParse(parts[0].trim());
       String name;
@@ -118,15 +100,7 @@ List<CassParsedPoint> parseCassOrStandardPoints(
         }
       }
       if (xNorth == null || yEast == null) continue;
-      out.add(
-        CassParsedPoint(
-          name: name,
-          code: code,
-          xNorth: xNorth,
-          yEast: yEast,
-          h: h,
-        ),
-      );
+      out.add(CassParsedPoint(name: name, code: code, xNorth: xNorth, yEast: yEast, h: h));
     }
   }
   return out;
@@ -148,10 +122,7 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
   String get draftPageId => 'cass_dat';
 
   @override
-  late final Map<String, TextEditingController> draftFields = {
-    'input': _inputCtrl,
-    'code': _defaultCodeCtrl,
-  };
+  late final Map<String, TextEditingController> draftFields = {'input': _inputCtrl, 'code': _defaultCodeCtrl};
 
   @override
   void didChangeDependencies() {
@@ -165,14 +136,12 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
   void _loadSample() {
     setState(() {
       if (_fromCassDat) {
-        _inputCtrl.text =
-            'K1,,542130.258,3068412.640,865.320\n'
+        _inputCtrl.text = 'K1,,542130.258,3068412.640,865.320\n'
             'K2,JZD,542198.740,3068455.120,866.105\n'
             'K3,JZD,542245.500,3068390.880,864.890\n'
             'BM1,GCD,542160.000,3068360.000,865.000';
       } else {
-        _inputCtrl.text =
-            'K1, 3068412.640, 542130.258, 865.320\n'
+        _inputCtrl.text = 'K1, 3068412.640, 542130.258, 865.320\n'
             'K2, 3068455.120, 542198.740, 866.105, JZD\n'
             'K3, 3068390.880, 542245.500, 864.890, JZD';
       }
@@ -188,21 +157,9 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
 
   List<CassParsedPoint> _parsedPoints() {
     final fallbackCode = _defaultCodeCtrl.text.trim();
-    final rawPoints = parseCassOrStandardPoints(
-      _inputCtrl.text,
-      fromCassDat: _fromCassDat,
-    );
+    final rawPoints = parseCassOrStandardPoints(_inputCtrl.text, fromCassDat: _fromCassDat);
     if (fallbackCode.isEmpty) return rawPoints;
-    return [
-      for (final p in rawPoints)
-        CassParsedPoint(
-          name: p.name,
-          code: p.code.isEmpty ? fallbackCode : p.code,
-          xNorth: p.xNorth,
-          yEast: p.yEast,
-          h: p.h,
-        ),
-    ];
+    return [for (final p in rawPoints) CassParsedPoint(name: p.name, code: p.code.isEmpty ? fallbackCode : p.code, xNorth: p.xNorth, yEast: p.yEast, h: p.h)];
   }
 
   void _loadFromControlPoints() {
@@ -215,10 +172,7 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
     setState(() {
       _fromCassDat = false;
       drafts.put(draftPageId, 'fromCass', 'false');
-      _inputCtrl.text = [
-        for (final p in store.points)
-          '${p.name}, ${fmt(p.x, digits)}, ${fmt(p.y, digits)}, ${fmt(p.h ?? 0.0, digits)}',
-      ].join('\n');
+      _inputCtrl.text = [for (final p in store.points) '${p.name}, ${fmt(p.x, digits)}, ${fmt(p.y, digits)}, ${fmt(p.h ?? 0.0, digits)}'].join('\n');
     });
   }
 
@@ -227,40 +181,17 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
     final store = ControlPointScope.maybeRead(context);
     if (store == null) return;
     var stamp = DateTime.now().microsecondsSinceEpoch;
-    await store.addAll([
-      for (final p in points)
-        ControlPoint(
-          id: 'cass_${stamp++}',
-          name: p.name,
-          x: p.xNorth,
-          y: p.yEast,
-          h: p.h,
-          group: p.code.isEmpty ? 'CASS' : p.code,
-        ),
-    ]);
+    await store.addAll([for (final p in points) ControlPoint(id: 'cass_${stamp++}', name: p.name, x: p.xNorth, y: p.yEast, h: p.h, group: p.code.isEmpty ? 'CASS' : p.code)]);
     if (!mounted) return;
-    SurveyToast.success(
-      context,
-      context.tr('已写入控制点库（{count} 点）', {'count': points.length}),
-    );
+    SurveyToast.success(context, context.tr('已写入控制点库（{count} 点）', {'count': points.length}));
   }
 
   Future<void> _exportDatFile(List<CassParsedPoint> points) async {
     if (points.isEmpty) return;
-    final res = await ExportService.exportCassCsv(
-      [
-        for (final p in points)
-          (name: p.name, x: p.xNorth, y: p.yEast, h: p.h),
-      ],
-      title: '南方CASS坐标',
-      ext: 'dat',
-    );
+    final res = await ExportService.exportCassCsv([for (final p in points) (name: p.name, x: p.xNorth, y: p.yEast, h: p.h)], title: '南方CASS坐标', ext: 'dat');
     if (!mounted) return;
     if (res.ok && res.path != null) {
-      SurveyToast.success(
-        context,
-        context.tr('已导出 CASS dat：{path}', {'path': res.path!}),
-      );
+      SurveyToast.success(context, context.tr('已导出 CASS dat：{path}', {'path': res.path!}));
     } else {
       SurveyToast.error(context, res.error ?? context.tr('导出失败'));
     }
@@ -269,23 +200,12 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
   SheetTable _exportTable() {
     final digits = SettingsScope.read(context).coordDigits;
     final pts = _parsedPoints();
-    return SheetTable(
-      title: '南方 CASS 数据转换',
-      rows: [
-        const ['点名', '地物编码', '北坐标 X (m)', '东坐标 Y (m)', '高程 H (m)'],
-        for (final p in pts)
-          [
-            p.name,
-            p.code,
-            fmt(p.xNorth, digits),
-            fmt(p.yEast, digits),
-            fmt(p.h, digits),
-          ],
-      ],
-      notes: const [
-        '南方 CASS 标准 dat 列序为：点号,地物编码,东坐标Y,北坐标X,高程H；测量平面直角坐标系北为 X、东为 Y。',
-      ],
-    );
+    return SheetTable(title: '南方 CASS 数据转换', rows: [
+      const ['点名', '地物编码', '北坐标 X (m)', '东坐标 Y (m)', '高程 H (m)'],
+      for (final p in pts) [p.name, p.code, fmt(p.xNorth, digits), fmt(p.yEast, digits), fmt(p.h, digits)]
+    ], notes: const [
+      '南方 CASS 标准 dat 列序为：点号,地物编码,东坐标Y,北坐标X,高程H；测量平面直角坐标系北为 X、东为 Y。'
+    ]);
   }
 
   @override
@@ -293,26 +213,17 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
     final settings = SettingsScope.of(context);
     final digits = settings.coordDigits;
     final pts = _parsedPoints();
-    final convertedText = [
-      for (final p in pts)
-        _fromCassDat ? p.toStandardLine(digits) : p.toCassLine(digits),
-    ].join('\n');
+    final convertedText = [for (final p in pts) _fromCassDat ? p.toStandardLine(digits) : p.toCassLine(digits)].join('\n');
 
     if (pts.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        LivePlotScope.maybeRead(context)?.updateSnapshot(
-          LivePlotSnapshot(
+        LivePlotScope.maybeRead(context)?.updateSnapshot(LivePlotSnapshot(
             title: context.tr('南方 CASS 数据转换'),
             sourceToolId: 'cass_dat',
             sourceLabel: context.tr('南方 CASS 数据转换'),
-            points: [
-              for (final p in pts)
-                LivePlotPointData(x: p.xNorth, y: p.yEast, label: p.name),
-            ],
-            unit: 'm',
-          ),
-        );
+            points: [for (final p in pts) LivePlotPointData(x: p.xNorth, y: p.yEast, label: p.name)],
+            unit: 'm'));
       });
     }
 
@@ -323,207 +234,141 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
     }
 
     return DetailScaffold(
-      title: '南方 CASS 数据转换',
-      subtitle: '点号,编码,东Y,北X,高程H 双向转换与防颠倒校验',
-      resultsBesideInputs: true,
-      toolbar: PageActions(
-        pageId: draftPageId,
-        buildTable: _exportTable,
-        windowsDxfPoints: () => [
-          for (final p in pts) (p.xNorth, p.yEast, p.h),
-        ],
-        onLoadSample: _loadSample,
-        onClear: _clear,
-      ),
-      sideVisual: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+        title: '南方 CASS 数据转换',
+        subtitle: '点号,编码,东Y,北X,高程H 双向转换与防颠倒校验',
+        resultsBesideInputs: true,
+        toolbar: PageActions(
+            pageId: draftPageId, buildTable: _exportTable, windowsDxfPoints: () => [for (final p in pts) (p.xNorth, p.yEast, p.h)], onLoadSample: _loadSample, onClear: _clear),
+        sideVisual: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SectionHeader(title: '转换校验与点位分布'),
           const SizedBox(height: Insets.s),
           if (pts.isEmpty)
-            EmptyResultCard(
-              message: '输入或粘贴 CASS dat / 北东坐标后显示点位图与转换文本',
-              onLoadSample: _loadSample,
-            )
+            EmptyResultCard(message: '输入或粘贴 CASS dat / 北东坐标后显示点位图与转换文本', onLoadSample: _loadSample)
           else ...[
-            LivePlot(
-              height: 220,
-              surveyNorthUp: true,
-              points: [
-                for (final p in pts)
-                  PlotPoint(x: p.xNorth, y: p.yEast, label: p.name),
-              ],
-            ),
+            LivePlot(height: 220, surveyNorthUp: true, points: [for (final p in pts) PlotPoint(x: p.xNorth, y: p.yEast, label: p.name)]),
             const SizedBox(height: Insets.m),
-            ResultGrid(
-              items: [
-                ResultTile(
-                  label: '有效点数',
-                  value: '${pts.length}',
-                  emphasis: true,
-                ),
-                ResultTile(
-                  label: '输出格式',
-                  value: context.tr(_fromCassDat ? '北X, 东Y, H' : 'CASS dat'),
-                ),
-                ResultTile(
-                  label: '最低高程',
-                  value: fmt(minH, digits),
-                  unit: 'm',
-                ),
-                ResultTile(
-                  label: '最高高程',
-                  value: fmt(maxH, digits),
-                  unit: 'm',
-                ),
-              ],
-            ),
+            ResultGrid(items: [
+              ResultTile(label: '有效点数', value: '${pts.length}', emphasis: true),
+              ResultTile(label: '输出格式', value: context.tr(_fromCassDat ? '北X, 东Y, H' : 'CASS dat')),
+              ResultTile(label: '最低高程', value: fmt(minH, digits), unit: 'm'),
+              ResultTile(label: '最高高程', value: fmt(maxH, digits), unit: 'm')
+            ]),
             const SizedBox(height: Insets.m),
             SurfaceCard(
-              padding: const EdgeInsets.all(Insets.m),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          context.tr(
-                            _fromCassDat
-                                ? '转换结果（测量常规：点名, 北X, 东Y, H）'
-                                : '转换结果（南方 CASS：点号,编码,东Y,北X,H）',
-                          ),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      TextButton.icon(
+                padding: const EdgeInsets.all(Insets.m),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(
+                        child: Text(context.tr(_fromCassDat ? '转换结果（测量常规：点名, 北X, 东Y, H）' : '转换结果（南方 CASS：点号,编码,东Y,北X,H）'),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                    TextButton.icon(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: convertedText));
                           SurveyToast.success(context, '已复制转换结果');
                         },
                         icon: const Icon(Icons.copy_rounded, size: 15),
-                        label: const LocalText('复制文本'),
-                      ),
-                    ],
-                  ),
+                        label: const LocalText('复制文本'))
+                  ]),
                   const SizedBox(height: 6),
-                  SelectableText(
-                    convertedText,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontFamily: kSurveyMono,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                  SelectableText(convertedText, style: const TextStyle(fontSize: 12.5, fontFamily: kSurveyMono, fontFeatures: [FontFeature.tabularFigures()]))
+                ])),
             const SizedBox(height: Insets.m),
-            SurfaceCard(
-              padding: const EdgeInsets.all(Insets.s),
-              child: WideTable(
-                columns: const [
+            CollapsibleDetailCard(
+                title: '各点成果明细表',
+                badge: _csmsCount(context, pts.length, '点', 'pts'),
+                contentPadding: const EdgeInsets.fromLTRB(Insets.s, 0, Insets.s, Insets.s),
+                child: WideTable(columns: const [
                   '点名',
                   '地物编码',
                   '北坐标 X (m)',
                   '东坐标 Y (m)',
-                  '高程 H (m)',
-                ],
-                rows: [
-                  for (final p in pts)
-                    [
-                      p.name,
-                      p.code.isEmpty ? '-' : p.code,
-                      fmt(p.xNorth, digits),
-                      fmt(p.yEast, digits),
-                      fmt(p.h, digits),
-                    ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-      children: [
-        SurfaceCard(
-          padding: const EdgeInsets.all(Insets.m),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SurveySegmentedControl<bool>(
-                key: const ValueKey('cass-direction-mode'),
-                alwaysSlide: true,
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: true,
-                    label: LocalText('CASS dat → 北X东Y'),
-                  ),
-                  ButtonSegment(
-                    value: false,
-                    label: LocalText('北X东Y → CASS dat'),
-                  ),
-                ],
-                selected: {_fromCassDat},
-                onSelectionChanged: (v) {
-                  setState(() => _fromCassDat = v.first);
-                  drafts.put(draftPageId, 'fromCass', v.first.toString());
-                },
-              ),
-              const SizedBox(height: Insets.m),
-              TextValueField(
-                controller: _defaultCodeCtrl,
-                label: '默认地物编码（选填）',
-                hint: '如 JZD / GCD（原行无编码时补入）',
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: Insets.m),
-              DataTextField(
-                controller: _inputCtrl,
-                label: _fromCassDat ? '南方 CASS dat 原始文本' : '测量北X东Y坐标列表',
-                formatKind: DataFieldFormatKind.coordRows,
-                formatHint: _fromCassDat
-                    ? '点号,编码,东Y,北X,高程H'
-                    : '点名, 北X, 东Y, 高程H, [编码]',
-                minLines: 6,
-                maxLines: 12,
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: Insets.m),
-              SkipFocusTraversal(
-                child: Wrap(
-                  spacing: Insets.s,
-                  runSpacing: Insets.s,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _loadFromControlPoints,
-                      icon: const Icon(Icons.pin_drop_outlined, size: 16),
-                      label: const LocalText('从控制点库读取'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed:
-                          pts.isEmpty ? null : () => _saveToControlPoints(pts),
-                      icon: const Icon(Icons.playlist_add_check, size: 16),
-                      label: const LocalText('写入控制点库'),
-                    ),
-                    FilledButton.icon(
+                  '高程 H (m)'
+                ], rows: [
+                  for (final p in pts) [p.name, p.code.isEmpty ? '-' : p.code, fmt(p.xNorth, digits), fmt(p.yEast, digits), fmt(p.h, digits)]
+                ]))
+          ]
+        ]),
+        children: [
+          SurfaceCard(
+              padding: const EdgeInsets.all(Insets.m),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SurveySegmentedControl<bool>(
+                    key: const ValueKey('cass-direction-mode'),
+                    alwaysSlide: true,
+                    showSelectedIcon: false,
+                    segments: const [ButtonSegment(value: true, label: LocalText('CASS dat → 北X东Y')), ButtonSegment(value: false, label: LocalText('北X东Y → CASS dat'))],
+                    selected: {_fromCassDat},
+                    onSelectionChanged: (v) {
+                      setState(() => _fromCassDat = v.first);
+                      drafts.put(draftPageId, 'fromCass', v.first.toString());
+                    }),
+                const SizedBox(height: Insets.m),
+                TextValueField(controller: _defaultCodeCtrl, label: '默认地物编码（选填）', hint: '如 JZD / GCD（原行无编码时补入）', onChanged: (_) => setState(() {})),
+                const SizedBox(height: Insets.m),
+                TableInputSheet(
+                    label: _fromCassDat ? '南方 CASS dat 点位卡片' : '测量北X东Y坐标卡片',
+                    cardLayout: true,
+                    cardRowLabel: '点',
+                    addLabel: '添加点位',
+                    minRows: 1,
+                    syncKey: _fromCassDat,
+                    controllers: [_inputCtrl],
+                    columns: _fromCassDat
+                        ? const [
+                            TableInputColumn(title: '点号', kind: TableCellKind.text, autoName: true, autoNamePrefix: 'P', width: 80, hint: 'P1'),
+                            TableInputColumn(title: '地物编码', kind: TableCellKind.text, width: 88, hint: 'JZD'),
+                            TableInputColumn(title: '东坐标 Y (m)', kind: TableCellKind.number, width: 112, hint: '500000.000'),
+                            TableInputColumn(title: '北坐标 X (m)', kind: TableCellKind.number, width: 112, hint: '3000000.000'),
+                            TableInputColumn(title: '高程 H (m)', kind: TableCellKind.number, width: 96, hint: '50.000')
+                          ]
+                        : const [
+                            TableInputColumn(title: '点名', kind: TableCellKind.text, autoName: true, autoNamePrefix: 'P', width: 80, hint: 'P1'),
+                            TableInputColumn(title: '北坐标 X (m)', kind: TableCellKind.number, width: 112, hint: '3000000.000'),
+                            TableInputColumn(title: '东坐标 Y (m)', kind: TableCellKind.number, width: 112, hint: '500000.000'),
+                            TableInputColumn(title: '高程 H (m)', kind: TableCellKind.number, width: 96, hint: '50.000'),
+                            TableInputColumn(title: '地物编码', kind: TableCellKind.text, width: 88, hint: 'JZD')
+                          ],
+                    parseRows: (texts) {
+                      final lines = texts.first.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                      return [
+                        for (final line in lines)
+                          () {
+                            final p = line.split(RegExp(r'[,，;\t]+')).map((e) => e.trim()).toList();
+                            return [for (var i = 0; i < 5; i++) i < p.length ? p[i] : ''];
+                          }()
+                      ];
+                    },
+                    serializeRows: (rows) {
+                      final out = <String>[];
+                      for (final r in rows) {
+                        if (r.every((c) => c.trim().isEmpty)) continue;
+                        out.add(r.map((c) => c.trim()).join(','));
+                      }
+                      return [out.join('\n')];
+                    },
+                    textFallbackBuilder: (_) => DataTextField(
+                        controller: _inputCtrl,
+                        label: _fromCassDat ? '南方 CASS dat 原始文本' : '测量北X东Y坐标列表',
+                        formatKind: DataFieldFormatKind.coordRows,
+                        formatHint: _fromCassDat ? '点号,编码,东Y,北X,高程H' : '点名, 北X, 东Y, 高程H, [编码]',
+                        minLines: 6,
+                        maxLines: 12,
+                        onChanged: (_) => setState(() {})),
+                    onChanged: () => setState(() {})),
+                const SizedBox(height: Insets.m),
+                SkipFocusTraversal(
+                    child: Wrap(spacing: Insets.s, runSpacing: Insets.s, children: [
+                  OutlinedButton.icon(onPressed: _loadFromControlPoints, icon: const Icon(Icons.pin_drop_outlined, size: 16), label: const LocalText('从控制点库读取')),
+                  OutlinedButton.icon(
+                      onPressed: pts.isEmpty ? null : () => _saveToControlPoints(pts), icon: const Icon(Icons.playlist_add_check, size: 16), label: const LocalText('写入控制点库')),
+                  FilledButton.icon(
                       key: const ValueKey('cass-export-dat-btn'),
-                      onPressed:
-                          pts.isEmpty ? null : () => _exportDatFile(pts),
+                      onPressed: pts.isEmpty ? null : () => _exportDatFile(pts),
                       icon: const Icon(Icons.save_alt_rounded, size: 16),
-                      label: const LocalText('导出标准 .dat'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+                      label: const LocalText('导出标准 .dat'))
+                ]))
+              ]))
+        ]);
   }
 }
 
@@ -532,17 +377,16 @@ class _CassDatPageState extends DraftFormState<CassDatPage> {
 // ═══════════════════════════════════════════════════════════════════════════
 
 class AlignmentInverseRow {
-  const AlignmentInverseRow({
-    required this.name,
-    required this.measuredX,
-    required this.measuredY,
-    required this.stationM,
-    required this.offsetM,
-    required this.footX,
-    required this.footY,
-    required this.tangentAzimuthRad,
-    required this.segmentType,
-  });
+  const AlignmentInverseRow(
+      {required this.name,
+      required this.measuredX,
+      required this.measuredY,
+      required this.stationM,
+      required this.offsetM,
+      required this.footX,
+      required this.footY,
+      required this.tangentAzimuthRad,
+      required this.segmentType});
 
   final String name;
   final double measuredX;
@@ -567,16 +411,15 @@ class AlignmentInverseRow {
 }
 
 class _HorizontalAlignmentEvaluator {
-  _HorizontalAlignmentEvaluator({
-    required this.startStation,
-    required this.x0,
-    required this.y0,
-    required this.az0Rad,
-    required this.turnSign,
-    required this.radius,
-    required this.alphaRad,
-    required this.ls,
-  }) {
+  _HorizontalAlignmentEvaluator(
+      {required this.startStation,
+      required this.x0,
+      required this.y0,
+      required this.az0Rad,
+      required this.turnSign,
+      required this.radius,
+      required this.alphaRad,
+      required this.ls}) {
     if (radius <= 0 || alphaRad <= 0) {
       isStraightOnly = true;
       ly = 0;
@@ -615,7 +458,7 @@ class _HorizontalAlignmentEvaluator {
     0.5917173212478249,
     0.7627662049581645,
     0.8983332387068134,
-    0.9801449282487681,
+    0.9801449282487681
   ];
   static const List<double> _glWeights = [
     0.05061426814518813,
@@ -625,7 +468,7 @@ class _HorizontalAlignmentEvaluator {
     0.181341891689181,
     0.15685332293894364,
     0.11119051722668723,
-    0.05061426814518813,
+    0.05061426814518813
   ];
 
   double curvatureAtArc(double u) {
@@ -689,11 +532,7 @@ class _HorizontalAlignmentEvaluator {
 
   ({double x, double y, double az}) evaluateAtArc(double u) {
     if (isStraightOnly || u <= 0) {
-      return (
-        x: x0 + u * math.cos(az0Rad),
-        y: y0 + u * math.sin(az0Rad),
-        az: az0Rad,
-      );
+      return (x: x0 + u * math.cos(az0Rad), y: y0 + u * math.sin(az0Rad), az: az0Rad);
     }
     if (u <= totalCurveLen) {
       final (dx, dy) = _integrateSegment(0, u);
@@ -702,36 +541,30 @@ class _HorizontalAlignmentEvaluator {
     final (dxCurve, dyCurve) = _integrateSegment(0, totalCurveLen);
     final endAz = azimuthAtArc(totalCurveLen);
     final extra = u - totalCurveLen;
-    return (
-      x: x0 + dxCurve + extra * math.cos(endAz),
-      y: y0 + dyCurve + extra * math.sin(endAz),
-      az: endAz,
-    );
+    return (x: x0 + dxCurve + extra * math.cos(endAz), y: y0 + dyCurve + extra * math.sin(endAz), az: endAz);
   }
 }
 
 /// 贯通直线、缓和曲线、圆曲线的精确坐标反算（桩号 + 左负右正偏距）。
-List<AlignmentInverseRow> solveAlignmentInverse({
-  required double startStationM,
-  required double startX,
-  required double startY,
-  required double startAzimuthRad,
-  required bool turnRight,
-  required double radiusM,
-  required double deflectionAngleDeg,
-  required double spiralLengthM,
-  required List<({String name, double x, double y})> points,
-}) {
+List<AlignmentInverseRow> solveAlignmentInverse(
+    {required double startStationM,
+    required double startX,
+    required double startY,
+    required double startAzimuthRad,
+    required bool turnRight,
+    required double radiusM,
+    required double deflectionAngleDeg,
+    required double spiralLengthM,
+    required List<({String name, double x, double y})> points}) {
   final eval = _HorizontalAlignmentEvaluator(
-    startStation: startStationM,
-    x0: startX,
-    y0: startY,
-    az0Rad: startAzimuthRad,
-    turnSign: turnRight ? 1 : -1,
-    radius: radiusM,
-    alphaRad: deflectionAngleDeg * math.pi / 180.0,
-    ls: math.max(0.0, spiralLengthM),
-  );
+      startStation: startStationM,
+      x0: startX,
+      y0: startY,
+      az0Rad: startAzimuthRad,
+      turnSign: turnRight ? 1 : -1,
+      radius: radiusM,
+      alphaRad: deflectionAngleDeg * math.pi / 180.0,
+      ls: math.max(0.0, spiralLengthM));
 
   final out = <AlignmentInverseRow>[];
   for (final pt in points) {
@@ -744,23 +577,18 @@ List<AlignmentInverseRow> solveAlignmentInverse({
       // Coarse scan across [-300, L + 300] + tangent projection candidates.
       final dx0 = pt.x - startX;
       final dy0 = pt.y - startY;
-      final uTan0 =
-          dx0 * math.cos(startAzimuthRad) + dy0 * math.sin(startAzimuthRad);
+      final uTan0 = dx0 * math.cos(startAzimuthRad) + dy0 * math.sin(startAzimuthRad);
       final endState = eval.evaluateAtArc(eval.totalCurveLen);
-      final uTanEnd = eval.totalCurveLen +
-          (pt.x - endState.x) * math.cos(endState.az) +
-          (pt.y - endState.y) * math.sin(endState.az);
+      final uTanEnd = eval.totalCurveLen + (pt.x - endState.x) * math.cos(endState.az) + (pt.y - endState.y) * math.sin(endState.az);
 
       final scanMin = math.min(-200.0, math.min(uTan0, uTanEnd) - 50.0);
-      final scanMax =
-          math.max(eval.totalCurveLen + 200.0, math.max(uTan0, uTanEnd) + 50.0);
+      final scanMax = math.max(eval.totalCurveLen + 200.0, math.max(uTan0, uTanEnd) + 50.0);
       const step = 4.0;
       bestU = 0.0;
       var bestDist2 = double.infinity;
       for (var u = scanMin; u <= scanMax; u += step) {
         final st = eval.evaluateAtArc(u);
-        final d2 =
-            (pt.x - st.x) * (pt.x - st.x) + (pt.y - st.y) * (pt.y - st.y);
+        final d2 = (pt.x - st.x) * (pt.x - st.x) + (pt.y - st.y) * (pt.y - st.y);
         if (d2 < bestDist2) {
           bestDist2 = d2;
           bestU = u;
@@ -790,8 +618,7 @@ List<AlignmentInverseRow> solveAlignmentInverse({
     final vy = pt.y - foot.y;
     // 工程测量北X东Y坐标系：前进切向 (cosα, sinα)，右侧法向 (-sinα, cosα)，左负右正。
     final offset = -vx * math.sin(foot.az) + vy * math.cos(foot.az);
-    out.add(
-      AlignmentInverseRow(
+    out.add(AlignmentInverseRow(
         name: pt.name,
         measuredX: pt.x,
         measuredY: pt.y,
@@ -800,9 +627,7 @@ List<AlignmentInverseRow> solveAlignmentInverse({
         footX: foot.x,
         footY: foot.y,
         tangentAzimuthRad: foot.az,
-        segmentType: eval.segmentAtArc(bestU),
-      ),
-    );
+        segmentType: eval.segmentAtArc(bestU)));
   }
   return out;
 }
@@ -838,7 +663,7 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
     'radius': _radiusCtrl,
     'alpha': _alphaCtrl,
     'ls': _lsCtrl,
-    'points': _pointsCtrl,
+    'points': _pointsCtrl
   };
 
   @override
@@ -858,8 +683,7 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
       _alphaCtrl.text = '30.0000';
       _lsCtrl.text = '60';
       _turnRight = true;
-      _pointsCtrl.text =
-          'P1, 3068070.500, 542073.200\n'
+      _pointsCtrl.text = 'P1, 3068070.500, 542073.200\n'
           'P2, 3068125.000, 542152.800\n'
           'P3, 3068168.400, 542240.100';
     });
@@ -878,26 +702,16 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
     for (final rawLine in _pointsCtrl.text.split('\n')) {
       final line = rawLine.trim();
       if (line.isEmpty) continue;
-      final parts = line.contains(RegExp(r'[,，;\t]'))
-          ? line.split(RegExp(r'[,，;\t]'))
-          : line.split(RegExp(r'\s+'));
+      final parts = line.contains(RegExp(r'[,，;\t]')) ? line.split(RegExp(r'[,，;\t]')) : line.split(RegExp(r'\s+'));
       if (parts.length < 2) continue;
       final n0 = double.tryParse(parts[0].trim());
       if (n0 != null && double.tryParse(parts[1].trim()) != null) {
-        pts.add((
-          name: 'P${pts.length + 1}',
-          x: n0,
-          y: double.parse(parts[1].trim()),
-        ));
+        pts.add((name: 'P${pts.length + 1}', x: n0, y: double.parse(parts[1].trim())));
       } else if (parts.length >= 3) {
         final x = double.tryParse(parts[1].trim());
         final y = double.tryParse(parts[2].trim());
         if (x != null && y != null) {
-          pts.add((
-            name: parts[0].trim().isEmpty ? 'P${pts.length + 1}' : parts[0].trim(),
-            x: x,
-            y: y,
-          ));
+          pts.add((name: parts[0].trim().isEmpty ? 'P${pts.length + 1}' : parts[0].trim(), x: x, y: y));
         }
       }
     }
@@ -912,46 +726,40 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
     final az0 = _tryParseAngleRad(_az0Ctrl.text, settings.angleMode);
     if (s0 == null || x0 == null || y0 == null || az0 == null) return null;
     final r = double.tryParse(_radiusCtrl.text.trim()) ?? 0.0;
-    final alphaRad =
-        _tryParseAngleRad(_alphaCtrl.text, settings.angleMode) ?? 0.0;
+    final alphaRad = _tryParseAngleRad(_alphaCtrl.text, settings.angleMode) ?? 0.0;
     final ls = double.tryParse(_lsCtrl.text.trim()) ?? 0.0;
     final pts = _parseMeasuredPoints();
     if (pts.isEmpty) return null;
     return solveAlignmentInverse(
-      startStationM: s0,
-      startX: x0,
-      startY: y0,
-      startAzimuthRad: az0,
-      turnRight: _turnRight,
-      radiusM: r,
-      deflectionAngleDeg: alphaRad * 180.0 / math.pi,
-      spiralLengthM: ls,
-      points: pts,
-    );
+        startStationM: s0,
+        startX: x0,
+        startY: y0,
+        startAzimuthRad: az0,
+        turnRight: _turnRight,
+        radiusM: r,
+        deflectionAngleDeg: alphaRad * 180.0 / math.pi,
+        spiralLengthM: ls,
+        points: pts);
   }
 
   SheetTable _exportTable() {
     final rows = _compute() ?? const <AlignmentInverseRow>[];
     final digits = SettingsScope.read(context).coordDigits;
-    return SheetTable(
-      title: '曲线桩号反算',
-      rows: [
-        const ['点名', '里程桩号', '偏距 (m)', '左/右', '所处线元', '垂足 X (m)', '垂足 Y (m)'],
-        for (final r in rows)
-          [
-            r.name,
-            r.formattedStation,
-            fmt(r.offsetM, digits),
-            r.offsetM.abs() < 1e-4 ? '中线' : (r.offsetM > 0 ? '偏右' : '偏左'),
-            r.segmentType,
-            fmt(r.footX, digits),
-            fmt(r.footY, digits),
-          ],
-      ],
-      notes: const [
-        '按 GB 50026 线路测量约定：面向里程递增方向，偏距左负右正，垂足为中线法向投影点。',
-      ],
-    );
+    return SheetTable(title: '曲线桩号反算', rows: [
+      const ['点名', '里程桩号', '偏距 (m)', '左/右', '所处线元', '垂足 X (m)', '垂足 Y (m)'],
+      for (final r in rows)
+        [
+          r.name,
+          r.formattedStation,
+          fmt(r.offsetM, digits),
+          r.offsetM.abs() < 1e-4 ? '中线' : (r.offsetM > 0 ? '偏右' : '偏左'),
+          r.segmentType,
+          fmt(r.footX, digits),
+          fmt(r.footY, digits)
+        ]
+    ], notes: const [
+      '按 GB 50026 线路测量约定：面向里程递增方向，偏距左负右正，垂足为中线法向投影点。'
+    ]);
   }
 
   @override
@@ -964,318 +772,173 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
     final plotLines = <PlotLine>[];
     if (rows != null && rows.isNotEmpty) {
       for (final r in rows) {
-        final meas = PlotPoint(
-          x: r.measuredX,
-          y: r.measuredY,
-          label: r.name,
-          emphasis: true,
-        );
-        final foot = PlotPoint(
-          x: r.footX,
-          y: r.footY,
-          label: r.formattedStation,
-        );
+        final meas = PlotPoint(x: r.measuredX, y: r.measuredY, label: r.name, emphasis: true);
+        final foot = PlotPoint(x: r.footX, y: r.footY, label: r.formattedStation);
         plotPoints.add(meas);
         plotPoints.add(foot);
         plotLines.add(PlotLine(from: foot, to: meas, dashed: true));
       }
       for (var i = 0; i + 1 < rows.length; i++) {
-        plotLines.add(
-          PlotLine(
-            from: PlotPoint(
-              x: rows[i].footX,
-              y: rows[i].footY,
-              label: rows[i].formattedStation,
-            ),
-            to: PlotPoint(
-              x: rows[i + 1].footX,
-              y: rows[i + 1].footY,
-              label: rows[i + 1].formattedStation,
-            ),
-          ),
-        );
+        plotLines.add(PlotLine(
+            from: PlotPoint(x: rows[i].footX, y: rows[i].footY, label: rows[i].formattedStation),
+            to: PlotPoint(x: rows[i + 1].footX, y: rows[i + 1].footY, label: rows[i + 1].formattedStation)));
       }
-      final sig = rows
-          .map((r) => '${r.name}:${r.measuredX.toStringAsFixed(3)}:${r.measuredY.toStringAsFixed(3)}:${r.stationM.toStringAsFixed(3)}')
-          .join('|');
+      final sig = rows.map((r) => '${r.name}:${r.measuredX.toStringAsFixed(3)}:${r.measuredY.toStringAsFixed(3)}:${r.stationM.toStringAsFixed(3)}').join('|');
       if (sig != _lastPlotSig) {
         _lastPlotSig = sig;
-        final snapPoints = [
-          for (final p in plotPoints)
-            LivePlotPointData(
-              x: p.x,
-              y: p.y,
-              label: p.label,
-              emphasis: p.emphasis,
-              draggable: false,
-            ),
-        ];
+        final snapPoints = [for (final p in plotPoints) LivePlotPointData(x: p.x, y: p.y, label: p.label, emphasis: p.emphasis, draggable: false)];
         final snapLines = [
           for (final l in plotLines)
             LivePlotLineData(
-              from: LivePlotPointData(
-                  x: l.from.x, y: l.from.y, label: l.from.label),
-              to: LivePlotPointData(x: l.to.x, y: l.to.y, label: l.to.label),
-              dashed: l.dashed,
-            ),
+                from: LivePlotPointData(x: l.from.x, y: l.from.y, label: l.from.label), to: LivePlotPointData(x: l.to.x, y: l.to.y, label: l.to.label), dashed: l.dashed)
         ];
         final title = context.tr('曲线桩号反算');
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           LivePlotScope.maybeRead(context)?.updateSnapshot(
-            LivePlotSnapshot(
-              title: title,
-              sourceToolId: 'curve_inverse',
-              sourceLabel: title,
-              points: snapPoints,
-              lines: snapLines,
-              surveyNorthUp: true,
-              unit: 'm',
-            ),
-          );
+              LivePlotSnapshot(title: title, sourceToolId: 'curve_inverse', sourceLabel: title, points: snapPoints, lines: snapLines, surveyNorthUp: true, unit: 'm'));
         });
       }
     }
 
     return DetailScaffold(
-      title: '曲线桩号反算',
-      subtitle: '由实测 X/Y 反算里程桩号 K+xxx 与左右偏距（左负右正）',
-      resultsBesideInputs: true,
-      toolbar: PageActions(
-        pageId: draftPageId,
-        buildTable: _exportTable,
-        windowsDxfPoints: () => rows == null
-            ? const []
-            : [for (final r in rows) (r.measuredX, r.measuredY, 0.0)],
-        onLoadSample: _loadSample,
-        onClear: _clear,
-      ),
-      sideVisual: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+        title: '曲线桩号反算',
+        subtitle: '由实测 X/Y 反算里程桩号 K+xxx 与左右偏距（左负右正）',
+        resultsBesideInputs: true,
+        toolbar: PageActions(
+            pageId: draftPageId,
+            buildTable: _exportTable,
+            windowsDxfPoints: () => rows == null ? const [] : [for (final r in rows) (r.measuredX, r.measuredY, 0.0)],
+            onLoadSample: _loadSample,
+            onClear: _clear),
+        sideVisual: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SectionHeader(title: '桩号与偏距反算成果'),
           const SizedBox(height: Insets.s),
           if (rows == null || rows.isEmpty)
-            EmptyResultCard(
-              message: '填写线元起算参数与实测点 X/Y 后实时反算桩号与偏距',
-              onLoadSample: _loadSample,
-            )
+            EmptyResultCard(message: '填写线元起算参数与实测点 X/Y 后实时反算桩号与偏距', onLoadSample: _loadSample)
           else ...[
-            LivePlot(
-              height: 220,
-              surveyNorthUp: true,
-              points: plotPoints,
-              lines: plotLines,
-            ),
+            LivePlot(height: 220, surveyNorthUp: true, points: plotPoints, lines: plotLines),
             const SizedBox(height: Insets.m),
-            ResultGrid(
-              items: [
-                ResultTile(
-                  label: '首点桩号',
-                  value: rows.first.formattedStation,
-                  emphasis: true,
-                ),
-                ResultTile(
+            ResultGrid(items: [
+              ResultTile(label: '首点桩号', value: rows.first.formattedStation, emphasis: true),
+              ResultTile(
                   label: '首点偏距',
                   value: fmt(rows.first.offsetM, digits),
                   unit: 'm',
-                  note: context.tr(
-                    rows.first.offsetM.abs() < 1e-4
-                        ? '中线'
-                        : (rows.first.offsetM > 0 ? '偏右' : '偏左'),
-                  ),
-                ),
-                ResultTile(
-                  label: '反算点数',
-                  value: '${rows.length}',
-                ),
-                ResultTile(
-                  label: '最大偏距',
-                  value: fmt(
-                    rows.map((e) => e.offsetM.abs()).reduce(math.max),
-                    digits,
-                  ),
-                  unit: 'm',
-                ),
-              ],
-            ),
+                  note: context.tr(rows.first.offsetM.abs() < 1e-4 ? '中线' : (rows.first.offsetM > 0 ? '偏右' : '偏左'))),
+              ResultTile(label: '反算点数', value: '${rows.length}'),
+              ResultTile(label: '最大偏距', value: fmt(rows.map((e) => e.offsetM.abs()).reduce(math.max), digits), unit: 'm')
+            ]),
             const SizedBox(height: Insets.m),
-            SurfaceCard(
-              padding: const EdgeInsets.all(Insets.s),
-              child: WideTable(
-                columns: const [
+            CollapsibleDetailCard(
+                title: '各点成果明细表',
+                badge: _csmsCount(context, rows.length, '点', 'pts'),
+                contentPadding: const EdgeInsets.fromLTRB(Insets.s, 0, Insets.s, Insets.s),
+                child: WideTable(columns: const [
                   '点名',
                   '里程桩号',
                   '偏距 (m)',
                   '左/右',
                   '所处线元',
                   '垂足 X (m)',
-                  '垂足 Y (m)',
-                ],
-                rows: [
+                  '垂足 Y (m)'
+                ], rows: [
                   for (final r in rows)
                     [
                       r.name,
                       r.formattedStation,
                       fmt(r.offsetM, digits),
-                      context.tr(
-                        r.offsetM.abs() < 1e-4
-                            ? '中线'
-                            : (r.offsetM > 0 ? '偏右' : '偏左'),
-                      ),
+                      context.tr(r.offsetM.abs() < 1e-4 ? '中线' : (r.offsetM > 0 ? '偏右' : '偏左')),
                       context.tr(r.segmentType),
                       fmt(r.footX, digits),
-                      fmt(r.footY, digits),
-                    ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-      children: [
-        SurfaceCard(
-          padding: const EdgeInsets.all(Insets.m),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _startStationCtrl,
-                      label: '起点 ZH/ZY 里程',
-                      unit: 'm',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+                      fmt(r.footY, digits)
+                    ]
+                ]))
+          ]
+        ]),
+        children: [
+          SurfaceCard(
+              padding: const EdgeInsets.all(Insets.m),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: NumberField(controller: _startStationCtrl, label: '起点 ZH/ZY 里程', unit: 'm', onChanged: (_) => setState(() {}))),
                   const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: AngleField(
-                      controller: _az0Ctrl,
-                      label: '起始切线方位角',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.m),
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _x0Ctrl,
-                      label: '起点北坐标 X0',
-                      unit: 'm',
-                      allowNegative: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+                  Expanded(child: AngleField(controller: _az0Ctrl, label: '起始切线方位角', onChanged: (_) => setState(() {})))
+                ]),
+                const SizedBox(height: Insets.m),
+                Row(children: [
+                  Expanded(child: NumberField(controller: _x0Ctrl, label: '起点北坐标 X0', unit: 'm', allowNegative: true, onChanged: (_) => setState(() {}))),
                   const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: NumberField(
-                      controller: _y0Ctrl,
-                      label: '起点东坐标 Y0',
-                      unit: 'm',
-                      allowNegative: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.m),
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _radiusCtrl,
-                      label: '圆曲线半径 R（直线填 0）',
-                      unit: 'm',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+                  Expanded(child: NumberField(controller: _y0Ctrl, label: '起点东坐标 Y0', unit: 'm', allowNegative: true, onChanged: (_) => setState(() {})))
+                ]),
+                const SizedBox(height: Insets.m),
+                Row(children: [
+                  Expanded(child: NumberField(controller: _radiusCtrl, label: '圆曲线半径 R（直线填 0）', unit: 'm', onChanged: (_) => setState(() {}))),
                   const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: NumberField(
-                      controller: _lsCtrl,
-                      label: '缓和曲线长 ls',
-                      unit: 'm',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.m),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: AngleField(
-                      controller: _alphaCtrl,
-                      label: '路线转角 α',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
+                  Expanded(child: NumberField(controller: _lsCtrl, label: '缓和曲线长 ls', unit: 'm', onChanged: (_) => setState(() {})))
+                ]),
+                const SizedBox(height: Insets.m),
+                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(child: AngleField(controller: _alphaCtrl, label: '路线转角 α', onChanged: (_) => setState(() {}))),
                   const SizedBox(width: Insets.s),
                   SurveySegmentedControl<bool>(
-                    alwaysSlide: true,
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: true, label: LocalText('右偏')),
-                      ButtonSegment(value: false, label: LocalText('左偏')),
+                      alwaysSlide: true,
+                      showSelectedIcon: false,
+                      segments: const [ButtonSegment(value: true, label: LocalText('右偏')), ButtonSegment(value: false, label: LocalText('左偏'))],
+                      selected: {_turnRight},
+                      onSelectionChanged: (v) {
+                        setState(() => _turnRight = v.first);
+                        drafts.put(draftPageId, 'turnRight', v.first.toString());
+                      })
+                ]),
+                const SizedBox(height: Insets.m),
+                TableInputSheet(
+                    label: '实测点坐标卡片',
+                    cardLayout: true,
+                    cardRowLabel: '点',
+                    addLabel: '添加实测点',
+                    minRows: 1,
+                    controllers: [_pointsCtrl],
+                    columns: const [
+                      TableInputColumn(title: '点名', kind: TableCellKind.text, autoName: true, autoNamePrefix: 'TP', width: 84, hint: 'TP1'),
+                      TableInputColumn(title: '北坐标 X (m)', kind: TableCellKind.number, width: 118, hint: '1000.000'),
+                      TableInputColumn(title: '东坐标 Y (m)', kind: TableCellKind.number, width: 118, hint: '2000.000')
                     ],
-                    selected: {_turnRight},
-                    onSelectionChanged: (v) {
-                      setState(() => _turnRight = v.first);
-                      drafts.put(draftPageId, 'turnRight', v.first.toString());
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.m),
-              DataTextField(
-                controller: _pointsCtrl,
-                label: '实测点坐标列表',
-                formatKind: DataFieldFormatKind.coordRows,
-                formatHint: '点名, 北X, 东Y',
-                minLines: 4,
-                maxLines: 10,
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: Insets.s),
-              Wrap(
-                spacing: Insets.s,
-                runSpacing: Insets.s,
-                children: [
+                    parseRows: (texts) => parsePointTableRows(texts.first, fallbackPrefix: 'TP'),
+                    serializeRows: (rows) => [
+                          [
+                            for (final r in rows)
+                              if (r.any((c) => c.trim().isNotEmpty)) '${r[0].trim()}, ${r[1].trim()}, ${r[2].trim()}'
+                          ].join('\n')
+                        ],
+                    textFallbackBuilder: (_) => DataTextField(
+                        controller: _pointsCtrl,
+                        label: '实测点坐标列表',
+                        formatKind: DataFieldFormatKind.coordRows,
+                        formatHint: '点名, 北X, 东Y',
+                        minLines: 4,
+                        maxLines: 10,
+                        onChanged: (_) => setState(() {})),
+                    onChanged: () => setState(() {})),
+                const SizedBox(height: Insets.s),
+                Wrap(spacing: Insets.s, runSpacing: Insets.s, children: [
                   OutlinedButton.icon(
-                    key: const ValueKey('curve-inv-load-cp'),
-                    onPressed: () {
-                      final store = ControlPointScope.maybeRead(context);
-                      if (store == null || store.points.isEmpty) {
-                        SurveyToast.info(context, context.tr('控制点库当前为空'));
-                        return;
-                      }
-                      final lines = [
-                        for (final p in store.points)
-                          '${p.name}, ${fmt(p.x, 3)}, ${fmt(p.y, 3)}',
-                      ].join('\n');
-                      setState(() => _pointsCtrl.text = lines);
-                      SurveyToast.success(
-                        context,
-                        context.tr('已从控制点库读取 {count} 个点',
-                            {'count': '${store.points.length}'}),
-                      );
-                    },
-                    icon: const Icon(Icons.place_outlined, size: 16),
-                    label: Text(context.tr('从控制点库读取')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+                      key: const ValueKey('curve-inv-load-cp'),
+                      onPressed: () {
+                        final store = ControlPointScope.maybeRead(context);
+                        if (store == null || store.points.isEmpty) {
+                          SurveyToast.info(context, context.tr('控制点库当前为空'));
+                          return;
+                        }
+                        final lines = [for (final p in store.points) '${p.name}, ${fmt(p.x, 3)}, ${fmt(p.y, 3)}'].join('\n');
+                        setState(() => _pointsCtrl.text = lines);
+                        SurveyToast.success(context, context.tr('已从控制点库读取 {count} 个点', {'count': '${store.points.length}'}));
+                      },
+                      icon: const Icon(Icons.place_outlined, size: 16),
+                      label: Text(context.tr('从控制点库读取')))
+                ])
+              ]))
+        ]);
   }
 }
 
@@ -1286,16 +949,15 @@ class _CurveInversePageState extends DraftFormState<CurveInversePage> {
 enum SettlementAlertLevel { normal, warning, alarm }
 
 class SettlementPointRow {
-  const SettlementPointRow({
-    required this.name,
-    required this.initialH,
-    required this.prevH,
-    required this.currH,
-    required this.deltaMm,
-    required this.cumulativeMm,
-    required this.rateMmPerDay,
-    required this.alert,
-  });
+  const SettlementPointRow(
+      {required this.name,
+      required this.initialH,
+      required this.prevH,
+      required this.currH,
+      required this.deltaMm,
+      required this.cumulativeMm,
+      required this.rateMmPerDay,
+      required this.alert});
 
   final String name;
   final double initialH;
@@ -1313,20 +975,13 @@ class SettlementPointRow {
   final SettlementAlertLevel alert;
 }
 
-List<SettlementPointRow> computeSettlementRows({
-  required String rawLines,
-  required double daysInterval,
-  required double cumLimitMm,
-  required double rateLimitMmPerDay,
-}) {
+List<SettlementPointRow> computeSettlementRows({required String rawLines, required double daysInterval, required double cumLimitMm, required double rateLimitMmPerDay}) {
   final dt = daysInterval <= 0 ? 1.0 : daysInterval;
   final out = <SettlementPointRow>[];
   for (final raw in rawLines.split('\n')) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line.contains(RegExp(r'[,，;\t]'))
-        ? line.split(RegExp(r'[,，;\t]'))
-        : line.split(RegExp(r'\s+'));
+    final parts = line.contains(RegExp(r'[,，;\t]')) ? line.split(RegExp(r'[,，;\t]')) : line.split(RegExp(r'\s+'));
     if (parts.length < 4) continue;
     final name = parts[0].trim().isEmpty ? 'JC${out.length + 1}' : parts[0].trim();
     final h0 = double.tryParse(parts[1].trim());
@@ -1337,26 +992,10 @@ List<SettlementPointRow> computeSettlementRows({
     final cumMm = (hc - h0) * 1000.0;
     final rate = deltaMm / dt;
     final cumRatio = cumLimitMm > 0 ? cumMm.abs() / cumLimitMm : 0.0;
-    final rateRatio =
-        rateLimitMmPerDay > 0 ? rate.abs() / rateLimitMmPerDay : 0.0;
+    final rateRatio = rateLimitMmPerDay > 0 ? rate.abs() / rateLimitMmPerDay : 0.0;
     final maxRatio = math.max(cumRatio, rateRatio);
-    final level = maxRatio >= 1.0
-        ? SettlementAlertLevel.alarm
-        : (maxRatio >= 0.7
-            ? SettlementAlertLevel.warning
-            : SettlementAlertLevel.normal);
-    out.add(
-      SettlementPointRow(
-        name: name,
-        initialH: h0,
-        prevH: hp,
-        currH: hc,
-        deltaMm: deltaMm,
-        cumulativeMm: cumMm,
-        rateMmPerDay: rate,
-        alert: level,
-      ),
-    );
+    final level = maxRatio >= 1.0 ? SettlementAlertLevel.alarm : (maxRatio >= 0.7 ? SettlementAlertLevel.warning : SettlementAlertLevel.normal);
+    out.add(SettlementPointRow(name: name, initialH: h0, prevH: hp, currH: hc, deltaMm: deltaMm, cumulativeMm: cumMm, rateMmPerDay: rate, alert: level));
   }
   return out;
 }
@@ -1368,8 +1007,7 @@ class SettlementMonitorPage extends StatefulWidget {
   State<SettlementMonitorPage> createState() => _SettlementMonitorPageState();
 }
 
-class _SettlementMonitorPageState
-    extends DraftFormState<SettlementMonitorPage> {
+class _SettlementMonitorPageState extends DraftFormState<SettlementMonitorPage> {
   final _daysCtrl = TextEditingController();
   final _cumLimitCtrl = TextEditingController();
   final _rateLimitCtrl = TextEditingController();
@@ -1380,20 +1018,14 @@ class _SettlementMonitorPageState
   String get draftPageId => 'settlement_monitor';
 
   @override
-  late final Map<String, TextEditingController> draftFields = {
-    'days': _daysCtrl,
-    'cumLimit': _cumLimitCtrl,
-    'rateLimit': _rateLimitCtrl,
-    'rows': _rowsCtrl,
-  };
+  late final Map<String, TextEditingController> draftFields = {'days': _daysCtrl, 'cumLimit': _cumLimitCtrl, 'rateLimit': _rateLimitCtrl, 'rows': _rowsCtrl};
 
   void _loadSample() {
     setState(() {
       _daysCtrl.text = '7';
       _cumLimitCtrl.text = '30.0';
       _rateLimitCtrl.text = '2.00';
-      _rowsCtrl.text =
-          'JC1, 50.0000, 49.9912, 49.9884\n'
+      _rowsCtrl.text = 'JC1, 50.0000, 49.9912, 49.9884\n'
           'JC2, 50.1200, 50.1045, 50.0960\n'
           'JC3, 49.8500, 49.8260, 49.8110\n'
           'JC4, 50.0500, 50.0440, 50.0426';
@@ -1413,331 +1045,185 @@ class _SettlementMonitorPageState
     final days = double.tryParse(_daysCtrl.text.trim()) ?? 7.0;
     final cumLimit = double.tryParse(_cumLimitCtrl.text.trim()) ?? 30.0;
     final rateLimit = double.tryParse(_rateLimitCtrl.text.trim()) ?? 2.0;
-    return computeSettlementRows(
-      rawLines: _rowsCtrl.text,
-      daysInterval: days,
-      cumLimitMm: cumLimit,
-      rateLimitMmPerDay: rateLimit,
-    );
+    return computeSettlementRows(rawLines: _rowsCtrl.text, daysInterval: days, cumLimitMm: cumLimit, rateLimitMmPerDay: rateLimit);
   }
 
-  String _alertLabel(SettlementAlertLevel level) => switch (level) {
-        SettlementAlertLevel.normal => '正常',
-        SettlementAlertLevel.warning => '预警',
-        SettlementAlertLevel.alarm => '报警',
-      };
+  String _alertLabel(SettlementAlertLevel level) =>
+      switch (level) { SettlementAlertLevel.normal => '正常', SettlementAlertLevel.warning => '预警', SettlementAlertLevel.alarm => '报警' };
 
   SheetTable _exportTable() {
     final rows = _compute();
-    return SheetTable(
-      title: '沉降变形监测成果表',
-      rows: [
-        const [
-          '监测点',
-          '初始高程 (m)',
-          '上期高程 (m)',
-          '本期高程 (m)',
-          '本期变化 (mm)',
-          '累计沉降 (mm)',
-          '沉降速率 (mm/d)',
-          '预警判定',
-        ],
-        for (final r in rows)
-          [
-            r.name,
-            fmt(r.initialH, 4),
-            fmt(r.prevH, 4),
-            fmt(r.currH, 4),
-            fmt(r.deltaMm, 2),
-            fmt(r.cumulativeMm, 2),
-            fmt(r.rateMmPerDay, 3),
-            _alertLabel(r.alert),
-          ],
-      ],
-      notes: const [
-        '按 GB 50026 / JGJ 8 建筑变形测量规范：负值代表下沉，正值代表隆起；达到双控限值 70% 为黄色预警，达到 100% 为红色报警。',
-      ],
-    );
+    return SheetTable(title: '沉降变形监测成果表', rows: [
+      const ['监测点', '初始高程 (m)', '上期高程 (m)', '本期高程 (m)', '本期变化 (mm)', '累计沉降 (mm)', '沉降速率 (mm/d)', '预警判定'],
+      for (final r in rows) [r.name, fmt(r.initialH, 4), fmt(r.prevH, 4), fmt(r.currH, 4), fmt(r.deltaMm, 2), fmt(r.cumulativeMm, 2), fmt(r.rateMmPerDay, 3), _alertLabel(r.alert)]
+    ], notes: const [
+      '按 GB 50026 / JGJ 8 建筑变形测量规范：负值代表下沉，正值代表隆起；达到双控限值 70% 为黄色预警，达到 100% 为红色报警。'
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = _compute();
     final cumLimit = double.tryParse(_cumLimitCtrl.text.trim()) ?? 30.0;
-    final alarmCount =
-        rows.where((r) => r.alert != SettlementAlertLevel.normal).length;
+    final alarmCount = rows.where((r) => r.alert != SettlementAlertLevel.normal).length;
     if (rows.isNotEmpty) {
-      final sig = rows
-          .map((r) => '${r.name}:${r.cumulativeMm.toStringAsFixed(2)}')
-          .join('|');
+      final sig = rows.map((r) => '${r.name}:${r.cumulativeMm.toStringAsFixed(2)}').join('|');
       if (sig != _lastPlotSig) {
         _lastPlotSig = sig;
         final pts = [
           for (var i = 0; i < rows.length; i++)
             LivePlotPointData(
-              x: i.toDouble(),
-              y: rows[i].cumulativeMm,
-              label: rows[i].name,
-              emphasis: rows[i].alert != SettlementAlertLevel.normal,
-              color: rows[i].alert == SettlementAlertLevel.alarm
-                  ? const Color(0xFFEF4444)
-                  : null,
-              draggable: false,
-            ),
+                x: i.toDouble(),
+                y: rows[i].cumulativeMm,
+                label: rows[i].name,
+                emphasis: rows[i].alert != SettlementAlertLevel.normal,
+                color: rows[i].alert == SettlementAlertLevel.alarm ? const Color(0xFFEF4444) : null,
+                draggable: false)
         ];
-        final lines = [
-          for (var i = 0; i + 1 < pts.length; i++)
-            LivePlotLineData(from: pts[i], to: pts[i + 1]),
-        ];
+        final lines = [for (var i = 0; i + 1 < pts.length; i++) LivePlotLineData(from: pts[i], to: pts[i + 1])];
         final title = context.tr('沉降变形监测');
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          LivePlotScope.maybeRead(context)?.updateSnapshot(
-            LivePlotSnapshot(
-              title: title,
-              sourceToolId: 'settlement_monitor',
-              sourceLabel: title,
-              points: pts,
-              lines: lines,
-              surveyNorthUp: false,
-              unit: 'mm',
-            ),
-          );
+          LivePlotScope.maybeRead(context)
+              ?.updateSnapshot(LivePlotSnapshot(title: title, sourceToolId: 'settlement_monitor', sourceLabel: title, points: pts, lines: lines, surveyNorthUp: false, unit: 'mm'));
         });
       }
     }
 
     return DetailScaffold(
-      title: '沉降变形监测',
-      subtitle: '本期沉降 Δh · 累计沉降 ΣΔh · 日速率 mm/d · 双控阈值预警',
-      resultsBesideInputs: true,
-      toolbar: PageActions(
-        pageId: draftPageId,
-        buildTable: _exportTable,
-        onLoadSample: _loadSample,
-        onClear: _clear,
-      ),
-      sideVisual: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+        title: '沉降变形监测',
+        subtitle: '本期沉降 Δh · 累计沉降 ΣΔh · 日速率 mm/d · 双控阈值预警',
+        resultsBesideInputs: true,
+        toolbar: PageActions(pageId: draftPageId, buildTable: _exportTable, onLoadSample: _loadSample, onClear: _clear),
+        sideVisual: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SectionHeader(title: '变形监测评定与沉降曲线'),
           const SizedBox(height: Insets.s),
           if (rows.isEmpty)
-            EmptyResultCard(
-              message: '录入监测点三期高程与间隔天数后自动生成累计沉降曲线与预警表',
-              onLoadSample: _loadSample,
-            )
+            EmptyResultCard(message: '录入监测点三期高程与间隔天数后自动生成累计沉降曲线与预警表', onLoadSample: _loadSample)
           else ...[
             SurfaceCard(
-              padding: const EdgeInsets.all(Insets.m),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.tr('各监测点累计沉降分布图 (mm)'),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                padding: const EdgeInsets.all(Insets.m),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(context.tr('各监测点累计沉降分布图 (mm)'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   const SizedBox(height: Insets.s),
                   SizedBox(
-                    height: 196,
-                    width: double.infinity,
-                    child: InteractiveAxisViewport(
-                      canvasKey: const ValueKey('settlement-curve-canvas'),
-                      readoutBuilder: (pos, size) {
-                        if (rows.isEmpty) return null;
-                        const padL = 44.0;
-                        const padR = 16.0;
-                        final w = math.max(10.0, size.width - padL - padR);
-                        if (pos.dx < padL || pos.dx > padL + w) return null;
-                        final idx = rows.length == 1
-                            ? 0
-                            : (((pos.dx - padL) / w) * rows.length)
-                                .floor()
-                                .clamp(0, rows.length - 1);
-                        final r = rows[idx];
-                        return '${r.name} · ΣΔh ${fmt(r.cumulativeMm, 2)} mm (${fmt(r.rateMmPerDay, 2)} mm/d)';
-                      },
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _SettlementChartPainter(
-                            rows: rows,
-                            cumLimitMm: cumLimit,
-                            scheme: Theme.of(context).colorScheme,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                      height: 196,
+                      width: double.infinity,
+                      child: InteractiveAxisViewport(
+                          canvasKey: const ValueKey('settlement-curve-canvas'),
+                          readoutBuilder: (pos, size) {
+                            if (rows.isEmpty) return null;
+                            const padL = 44.0;
+                            const padR = 16.0;
+                            final w = math.max(10.0, size.width - padL - padR);
+                            if (pos.dx < padL || pos.dx > padL + w) return null;
+                            final idx = rows.length == 1 ? 0 : (((pos.dx - padL) / w) * rows.length).floor().clamp(0, rows.length - 1);
+                            final r = rows[idx];
+                            return '${r.name} · ΣΔh ${fmt(r.cumulativeMm, 2)} mm (${fmt(r.rateMmPerDay, 2)} mm/d)';
+                          },
+                          child: RepaintBoundary(
+                              child: CustomPaint(
+                                  painter: _SettlementChartPainter(rows: rows, cumLimitMm: cumLimit, scheme: Theme.of(context).colorScheme), child: const SizedBox.expand()))))
+                ])),
             const SizedBox(height: Insets.m),
-            ResultGrid(
-              items: [
-                ResultTile(
-                  label: '极值累计变化',
-                  value: fmt(
-                    rows
-                        .reduce((a, b) =>
-                            a.cumulativeMm.abs() >= b.cumulativeMm.abs()
-                                ? a
-                                : b)
-                        .cumulativeMm,
-                    2,
-                  ),
-                  unit: 'mm',
-                  emphasis: true,
-                ),
-                ResultTile(
-                  label: '最大日速率',
-                  value: fmt(
-                    rows
-                        .map((r) => r.rateMmPerDay.abs())
-                        .reduce(math.max),
-                    3,
-                  ),
-                  unit: 'mm/d',
-                  emphasis: true,
-                ),
-                ResultTile(
-                  label: '监测点数',
-                  value: '${rows.length}',
-                ),
-                ResultTile(
-                  label: '预警/报警点',
-                  value: '$alarmCount',
-                ),
-              ],
-            ),
+            ResultGrid(items: [
+              ResultTile(label: '极值累计变化', value: fmt(rows.reduce((a, b) => a.cumulativeMm.abs() >= b.cumulativeMm.abs() ? a : b).cumulativeMm, 2), unit: 'mm', emphasis: true),
+              ResultTile(label: '最大日速率', value: fmt(rows.map((r) => r.rateMmPerDay.abs()).reduce(math.max), 3), unit: 'mm/d', emphasis: true),
+              ResultTile(label: '监测点数', value: '${rows.length}'),
+              ResultTile(label: '预警/报警点', value: '$alarmCount')
+            ]),
             const SizedBox(height: Insets.m),
-            SurfaceCard(
-              padding: const EdgeInsets.all(Insets.s),
-              child: WideTable(
-                columns: const [
+            CollapsibleDetailCard(
+                title: '各点成果明细表',
+                badge: _csmsCount(context, rows.length, '点', 'pts'),
+                contentPadding: const EdgeInsets.fromLTRB(Insets.s, 0, Insets.s, Insets.s),
+                child: WideTable(columns: const [
                   '监测点',
                   '本期高程 (m)',
                   '本期变化 (mm)',
                   '累计沉降 (mm)',
                   '速率 (mm/d)',
-                  '预警判定',
-                ],
-                rows: [
-                  for (final r in rows)
-                    [
-                      r.name,
-                      fmt(r.currH, 4),
-                      fmt(r.deltaMm, 2),
-                      fmt(r.cumulativeMm, 2),
-                      fmt(r.rateMmPerDay, 3),
-                      context.tr(_alertLabel(r.alert)),
+                  '预警判定'
+                ], rows: [
+                  for (final r in rows) [r.name, fmt(r.currH, 4), fmt(r.deltaMm, 2), fmt(r.cumulativeMm, 2), fmt(r.rateMmPerDay, 3), context.tr(_alertLabel(r.alert))]
+                ]))
+          ]
+        ]),
+        children: [
+          SurfaceCard(
+              padding: const EdgeInsets.all(Insets.m),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: NumberField(controller: _daysCtrl, label: '间隔天数 Δt', hint: '7', unit: 'd', onChanged: (_) => setState(() {}))),
+                  const SizedBox(width: Insets.s),
+                  Expanded(child: NumberField(controller: _cumLimitCtrl, label: '累计报警阈值', hint: '30.0', unit: 'mm', onChanged: (_) => setState(() {}))),
+                  const SizedBox(width: Insets.s),
+                  Expanded(child: NumberField(controller: _rateLimitCtrl, label: '日速率报警阈值', hint: '2.00', unit: 'mm/d', onChanged: (_) => setState(() {})))
+                ]),
+                const SizedBox(height: Insets.m),
+                TableInputSheet(
+                    label: '监测点三期高程卡片',
+                    cardLayout: true,
+                    cardRowLabel: '监测点',
+                    addLabel: '添加监测点',
+                    minRows: 1,
+                    controllers: [_rowsCtrl],
+                    columns: const [
+                      TableInputColumn(title: '点名', kind: TableCellKind.text, autoName: true, autoNamePrefix: 'JC', width: 84, hint: 'JC1'),
+                      TableInputColumn(title: '初始高程 H0 (m)', kind: TableCellKind.number, width: 118, hint: '50.0000'),
+                      TableInputColumn(title: '上期高程 (m)', kind: TableCellKind.number, width: 118, hint: '49.9912'),
+                      TableInputColumn(title: '本期高程 (m)', kind: TableCellKind.number, width: 118, hint: '49.9884')
                     ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-      children: [
-        SurfaceCard(
-          padding: const EdgeInsets.all(Insets.m),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _daysCtrl,
-                      label: '间隔天数 Δt',
-                      hint: '7',
-                      unit: 'd',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: NumberField(
-                      controller: _cumLimitCtrl,
-                      label: '累计报警阈值',
-                      hint: '30.0',
-                      unit: 'mm',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: Insets.s),
-                  Expanded(
-                    child: NumberField(
-                      controller: _rateLimitCtrl,
-                      label: '日速率报警阈值',
-                      hint: '2.00',
-                      unit: 'mm/d',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.m),
-              DataTextField(
-                controller: _rowsCtrl,
-                label: '监测点三期高程台账',
-                formatKind: DataFieldFormatKind.coordRows,
-                formatHint: '点名, 初始高程H0(m), 上期高程(m), 本期高程(m)',
-                minLines: 5,
-                maxLines: 12,
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: Insets.s),
-              Wrap(
-                spacing: Insets.s,
-                runSpacing: Insets.s,
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey('settlement-load-cp'),
-                    onPressed: () {
-                      final store = ControlPointScope.maybeRead(context);
-                      final withH = store?.points
-                              .where((p) => p.h != null)
-                              .toList(growable: false) ??
-                          const <ControlPoint>[];
-                      if (withH.isEmpty) {
-                        SurveyToast.info(
-                            context, context.tr('控制点库中暂无带高程 H 的点'));
-                        return;
-                      }
-                      final lines = [
-                        for (final p in withH)
-                          '${p.name}, ${fmt(p.h!, 4)}, ${fmt(p.h!, 4)}, ${fmt(p.h!, 4)}',
-                      ].join('\n');
-                      setState(() => _rowsCtrl.text = lines);
-                      SurveyToast.success(
-                        context,
-                        context.tr('已从控制点库读取 {count} 个高程点',
-                            {'count': '${withH.length}'}),
-                      );
+                    parseRows: (texts) {
+                      final lines = texts.first.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                      return [
+                        for (final line in lines)
+                          () {
+                            final p = line.split(RegExp(r'[,，;\t\s]+')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                            return [for (var i = 0; i < 4; i++) i < p.length ? p[i] : ''];
+                          }()
+                      ];
                     },
-                    icon: const Icon(Icons.place_outlined, size: 16),
-                    label: Text(context.tr('从控制点库读取高程')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+                    serializeRows: (rows) => [
+                          [
+                            for (final r in rows)
+                              if (r.any((c) => c.trim().isNotEmpty)) '${r[0].trim()}, ${r[1].trim()}, ${r[2].trim()}, ${r[3].trim()}'
+                          ].join('\n')
+                        ],
+                    textFallbackBuilder: (_) => DataTextField(
+                        controller: _rowsCtrl,
+                        label: '监测点三期高程台账',
+                        formatKind: DataFieldFormatKind.coordRows,
+                        formatHint: '点名, 初始高程H0(m), 上期高程(m), 本期高程(m)',
+                        minLines: 5,
+                        maxLines: 12,
+                        onChanged: (_) => setState(() {})),
+                    onChanged: () => setState(() {})),
+                const SizedBox(height: Insets.s),
+                Wrap(spacing: Insets.s, runSpacing: Insets.s, children: [
+                  OutlinedButton.icon(
+                      key: const ValueKey('settlement-load-cp'),
+                      onPressed: () {
+                        final store = ControlPointScope.maybeRead(context);
+                        final withH = store?.points.where((p) => p.h != null).toList(growable: false) ?? const <ControlPoint>[];
+                        if (withH.isEmpty) {
+                          SurveyToast.info(context, context.tr('控制点库中暂无带高程 H 的点'));
+                          return;
+                        }
+                        final lines = [for (final p in withH) '${p.name}, ${fmt(p.h!, 4)}, ${fmt(p.h!, 4)}, ${fmt(p.h!, 4)}'].join('\n');
+                        setState(() => _rowsCtrl.text = lines);
+                        SurveyToast.success(context, context.tr('已从控制点库读取 {count} 个高程点', {'count': '${withH.length}'}));
+                      },
+                      icon: const Icon(Icons.place_outlined, size: 16),
+                      label: Text(context.tr('从控制点库读取高程')))
+                ])
+              ]))
+        ]);
   }
 }
 
 class _SettlementChartPainter extends CustomPainter {
-  const _SettlementChartPainter({
-    required this.rows,
-    required this.cumLimitMm,
-    required this.scheme,
-  });
+  const _SettlementChartPainter({required this.rows, required this.cumLimitMm, required this.scheme});
 
   final List<SettlementPointRow> rows;
   final double cumLimitMm;
@@ -1753,10 +1239,7 @@ class _SettlementChartPainter extends CustomPainter {
     final w = math.max(10.0, size.width - padL - padR);
     final h = math.max(10.0, size.height - padT - padB);
 
-    final maxAbs = math.max(
-      cumLimitMm > 0 ? cumLimitMm * 1.1 : 10.0,
-      rows.map((e) => e.cumulativeMm.abs()).reduce(math.max) * 1.15,
-    );
+    final maxAbs = math.max(cumLimitMm > 0 ? cumLimitMm * 1.1 : 10.0, rows.map((e) => e.cumulativeMm.abs()).reduce(math.max) * 1.15);
     double yOf(double mm) => padT + h * (0.15 + 0.75 * (-mm / maxAbs).clamp(-0.2, 1.0));
     final zeroY = yOf(0);
 
@@ -1767,21 +1250,15 @@ class _SettlementChartPainter extends CustomPainter {
       ..color = scheme.outlineVariant.withValues(alpha: 0.65)
       ..strokeWidth = 1.05;
     // 坐标轴框与水平沉降刻度网格
-    canvas.drawLine(
-        const Offset(padL, padT), Offset(padL, padT + h), axisPaint);
-    canvas.drawLine(
-        Offset(padL, padT + h), Offset(padL + w, padT + h), axisPaint);
+    canvas.drawLine(const Offset(padL, padT), Offset(padL, padT + h), axisPaint);
+    canvas.drawLine(Offset(padL, padT + h), Offset(padL + w, padT + h), axisPaint);
     canvas.drawLine(Offset(padL, zeroY), Offset(padL + w, zeroY), axisPaint);
     if (cumLimitMm > 0) {
       final halfY = yOf(-cumLimitMm / 2);
       canvas.drawLine(Offset(padL, halfY), Offset(padL + w, halfY), gridPaint);
-      final halfTp = TextPainter(
-        text: TextSpan(
-          text: '-${fmt(cumLimitMm / 2, 0)}',
-          style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final halfTp =
+          TextPainter(text: TextSpan(text: '-${fmt(cumLimitMm / 2, 0)}', style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant)), textDirection: TextDirection.ltr)
+            ..layout();
       halfTp.paint(canvas, Offset(2, halfY - halfTp.height / 2));
     }
 
@@ -1791,37 +1268,19 @@ class _SettlementChartPainter extends CustomPainter {
         ..color = scheme.error.withValues(alpha: 0.55)
         ..strokeWidth = 1.0;
       for (var x = padL; x < padL + w; x += 8) {
-        canvas.drawLine(
-          Offset(x, limY),
-          Offset(math.min(x + 4, padL + w), limY),
-          limPaint,
-        );
+        canvas.drawLine(Offset(x, limY), Offset(math.min(x + 4, padL + w), limY), limPaint);
       }
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '-${fmt(cumLimitMm, 0)}',
-          style: TextStyle(fontSize: 10, color: scheme.error),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final tp = TextPainter(text: TextSpan(text: '-${fmt(cumLimitMm, 0)}', style: TextStyle(fontSize: 10, color: scheme.error)), textDirection: TextDirection.ltr)..layout();
       tp.paint(canvas, Offset(2, limY - tp.height / 2));
     }
 
-    final zeroTp = TextPainter(
-      text: TextSpan(
-        text: '0.0',
-        style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final zeroTp = TextPainter(text: TextSpan(text: '0.0', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)), textDirection: TextDirection.ltr)..layout();
     zeroTp.paint(canvas, Offset(8, zeroY - zeroTp.height / 2));
 
     final path = Path();
     final pts = <Offset>[];
     for (var i = 0; i < rows.length; i++) {
-      final x = rows.length == 1
-          ? padL + w / 2
-          : padL + (w * (i + 0.5) / rows.length);
+      final x = rows.length == 1 ? padL + w / 2 : padL + (w * (i + 0.5) / rows.length);
       final y = yOf(rows[i].cumulativeMm);
       pts.add(Offset(x, y));
       if (i == 0) {
@@ -1833,12 +1292,11 @@ class _SettlementChartPainter extends CustomPainter {
 
     if (pts.length >= 2) {
       canvas.drawPath(
-        path,
-        Paint()
-          ..color = scheme.primary
-          ..strokeWidth = 2.0
-          ..style = PaintingStyle.stroke,
-      );
+          path,
+          Paint()
+            ..color = scheme.primary
+            ..strokeWidth = 2.0
+            ..style = PaintingStyle.stroke);
     }
 
     for (var i = 0; i < rows.length; i++) {
@@ -1846,34 +1304,23 @@ class _SettlementChartPainter extends CustomPainter {
       final color = switch (r.alert) {
         SettlementAlertLevel.alarm => scheme.error,
         SettlementAlertLevel.warning => IosColors.orange(scheme.brightness),
-        SettlementAlertLevel.normal => scheme.primary,
+        SettlementAlertLevel.normal => scheme.primary
       };
       canvas.drawLine(
-        Offset(pts[i].dx, zeroY),
-        pts[i],
-        Paint()
-          ..color = color.withValues(alpha: 0.35)
-          ..strokeWidth = 10,
-      );
+          Offset(pts[i].dx, zeroY),
+          pts[i],
+          Paint()
+            ..color = color.withValues(alpha: 0.35)
+            ..strokeWidth = 10);
       canvas.drawCircle(pts[i], 4.0, Paint()..color = color);
 
-      final nameTp = TextPainter(
-        text: TextSpan(
-          text: r.name,
-          style: TextStyle(fontSize: 10.5, color: scheme.onSurface),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      nameTp.paint(
-        canvas,
-        Offset(pts[i].dx - nameTp.width / 2, size.height - nameTp.height - 2),
-      );
+      final nameTp = TextPainter(text: TextSpan(text: r.name, style: TextStyle(fontSize: 10.5, color: scheme.onSurface)), textDirection: TextDirection.ltr)..layout();
+      nameTp.paint(canvas, Offset(pts[i].dx - nameTp.width / 2, size.height - nameTp.height - 2));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SettlementChartPainter oldDelegate) =>
-      oldDelegate.rows != rows || oldDelegate.cumLimitMm != cumLimitMm;
+  bool shouldRepaint(covariant _SettlementChartPainter oldDelegate) => oldDelegate.rows != rows || oldDelegate.cumLimitMm != cumLimitMm;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1886,12 +1333,7 @@ enum TheodoliteGrade {
   // 按 GB 50026-2020 方向观测法限差表：DJ6 对一测回内 2C 互差不作要求。
   dj6('DJ6', twoCDiffArcsec: null, halfClosureArcsec: 18.0, setDiffArcsec: 24.0);
 
-  const TheodoliteGrade(
-    this.label, {
-    required this.twoCDiffArcsec,
-    required this.halfClosureArcsec,
-    required this.setDiffArcsec,
-  });
+  const TheodoliteGrade(this.label, {required this.twoCDiffArcsec, required this.halfClosureArcsec, required this.setDiffArcsec});
 
   final String label;
   final double? twoCDiffArcsec;
@@ -1900,16 +1342,15 @@ enum TheodoliteGrade {
 }
 
 class DirectionObservationRow {
-  const DirectionObservationRow({
-    required this.setIndex,
-    required this.target,
-    required this.leftDeg,
-    required this.rightDeg,
-    required this.twoCArcsec,
-    required this.meanDeg,
-    required this.reducedDeg,
-    required this.isClosureRow,
-  });
+  const DirectionObservationRow(
+      {required this.setIndex,
+      required this.target,
+      required this.leftDeg,
+      required this.rightDeg,
+      required this.twoCArcsec,
+      required this.meanDeg,
+      required this.reducedDeg,
+      required this.isClosureRow});
 
   final int setIndex;
   final String target;
@@ -1922,18 +1363,17 @@ class DirectionObservationRow {
 }
 
 class DirectionBookResult {
-  const DirectionBookResult({
-    required this.observations,
-    required this.maxTwoCDiffArcsec,
-    required this.maxLeftClosureArcsec,
-    required this.maxRightClosureArcsec,
-    required this.maxClosureArcsec,
-    required this.maxSetSpreadArcsec,
-    required this.twoCOk,
-    required this.closureOk,
-    required this.setSpreadOk,
-    required this.finalDirectionsDeg,
-  });
+  const DirectionBookResult(
+      {required this.observations,
+      required this.maxTwoCDiffArcsec,
+      required this.maxLeftClosureArcsec,
+      required this.maxRightClosureArcsec,
+      required this.maxClosureArcsec,
+      required this.maxSetSpreadArcsec,
+      required this.twoCOk,
+      required this.closureOk,
+      required this.setSpreadOk,
+      required this.finalDirectionsDeg});
 
   final List<DirectionObservationRow> observations;
   final double maxTwoCDiffArcsec;
@@ -1962,19 +1402,12 @@ double _signedAngleDiffDeg(double a, double b) {
   return d;
 }
 
-DirectionBookResult? computeDirectionBook({
-  required String rawLines,
-  required TheodoliteGrade grade,
-  required AngleInputMode angleMode,
-}) {
-  final rawBySet =
-      <int, List<({String target, double leftDeg, double rightDeg})>>{};
+DirectionBookResult? computeDirectionBook({required String rawLines, required TheodoliteGrade grade, required AngleInputMode angleMode}) {
+  final rawBySet = <int, List<({String target, double leftDeg, double rightDeg})>>{};
   for (final raw in rawLines.split('\n')) {
     final line = raw.trim();
     if (line.isEmpty) continue;
-    final parts = line.contains(RegExp(r'[,，;\t]'))
-        ? line.split(RegExp(r'[,，;\t]'))
-        : line.split(RegExp(r'\s+'));
+    final parts = line.contains(RegExp(r'[,，;\t]')) ? line.split(RegExp(r'[,，;\t]')) : line.split(RegExp(r'\s+'));
     int setNo = 1;
     String target;
     String lStr;
@@ -1994,11 +1427,7 @@ DirectionBookResult? computeDirectionBook({
     final lRad = _tryParseAngleRad(lStr, angleMode);
     final rRad = _tryParseAngleRad(rStr, angleMode);
     if (lRad == null || rRad == null || target.isEmpty) continue;
-    rawBySet.putIfAbsent(setNo, () => []).add((
-      target: target,
-      leftDeg: _normDeg360(lRad * 180.0 / math.pi),
-      rightDeg: _normDeg360(rRad * 180.0 / math.pi),
-    ));
+    rawBySet.putIfAbsent(setNo, () => []).add((target: target, leftDeg: _normDeg360(lRad * 180.0 / math.pi), rightDeg: _normDeg360(rRad * 180.0 / math.pi)));
   }
   if (rawBySet.isEmpty) return null;
 
@@ -2014,8 +1443,7 @@ DirectionBookResult? computeDirectionBook({
     final list = rawBySet[setNo]!;
     if (list.isEmpty) continue;
     final zeroTarget = list.first.target;
-    final hasReturnToZero =
-        list.length >= 3 && list.last.target == zeroTarget;
+    final hasReturnToZero = list.length >= 3 && list.last.target == zeroTarget;
 
     final twoCList = <double>[];
     final meanList = <double>[];
@@ -2037,28 +1465,19 @@ DirectionBookResult? computeDirectionBook({
     if (hasReturnToZero) {
       // 按 GB 50026-2020 方向观测法分别检核盘左半测回归零差与盘右半测回归零差，
       // 避免盘左与盘右异号超限在取均值时相互抵消。
-      final leftClosureSec =
-          _signedAngleDiffDeg(list.last.leftDeg, list.first.leftDeg).abs() *
-              3600.0;
-      final rightClosureSec =
-          _signedAngleDiffDeg(list.last.rightDeg, list.first.rightDeg).abs() *
-              3600.0;
+      final leftClosureSec = _signedAngleDiffDeg(list.last.leftDeg, list.first.leftDeg).abs() * 3600.0;
+      final rightClosureSec = _signedAngleDiffDeg(list.last.rightDeg, list.first.rightDeg).abs() * 3600.0;
       if (leftClosureSec > maxLeftClosure) maxLeftClosure = leftClosureSec;
       if (rightClosureSec > maxRightClosure) maxRightClosure = rightClosureSec;
       final closureSec = math.max(leftClosureSec, rightClosureSec);
       if (closureSec > maxClosure) maxClosure = closureSec;
-      zeroRefDeg = _normDeg360(
-        meanList.first + _signedAngleDiffDeg(meanList.last, meanList.first) / 2.0,
-      );
+      zeroRefDeg = _normDeg360(meanList.first + _signedAngleDiffDeg(meanList.last, meanList.first) / 2.0);
     }
 
     for (var i = 0; i < list.length; i++) {
       final isClosure = hasReturnToZero && i == list.length - 1;
-      final reduced = isClosure
-          ? 0.0
-          : (i == 0 ? 0.0 : _normDeg360(meanList[i] - zeroRefDeg));
-      obsRows.add(
-        DirectionObservationRow(
+      final reduced = isClosure ? 0.0 : (i == 0 ? 0.0 : _normDeg360(meanList[i] - zeroRefDeg));
+      obsRows.add(DirectionObservationRow(
           setIndex: setNo,
           target: list[i].target,
           leftDeg: list[i].leftDeg,
@@ -2066,13 +1485,9 @@ DirectionBookResult? computeDirectionBook({
           twoCArcsec: twoCList[i],
           meanDeg: meanList[i],
           reducedDeg: reduced,
-          isClosureRow: isClosure,
-        ),
-      );
+          isClosureRow: isClosure));
       if (!isClosure) {
-        perTargetSetValues
-            .putIfAbsent(list[i].target, () => [])
-            .add(reduced);
+        perTargetSetValues.putIfAbsent(list[i].target, () => []).add(reduced);
       }
     }
   }
@@ -2090,29 +1505,24 @@ DirectionBookResult? computeDirectionBook({
     final base = vals.first;
     final offsetsDeg = [for (final v in vals) _signedAngleDiffDeg(v, base)];
     if (offsetsDeg.length >= 2) {
-      final spreadSec =
-          (offsetsDeg.reduce(math.max) - offsetsDeg.reduce(math.min)) * 3600.0;
+      final spreadSec = (offsetsDeg.reduce(math.max) - offsetsDeg.reduce(math.min)) * 3600.0;
       if (spreadSec > maxSetSpread) maxSetSpread = spreadSec;
     }
-    final avgOffset =
-        offsetsDeg.reduce((a, b) => a + b) / offsetsDeg.length;
+    final avgOffset = offsetsDeg.reduce((a, b) => a + b) / offsetsDeg.length;
     finalDirs[entry.key] = _normDeg360(base + avgOffset);
   }
 
   return DirectionBookResult(
-    observations: obsRows,
-    maxTwoCDiffArcsec: maxTwoCDiff,
-    maxLeftClosureArcsec: maxLeftClosure,
-    maxRightClosureArcsec: maxRightClosure,
-    maxClosureArcsec: maxClosure,
-    maxSetSpreadArcsec: maxSetSpread,
-    twoCOk: grade.twoCDiffArcsec == null
-        ? true
-        : maxTwoCDiff <= grade.twoCDiffArcsec! + 1e-6,
-    closureOk: maxClosure <= grade.halfClosureArcsec + 1e-6,
-    setSpreadOk: maxSetSpread <= grade.setDiffArcsec + 1e-6,
-    finalDirectionsDeg: finalDirs,
-  );
+      observations: obsRows,
+      maxTwoCDiffArcsec: maxTwoCDiff,
+      maxLeftClosureArcsec: maxLeftClosure,
+      maxRightClosureArcsec: maxRightClosure,
+      maxClosureArcsec: maxClosure,
+      maxSetSpreadArcsec: maxSetSpread,
+      twoCOk: grade.twoCDiffArcsec == null ? true : maxTwoCDiff <= grade.twoCDiffArcsec! + 1e-6,
+      closureOk: maxClosure <= grade.halfClosureArcsec + 1e-6,
+      setSpreadOk: maxSetSpread <= grade.setDiffArcsec + 1e-6,
+      finalDirectionsDeg: finalDirs);
 }
 
 class DirectionBookPage extends StatefulWidget {
@@ -2131,27 +1541,21 @@ class _DirectionBookPageState extends DraftFormState<DirectionBookPage> {
   String get draftPageId => 'direction_book';
 
   @override
-  late final Map<String, TextEditingController> draftFields = {
-    'rows': _rowsCtrl
-  };
+  late final Map<String, TextEditingController> draftFields = {'rows': _rowsCtrl};
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final savedGrade = drafts.value(draftPageId, 'grade');
     if (savedGrade != null) {
-      _grade = TheodoliteGrade.values
-              .where((g) => g.name == savedGrade)
-              .firstOrNull ??
-          _grade;
+      _grade = TheodoliteGrade.values.where((g) => g.name == savedGrade).firstOrNull ?? _grade;
     }
   }
 
   void _loadSample() {
     setState(() {
       _grade = TheodoliteGrade.dj2;
-      _rowsCtrl.text =
-          '1, A, 0.0000, 180.0004\n'
+      _rowsCtrl.text = '1, A, 0.0000, 180.0004\n'
           '1, B, 62.1824, 242.1830\n'
           '1, C, 145.4210, 325.4214\n'
           '1, A, 0.0004, 180.0006\n'
@@ -2169,52 +1573,35 @@ class _DirectionBookPageState extends DraftFormState<DirectionBookPage> {
   String _fmtDegDms(double deg, int secDigits) {
     final dms = degToDms(deg, secDigits: secDigits);
     final mStr = dms.minute.toString().padLeft(2, '0');
-    final sStr = fmt(dms.second, secDigits)
-        .padLeft(secDigits > 0 ? 3 + secDigits : 2, '0');
+    final sStr = fmt(dms.second, secDigits).padLeft(secDigits > 0 ? 3 + secDigits : 2, '0');
     return '${dms.isNegative ? '-' : ''}${dms.degree.abs()}°$mStr′$sStr″';
   }
 
   DirectionBookResult? _compute() {
     if (_rowsCtrl.text.trim().isEmpty) return null;
     final mode = SettingsScope.read(context).angleMode;
-    return computeDirectionBook(
-      rawLines: _rowsCtrl.text,
-      grade: _grade,
-      angleMode: mode,
-    );
+    return computeDirectionBook(rawLines: _rowsCtrl.text, grade: _grade, angleMode: mode);
   }
 
   SheetTable _exportTable() {
     final res = _compute();
     final secDigits = SettingsScope.read(context).angleSecDigits;
-    return SheetTable(
-      title: '测回法水平方向观测手簿',
-      rows: [
-        const [
-          '测回',
-          '目标点',
-          '盘左读数',
-          '盘右读数',
-          '2C (″)',
-          '半测回均值',
-          '归零方向值',
-        ],
-        if (res != null)
-          for (final o in res.observations)
-            [
-              '${o.setIndex}',
-              o.isClosureRow ? '${o.target} (归零)' : o.target,
-              _fmtDegDms(o.leftDeg, secDigits),
-              _fmtDegDms(o.rightDeg, secDigits),
-              fmt(o.twoCArcsec, 1),
-              _fmtDegDms(o.meanDeg, secDigits),
-              o.isClosureRow ? '-' : _fmtDegDms(o.reducedDeg, secDigits),
-            ],
-      ],
-      notes: [
-        '仪器等级 ${_grade.label} 限差（GB 50026-2020）：一测回 2C 较差 ${_grade.twoCDiffArcsec == null ? '不作要求' : '≤ ${fmt(_grade.twoCDiffArcsec!, 0)}″'}，半测回归零差（盘左/盘右分别检核）≤ ${fmt(_grade.halfClosureArcsec, 0)}″，各测回方向较差 ≤ ${fmt(_grade.setDiffArcsec, 0)}″。',
-      ],
-    );
+    return SheetTable(title: '测回法水平方向观测手簿', rows: [
+      const ['测回', '目标点', '盘左读数', '盘右读数', '2C (″)', '半测回均值', '归零方向值'],
+      if (res != null)
+        for (final o in res.observations)
+          [
+            '${o.setIndex}',
+            o.isClosureRow ? '${o.target} (归零)' : o.target,
+            _fmtDegDms(o.leftDeg, secDigits),
+            _fmtDegDms(o.rightDeg, secDigits),
+            fmt(o.twoCArcsec, 1),
+            _fmtDegDms(o.meanDeg, secDigits),
+            o.isClosureRow ? '-' : _fmtDegDms(o.reducedDeg, secDigits)
+          ]
+    ], notes: [
+      '仪器等级 ${_grade.label} 限差（GB 50026-2020）：一测回 2C 较差 ${_grade.twoCDiffArcsec == null ? '不作要求' : '≤ ${fmt(_grade.twoCDiffArcsec!, 0)}″'}，半测回归零差（盘左/盘右分别检核）≤ ${fmt(_grade.halfClosureArcsec, 0)}″，各测回方向较差 ≤ ${fmt(_grade.setDiffArcsec, 0)}″。'
+    ]);
   }
 
   @override
@@ -2223,51 +1610,23 @@ class _DirectionBookPageState extends DraftFormState<DirectionBookPage> {
     final secDigits = settings.angleSecDigits;
     final res = _compute();
     if (res != null && res.finalDirectionsDeg.isNotEmpty) {
-      final sig = res.finalDirectionsDeg.entries
-          .map((e) => '${e.key}:${e.value.toStringAsFixed(5)}')
-          .join('|');
+      final sig = res.finalDirectionsDeg.entries.map((e) => '${e.key}:${e.value.toStringAsFixed(5)}').join('|');
       if (sig != _lastPlotSig) {
         _lastPlotSig = sig;
-        final origin = LivePlotPointData(
-          x: 0,
-          y: 0,
-          label: context.tr('测站'),
-          emphasis: true,
-          draggable: false,
-        );
+        final origin = LivePlotPointData(x: 0, y: 0, label: context.tr('测站'), emphasis: true, draggable: false);
         final pts = <LivePlotPointData>[origin];
         final lines = <LivePlotLineData>[];
         for (final e in res.finalDirectionsDeg.entries) {
           final rad = e.value * math.pi / 180.0;
-          final target = LivePlotPointData(
-            x: 100.0 * math.cos(rad),
-            y: 100.0 * math.sin(rad),
-            label: e.key,
-            draggable: false,
-          );
+          final target = LivePlotPointData(x: 100.0 * math.cos(rad), y: 100.0 * math.sin(rad), label: e.key, draggable: false);
           pts.add(target);
-          lines.add(
-            LivePlotLineData(
-              from: origin,
-              to: target,
-              label: _fmtDegDms(e.value, secDigits),
-            ),
-          );
+          lines.add(LivePlotLineData(from: origin, to: target, label: _fmtDegDms(e.value, secDigits)));
         }
         final title = context.tr('测回法方向手簿');
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          LivePlotScope.maybeRead(context)?.updateSnapshot(
-            LivePlotSnapshot(
-              title: title,
-              sourceToolId: 'direction_book',
-              sourceLabel: title,
-              points: pts,
-              lines: lines,
-              surveyNorthUp: true,
-              unit: 'm',
-            ),
-          );
+          LivePlotScope.maybeRead(context)
+              ?.updateSnapshot(LivePlotSnapshot(title: title, sourceToolId: 'direction_book', sourceLabel: title, points: pts, lines: lines, surveyNorthUp: true, unit: 'm'));
         });
       }
     }
@@ -2276,157 +1635,131 @@ class _DirectionBookPageState extends DraftFormState<DirectionBookPage> {
       title: '测回法方向手簿',
       subtitle: '盘左盘右 2C 互差 · 半测回归零差 · 多测回方向较差与均值平差',
       resultsBesideInputs: true,
-      toolbar: PageActions(
-        pageId: draftPageId,
-        buildTable: _exportTable,
-        onLoadSample: _loadSample,
-        onClear: _clear,
-      ),
-      sideVisual: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeader(title: '方向观测检核与平差成果'),
-          const SizedBox(height: Insets.s),
-          if (res == null)
-            EmptyResultCard(
-              message: '录入各测回目标盘左与盘右读数后实时检核 2C、归零差与测回差',
-              onLoadSample: _loadSample,
-            )
-          else ...[
-            if (_grade.twoCDiffArcsec != null) ...[
-              ToleranceGauge(
+      toolbar: PageActions(pageId: draftPageId, buildTable: _exportTable, onLoadSample: _loadSample, onClear: _clear),
+      sideVisual: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionHeader(title: '方向观测检核与平差成果', actions: [
+          if (res != null) Pill(label: res.allOk ? '合格' : '超限', tone: res.allOk ? PillTone.success : PillTone.danger)
+        ]),
+        const SizedBox(height: Insets.s),
+        if (res == null)
+          EmptyResultCard(message: '录入各测回目标盘左与盘右读数后实时检核 2C、归零差与测回差', onLoadSample: _loadSample)
+        else ...[
+          if (_grade.twoCDiffArcsec != null) ...[
+            ToleranceGauge(
                 label: '一测回内 2C 互差检核',
                 value: res.maxTwoCDiffArcsec,
                 limit: _grade.twoCDiffArcsec!,
                 valueText: '${fmt(res.maxTwoCDiffArcsec, 1)}″',
                 limitText: '≤ ${fmt(_grade.twoCDiffArcsec!, 0)}″',
-                ok: res.twoCOk,
-              ),
-              const SizedBox(height: Insets.s),
-            ],
-            ToleranceGauge(
+                ok: res.twoCOk),
+            const SizedBox(height: Insets.s)
+          ],
+          ToleranceGauge(
               label: '半测回归零差检核（盘左/盘右）',
               value: res.maxClosureArcsec,
               limit: _grade.halfClosureArcsec,
               valueText: '${fmt(res.maxClosureArcsec, 1)}″',
-              limitText: '≤ ${fmt(_grade.halfClosureArcsec, 0)}″',
-              ok: res.closureOk,
-            ),
-            const SizedBox(height: Insets.s),
-            ResultGrid(
-              items: [
-                ResultTile(
-                  label: '检核总评',
-                  value: context.tr(res.allOk ? '合格' : '超限'),
-                  emphasis: true,
-                ),
-                ResultTile(
+              limitText: 'L ${fmt(res.maxLeftClosureArcsec, 1)}″ / R ${fmt(res.maxRightClosureArcsec, 1)}″ · ≤ ${fmt(_grade.halfClosureArcsec, 0)}″',
+              ok: res.closureOk),
+          const SizedBox(height: Insets.s),
+          ResultGrid(items: [
+            ResultTile(label: '最大各测回较差', value: fmt(res.maxSetSpreadArcsec, 1), unit: '″', emphasis: true, note: '≤ ${fmt(_grade.setDiffArcsec, 0)}″'),
+            if (_grade.twoCDiffArcsec == null)
+              ResultTile(
                   label: '最大 2C 互差',
                   value: fmt(res.maxTwoCDiffArcsec, 1),
                   unit: '″',
-                  note: _grade.twoCDiffArcsec == null
-                      ? context.tr('DJ6 不作要求')
-                      : '≤ ${fmt(_grade.twoCDiffArcsec!, 0)}″',
-                ),
-                ResultTile(
-                  label: '最大半测回归零差',
-                  value: fmt(res.maxClosureArcsec, 1),
-                  unit: '″',
-                  note:
-                      'L ${fmt(res.maxLeftClosureArcsec, 1)}″ / R ${fmt(res.maxRightClosureArcsec, 1)}″ · ≤ ${fmt(_grade.halfClosureArcsec, 0)}″',
-                ),
-                ResultTile(
-                  label: '最大各测回较差',
-                  value: fmt(res.maxSetSpreadArcsec, 1),
-                  unit: '″',
-                  note: '≤ ${fmt(_grade.setDiffArcsec, 0)}″',
-                ),
-              ],
-            ),
-            const SizedBox(height: Insets.m),
-            SurfaceCard(
+                  note: context.tr('DJ6 不作要求'))
+            else
+              ResultTile(label: '目标方向', value: '${res.finalDirectionsDeg.length}')
+          ]),
+          const SizedBox(height: Insets.m),
+          SurfaceCard(
               padding: const EdgeInsets.all(Insets.s),
-              child: WideTable(
-                columns: const ['目标方向', '各测回平均归零方向值'],
-                rows: [
-                  for (final e in res.finalDirectionsDeg.entries)
-                    [e.key, _fmtDegDms(e.value, secDigits)],
-                ],
-              ),
-            ),
-            const SizedBox(height: Insets.m),
-            SurfaceCard(
-              padding: const EdgeInsets.all(Insets.s),
-              child: WideTable(
-                columns: const [
-                  '测回',
-                  '目标点',
-                  '盘左读数',
-                  '盘右读数',
-                  '2C (″)',
-                  '归零方向值',
-                ],
-                rows: [
-                  for (final o in res.observations)
-                    [
-                      '${o.setIndex}',
-                      o.isClosureRow
-                          ? '${o.target} (${context.tr('归零')})'
-                          : o.target,
-                      _fmtDegDms(o.leftDeg, secDigits),
-                      _fmtDegDms(o.rightDeg, secDigits),
-                      fmt(o.twoCArcsec, 1),
-                      o.isClosureRow
-                          ? '-'
-                          : _fmtDegDms(o.reducedDeg, secDigits),
-                    ],
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+              child: WideTable(columns: const [
+                '目标方向',
+                '各测回平均归零方向值'
+              ], rows: [
+                for (final e in res.finalDirectionsDeg.entries) [e.key, _fmtDegDms(e.value, secDigits)]
+              ])),
+          const SizedBox(height: Insets.m),
+          CollapsibleDetailCard(
+              title: '观测与 2C 明细表',
+              badge: _csmsCount(context, res.observations.length, '行', 'rows'),
+              contentPadding: const EdgeInsets.fromLTRB(Insets.s, 0, Insets.s, Insets.s),
+              child: WideTable(columns: const [
+                '测回',
+                '目标点',
+                '盘左读数',
+                '盘右读数',
+                '2C (″)',
+                '归零方向值'
+              ], rows: [
+                for (final o in res.observations)
+                  [
+                    '${o.setIndex}',
+                    o.isClosureRow ? '${o.target} (${context.tr('归零')})' : o.target,
+                    _fmtDegDms(o.leftDeg, secDigits),
+                    _fmtDegDms(o.rightDeg, secDigits),
+                    fmt(o.twoCArcsec, 1),
+                    o.isClosureRow ? '-' : _fmtDegDms(o.reducedDeg, secDigits)
+                  ]
+              ]))
+        ]
+      ]),
       children: [
         SurfaceCard(
           padding: const EdgeInsets.all(Insets.m),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.tr('全站仪精度等级'),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  SurveySegmentedControl<TheodoliteGrade>(
+              Row(children: [
+                Expanded(child: Text(context.tr('全站仪精度等级'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                SurveySegmentedControl<TheodoliteGrade>(
                     key: const ValueKey('direction-book-grade'),
                     alwaysSlide: true,
                     showSelectedIcon: false,
-                    segments: [
-                      for (final g in TheodoliteGrade.values)
-                        ButtonSegment(value: g, label: Text(g.label)),
-                    ],
+                    segments: [for (final g in TheodoliteGrade.values) ButtonSegment(value: g, label: Text(g.label))],
                     selected: {_grade},
                     onSelectionChanged: (v) {
                       setState(() => _grade = v.first);
                       drafts.put(draftPageId, 'grade', v.first.name);
-                    },
-                  ),
-                ],
-              ),
+                    })
+              ]),
               const SizedBox(height: Insets.m),
-              DataTextField(
-                controller: _rowsCtrl,
-                label: '测回盘左盘右方向手簿',
-                formatHint: '测回号, 目标点, 盘左读数, 盘右读数（末行重测零方向检核归零差）',
-                minLines: 6,
-                maxLines: 14,
-                onChanged: (_) => setState(() {}),
+              TableInputSheet(
+                label: '测回盘左盘右方向卡片',
+                cardLayout: true,
+                cardRowLabel: '观测',
+                addLabel: '添加目标观测',
+                minRows: 1,
+                controllers: [_rowsCtrl],
+                columns: const [
+                  TableInputColumn(title: '目标点', kind: TableCellKind.text, autoName: true, autoNamePrefix: 'TP', width: 84, hint: 'A'),
+                  TableInputColumn(title: '测回号', kind: TableCellKind.number, width: 72, hint: '1'),
+                  TableInputColumn(title: '盘左读数', kind: TableCellKind.angle, width: 118, hint: '0 02 12'),
+                  TableInputColumn(title: '盘右读数', kind: TableCellKind.angle, width: 118, hint: '180 02 18')
+                ],
+                parseRows: (texts) {
+                  final lines = texts.first.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+                  return [
+                    for (final line in lines)
+                      () {
+                        final p = line.split(RegExp(r'[,，;\t]+')).map((e) => e.trim()).toList();
+                        // 原行顺序：测回号, 目标点, 盘左, 盘右 -> 卡片头优先展示目标点
+                        return [p.length > 1 ? p[1] : '', p.isNotEmpty ? p[0] : '1', p.length > 2 ? p[2] : '', p.length > 3 ? p[3] : ''];
+                      }(),
+                  ];
+                },
+                serializeRows: (rows) => [
+                  [
+                    for (final r in rows)
+                      if (r.any((c) => c.trim().isNotEmpty)) '${r[1].trim().isEmpty ? '1' : r[1].trim()}, ${r[0].trim()}, ${r[2].trim()}, ${r[3].trim()}'
+                  ].join('\n')
+                ],
+                textFallbackBuilder: (_) => DataTextField(
+                    controller: _rowsCtrl, label: '测回盘左盘右方向手簿', formatHint: '测回号, 目标点, 盘左读数, 盘右读数（末行重测零方向检核归零差）', minLines: 6, maxLines: 14, onChanged: (_) => setState(() {})),
+                onChanged: () => setState(() {}),
               ),
             ],
           ),

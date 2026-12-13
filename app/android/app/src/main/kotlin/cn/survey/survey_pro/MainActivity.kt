@@ -228,6 +228,7 @@ class MainActivity : FlutterActivity() {
         }
         runCatching {
             setRequestedFrameRateMethod?.invoke(view, rate)
+            view.invalidate()
         }
     }
 

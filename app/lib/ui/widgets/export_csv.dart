@@ -7,10 +7,7 @@ import 'overlays.dart';
 /// RFC4180 字段转义：含逗号、双引号、换行（CR/LF）的字段用双引号包裹，
 /// 内部双引号成对转义；其余字段原样输出。
 String csvField(String value) {
-  final needsQuote = value.contains(',') ||
-      value.contains('"') ||
-      value.contains('\n') ||
-      value.contains('\r');
+  final needsQuote = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r');
   if (!needsQuote) return value;
   return '"${value.replaceAll('"', '""')}"';
 }
@@ -56,14 +53,12 @@ class ExportCsvButton extends StatelessWidget {
   final bool enabled;
 
   Future<void> _copy(BuildContext context) async {
-    final csv = buildCsv(
-        columns.map(SurveyStrings.of(context).translate).toList(), rows);
+    final csv = buildCsv(columns.map(SurveyStrings.of(context).translate).toList(), rows);
     final count = rows.length;
     await Clipboard.setData(ClipboardData(text: csv));
     await HapticFeedback.selectionClick();
     if (!context.mounted) return;
-    SurveyToast.success(
-        context, context.tr('已复制 {count} 行 CSV', {'count': count}));
+    SurveyToast.success(context, context.tr('已复制 {count} 行 CSV', {'count': count}));
   }
 
   @override

@@ -23,19 +23,18 @@ import 'measurement_columns.dart';
 /// - 横向溢出且列数 >= 2 时可选冻结首列（默认开启）
 /// - 点击任意非空单元格复制数值并弹 [SurveyToast] 反馈
 class WideTable extends StatefulWidget {
-  const WideTable({
-    super.key,
-    required this.columns,
-    required this.rows,
-    this.columnWidths,
-    this.highlightRows = const <int>{},
-    this.errorRows = const <int>{},
-    this.rowHints = const <int, String>{},
-    this.defaultColumnWidth = 92,
-    this.freezeFirstColumn = true,
-    this.copyable = true,
-    this.onRowSelected,
-  });
+  const WideTable(
+      {super.key,
+      required this.columns,
+      required this.rows,
+      this.columnWidths,
+      this.highlightRows = const <int>{},
+      this.errorRows = const <int>{},
+      this.rowHints = const <int, String>{},
+      this.defaultColumnWidth = 92,
+      this.freezeFirstColumn = true,
+      this.copyable = true,
+      this.onRowSelected});
 
   final List<String> columns;
   final List<List<String>> rows;
@@ -80,16 +79,13 @@ class _WideTableState extends State<WideTable> {
     _precision = null;
   }
 
-  static List<int?> _analyze(Iterable<List<String>> rows, int columns) =>
-      List.generate(columns, (c) {
+  static List<int?> _analyze(Iterable<List<String>> rows, int columns) => List.generate(columns, (c) {
         if (c == 0) return null;
         final values = rows.where((row) => row.length > c).map((row) => row[c]);
         return isMeasureColumn(values) ? measurementPrecision(values) : null;
       });
 
-  static Future<List<int?>> _inBackground(
-          List<List<String>> rows, int columns) =>
-      Isolate.run(() => _analyze(rows, columns));
+  static Future<List<int?>> _inBackground(List<List<String>> rows, int columns) => Isolate.run(() => _analyze(rows, columns));
 
   List<int?> _measureColumns() {
     final rows = widget.rows;
@@ -97,15 +93,13 @@ class _WideTableState extends State<WideTable> {
     if (rows.length * columns <= 12000) return _analyze(rows, columns);
     // 首屏仅取样做对齐。异步校正整列精度，不改变列宽、行高、原始文本或复制内容。
     _columnJob.submit<List<int?>>(
-      work: () => _inBackground(rows, columns),
-      accept: (result) {
-        if (!listEquals(result, _precision)) {
-          setState(() => _precision = result);
-        }
-      },
-      onError: (error, stack) => FlutterError.reportError(FlutterErrorDetails(
-          exception: error, stack: stack, library: 'WideTable')),
-    );
+        work: () => _inBackground(rows, columns),
+        accept: (result) {
+          if (!listEquals(result, _precision)) {
+            setState(() => _precision = result);
+          }
+        },
+        onError: (error, stack) => FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'WideTable')));
     return _analyze(rows.take(64), columns);
   }
 
@@ -120,22 +114,14 @@ class _WideTableState extends State<WideTable> {
   List<double> get _baseWidths {
     final given = widget.columnWidths;
     if (given != null && given.length == widget.columns.length) return given;
-    return List<double>.filled(
-      widget.columns.length,
-      widget.defaultColumnWidth,
-    );
+    return List<double>.filled(widget.columns.length, widget.defaultColumnWidth);
   }
 
   void _copyCell(int col, String text) {
     unawaited(Clipboard.setData(ClipboardData(text: text)));
     unawaited(HapticFeedback.selectionClick());
-    final label = col < widget.columns.length
-        ? context.tr(widget.columns[col])
-        : context.tr('数值');
-    SurveyToast.success(
-      context,
-      context.tr('已复制 {label}：{value}', {'label': label, 'value': text}),
-    );
+    final label = col < widget.columns.length ? context.tr(widget.columns[col]) : context.tr('数值');
+    SurveyToast.success(context, context.tr('已复制 {label}：{value}', {'label': label, 'value': text}));
   }
 
   Color? _rowBackground(ColorScheme scheme, int r) {
@@ -154,17 +140,8 @@ class _WideTableState extends State<WideTable> {
     return null;
   }
 
-  Widget _cell(
-    ColorScheme scheme, {
-    required String text,
-    required double width,
-    required bool header,
-    required bool alignRight,
-    int precision = 0,
-    int? row,
-    int? col,
-    double? fixedHeight,
-  }) {
+  Widget _cell(ColorScheme scheme,
+      {required String text, required double width, required bool header, required bool alignRight, int precision = 0, int? row, int? col, double? fixedHeight}) {
     final highlighted = row != null && widget.highlightRows.contains(row);
     final failed = row != null && widget.errorRows.contains(row);
     final brightness = scheme.brightness;
@@ -179,57 +156,38 @@ class _WideTableState extends State<WideTable> {
     final canSelect = row != null && widget.onRowSelected != null;
 
     final inner = Padding(
-      padding: EdgeInsets.fromLTRB(
-        8,
-        6,
-        8 + measurementDecimalInset(context, text, precision, 12),
-        6,
-      ),
-      child: Align(
-        alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
-        child: Text(
-          header ? context.tr(text) : text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: alignRight ? TextAlign.right : TextAlign.left,
-          style: TextStyle(
-            fontSize: header ? 11.5 : 12,
-            fontWeight: header || highlighted || failed
-                ? FontWeight.w700
-                : FontWeight.w500,
-            color: color,
-            fontFamily: kSurveyMono,
-            fontFamilyFallback: const ['Noto Sans SC'],
-            fontFeatures: const [FontFeature.tabularFigures()],
-            height: 1.25,
-          ),
-        ),
-      ),
-    );
+        padding: EdgeInsets.fromLTRB(8, 6, 8 + measurementDecimalInset(context, text, precision, 12), 6),
+        child: Align(
+            alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+            child: Text(header ? context.tr(text) : text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: alignRight ? TextAlign.right : TextAlign.left,
+                style: TextStyle(
+                    fontSize: header ? 11.5 : 12,
+                    fontWeight: header || highlighted || failed ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                    fontFamily: kSurveyMono,
+                    fontFamilyFallback: const ['Noto Sans SC'],
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 1.25))));
 
     return SizedBox(
-      width: width,
-      height: fixedHeight,
-      child: canSelect || (canCopy && col != null)
-          ? InkWell(
-              onTap: () {
-                if (canSelect) widget.onRowSelected!(row);
-                if (canCopy && col != null) _copyCell(col, text.trim());
-              },
-              child: inner,
-            )
-          : inner,
-    );
+        width: width,
+        height: fixedHeight,
+        child: canSelect || (canCopy && col != null)
+            ? InkWell(
+                onTap: () {
+                  if (canSelect) widget.onRowSelected!(row);
+                  if (canCopy && col != null) _copyCell(col, text.trim());
+                },
+                child: inner)
+            : inner);
   }
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: DeferredTransitionChild(
-        placeholderHeight: (44.0 * (1 + widget.rows.length)).clamp(88.0, 220.0),
-        child: LayoutBuilder(builder: _buildTable),
-      ),
-    );
+    return RepaintBoundary(child: DeferredTransitionChild(placeholderHeight: (44.0 * (1 + widget.rows.length)).clamp(88.0, 220.0), child: LayoutBuilder(builder: _buildTable)));
   }
 
   Widget _buildTable(BuildContext context, BoxConstraints constraints) {
@@ -238,10 +196,8 @@ class _WideTableState extends State<WideTable> {
     final baseWidths = _baseWidths;
     final baseTotal = baseWidths.fold<double>(0, (a, b) => a + b);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final minHeight =
-        Theme.of(context).platform == TargetPlatform.android ? 48.0 : 44.0;
-    final fixedRowHeight =
-        math.max(minHeight, (30 * textScale + 12).ceilToDouble());
+    final minHeight = Theme.of(context).platform == TargetPlatform.android ? 48.0 : 44.0;
+    final fixedRowHeight = math.max(minHeight, (30 * textScale + 12).ceilToDouble());
 
     final maxW = constraints.maxWidth;
     final expand = maxW.isFinite && baseTotal > 0 && maxW > baseTotal;
@@ -250,11 +206,7 @@ class _WideTableState extends State<WideTable> {
     final total = expand ? maxW : baseTotal;
     final needsScroll = !expand && maxW.isFinite && baseTotal > maxW;
 
-    final useFrozenFirst = needsScroll &&
-        widget.freezeFirstColumn &&
-        widget.rowHints.isEmpty &&
-        widget.columns.length >= 2 &&
-        widths[0] < maxW * 0.48;
+    final useFrozenFirst = needsScroll && widget.freezeFirstColumn && widget.rowHints.isEmpty && widget.columns.length >= 2 && widths[0] < maxW * 0.48;
 
     final dividerColor = scheme.outlineVariant.withValues(alpha: 0.22);
     final viewport = maxW.isFinite ? maxW : total;
@@ -263,177 +215,121 @@ class _WideTableState extends State<WideTable> {
     final hinted = widget.rowHints.isNotEmpty;
     const cap = 420.0;
     var height = extent * widget.rows.length;
-    final hintStyle = DefaultTextStyle.of(context)
-        .style
-        .copyWith(fontSize: 11, color: scheme.error);
+    final hintStyle = DefaultTextStyle.of(context).style.copyWith(fontSize: 11, color: scheme.error);
 
     // 长表直接封顶，仅短表需要测量提示文本。提示可多行，普通行仍然定高。
     if (hinted && height < cap) {
       for (final entry in widget.rowHints.entries) {
         if (entry.key < 0 || entry.key >= widget.rows.length) continue;
         final tp = TextPainter(
-          text: TextSpan(text: context.tr(entry.value), style: hintStyle),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          textHeightBehavior: DefaultTextHeightBehavior.maybeOf(context),
-          locale: Localizations.maybeLocaleOf(context),
-        )..layout(maxWidth: math.max(0, viewport - 16));
+            text: TextSpan(text: context.tr(entry.value), style: hintStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            textHeightBehavior: DefaultTextHeightBehavior.maybeOf(context),
+            locale: Localizations.maybeLocaleOf(context))
+          ..layout(maxWidth: math.max(0, viewport - 16));
         height += tp.height + 6;
         tp.dispose();
         if (height >= cap) break;
       }
     }
     final reserve = needsScroll ? 10.0 : 0.0;
-    final bodyHeight = math.min(math.min(cap, height),
-        math.max(0.0, constraints.maxHeight - fixedRowHeight - reserve));
+    final bodyHeight = math.min(math.min(cap, height), math.max(0.0, constraints.maxHeight - fixedRowHeight - reserve));
 
     Widget table(ViewportOffset? offset) {
       Widget cells(int? row) {
         final values = row == null ? widget.columns : widget.rows[row];
-        Widget cell(int c) => _cell(
-              scheme,
-              text: c < values.length ? values[c] : '',
-              width: widths[c],
-              header: row == null,
-              alignRight: precision[c] != null,
-              precision: row == null ? 0 : precision[c] ?? 0,
-              row: row,
-              col: c,
-              fixedHeight: fixedRowHeight,
-            );
-        final strip = Row(
-          textDirection: TextDirection.ltr,
-          children: [
-            for (var c = useFrozenFirst ? 1 : 0; c < widths.length; c++) cell(c)
-          ],
-        );
+        Widget cell(int c) => _cell(scheme,
+            text: c < values.length ? values[c] : '',
+            width: widths[c],
+            header: row == null,
+            alignRight: precision[c] != null,
+            precision: row == null ? 0 : precision[c] ?? 0,
+            row: row,
+            col: c,
+            fixedHeight: fixedRowHeight);
+        final strip = Row(textDirection: TextDirection.ltr, children: [for (var c = useFrozenFirst ? 1 : 0; c < widths.length; c++) cell(c)]);
         if (offset == null) return strip;
         final movingWidth = total - frozenWidth;
         return Row(textDirection: TextDirection.ltr, children: [
           if (useFrozenFirst)
-            DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                    border: Border(right: BorderSide(color: dividerColor))),
-                child: cell(0)),
+            DecoratedBox(position: DecorationPosition.foreground, decoration: BoxDecoration(border: Border(right: BorderSide(color: dividerColor))), child: cell(0)),
           Expanded(
               child: ClipRect(
                   child: OverflowBox(
-            alignment: Alignment.centerLeft,
-            minWidth: movingWidth,
-            maxWidth: movingWidth,
-            child: AnimatedBuilder(
-              animation: offset,
-              child: RepaintBoundary(child: strip),
-              builder: (_, child) => Transform.translate(
-                  offset:
-                      Offset(-offset.pixels.clamp(0.0, total - viewport), 0),
-                  child: child),
-            ),
-          ))),
+                      alignment: Alignment.centerLeft,
+                      minWidth: movingWidth,
+                      maxWidth: movingWidth,
+                      child: AnimatedBuilder(
+                          animation: offset,
+                          child: RepaintBoundary(child: strip),
+                          builder: (_, child) => Transform.translate(offset: Offset(-offset.pixels.clamp(0.0, total - viewport), 0), child: child)))))
         ]);
       }
 
       return Column(mainAxisSize: MainAxisSize.min, children: [
         Container(
-          height: fixedRowHeight,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-          ),
-          child: cells(null),
-        ),
+            height: fixedRowHeight,
+            decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: 0.45), borderRadius: const BorderRadius.vertical(top: Radius.circular(10))),
+            child: cells(null)),
         if (bodyHeight > 0)
           SizedBox(
-            height: bodyHeight,
-            child: ListView.builder(
-              primary: false,
-              padding: EdgeInsets.zero,
-              cacheExtent: extent * 4,
-              itemExtent: hinted ? null : extent,
-              itemCount: widget.rows.length,
-              itemBuilder: (_, r) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MouseRegion(
-                      onEnter: (_) => _hoveredRow.value = r,
-                      onExit: (_) {
-                        if (_hoveredRow.value == r) _hoveredRow.value = null;
-                      },
-                      child: ValueListenableBuilder<int?>(
-                        valueListenable: _hoveredRow,
-                        child:
-                            SizedBox(height: fixedRowHeight, child: cells(r)),
-                        builder: (_, value, child) => Material(
-                          color:
-                              _rowBackground(scheme, r) ?? Colors.transparent,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                    if (widget.rowHints[r] case final hint?)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                        child: Text(context.tr(hint), style: hintStyle),
-                      ),
-                    Divider(
-                        height: 1,
-                        thickness: useFrozenFirst ? 1 : 0.5,
-                        color: dividerColor),
-                  ]),
-            ),
-          ),
-        if (needsScroll) SizedBox(height: reserve),
+              height: bodyHeight,
+              child: ListView.builder(
+                  primary: false,
+                  padding: EdgeInsets.zero,
+                  cacheExtent: extent * 4,
+                  itemExtent: hinted ? null : extent,
+                  itemCount: widget.rows.length,
+                  itemBuilder: (_, r) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        MouseRegion(
+                            onEnter: (_) => _hoveredRow.value = r,
+                            onExit: (_) {
+                              if (_hoveredRow.value == r) _hoveredRow.value = null;
+                            },
+                            child: ValueListenableBuilder<int?>(
+                                valueListenable: _hoveredRow,
+                                child: SizedBox(height: fixedRowHeight, child: cells(r)),
+                                builder: (_, value, child) => Material(color: _rowBackground(scheme, r) ?? Colors.transparent, child: child))),
+                        if (widget.rowHints[r] case final hint?) Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 6), child: Text(context.tr(hint), style: hintStyle)),
+                        Divider(height: 1, thickness: useFrozenFirst ? 1 : 0.5, color: dividerColor)
+                      ]))),
+        if (needsScroll) SizedBox(height: reserve)
       ]);
     }
 
     return SizedBox(
-      width: viewport,
-      height: fixedRowHeight + bodyHeight + reserve,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: !needsScroll
-            ? table(null)
-            : Scrollbar(
-                controller: _hScroll,
-                notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-                thumbVisibility: true,
-                interactive: true,
-                child: Scrollable(
-                  controller: _hScroll,
-                  axisDirection: AxisDirection.right,
-                  physics: const ClampingScrollPhysics(),
-                  viewportBuilder: (_, offset) => _TableViewport(
-                      offset: offset,
-                      contentWidth: total,
-                      frozenWidth: frozenWidth,
-                      child: table(offset)),
-                ),
-              ),
-      ),
-    );
+        width: viewport,
+        height: fixedRowHeight + bodyHeight + reserve,
+        child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: !needsScroll
+                ? table(null)
+                : Scrollbar(
+                    controller: _hScroll,
+                    notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: Scrollable(
+                        controller: _hScroll,
+                        axisDirection: AxisDirection.right,
+                        physics: const ClampingScrollPhysics(),
+                        viewportBuilder: (_, offset) => _TableViewport(offset: offset, contentWidth: total, frozenWidth: frozenWidth, child: table(offset))))));
   }
 }
 
 // 表头与所有可见行共享同一 ScrollPosition。布局时提交尺寸，避免首帧越界或回调纠偏。
 class _TableViewport extends SingleChildRenderObjectWidget {
-  const _TableViewport(
-      {required this.offset,
-      required this.contentWidth,
-      required this.frozenWidth,
-      required super.child});
+  const _TableViewport({required this.offset, required this.contentWidth, required this.frozenWidth, required super.child});
   final ViewportOffset offset;
   final double contentWidth;
   final double frozenWidth;
 
   @override
-  _TableViewportBox createRenderObject(BuildContext context) =>
-      _TableViewportBox(offset, contentWidth, frozenWidth);
+  _TableViewportBox createRenderObject(BuildContext context) => _TableViewportBox(offset, contentWidth, frozenWidth);
   @override
   void updateRenderObject(BuildContext context, _TableViewportBox box) {
-    if (box.offset != offset ||
-        box.contentWidth != contentWidth ||
-        box.frozenWidth != frozenWidth) {
+    if (box.offset != offset || box.contentWidth != contentWidth || box.frozenWidth != frozenWidth) {
       box
         ..offset = offset
         ..contentWidth = contentWidth
@@ -451,8 +347,7 @@ class _TableViewportBox extends RenderProxyBox {
   @override
   void performLayout() {
     offset.applyViewportDimension(constraints.maxWidth - frozenWidth);
-    offset.applyContentDimensions(
-        0, math.max(0, contentWidth - constraints.maxWidth));
+    offset.applyContentDimensions(0, math.max(0, contentWidth - constraints.maxWidth));
     super.performLayout();
   }
 }

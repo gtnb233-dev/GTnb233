@@ -2,8 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 
 /// 原生窗口与主题集成的冻结 MethodChannel 契约名称（Wave 1 M1）。
@@ -136,8 +135,7 @@ abstract final class NativeWindowBridge {
     }
   }
 
-  static final ValueNotifier<double?> _refreshRate =
-      ValueNotifier<double?>(null);
+  static final ValueNotifier<double?> _refreshRate = ValueNotifier<double?>(null);
   static bool _refreshListenerBound = false;
 
   /// 当前显示器实时刷新率（Hz），跟随系统设置动态更新；无法探测时为 null。
@@ -154,9 +152,7 @@ abstract final class NativeWindowBridge {
   }
 
   static void _updateRefreshRate(double? hz) {
-    final normalized = (hz != null && hz.isFinite && hz >= 1.0)
-        ? hz
-        : _fallbackDisplayRefreshRate();
+    final normalized = (hz != null && hz.isFinite && hz >= 1.0) ? hz : _fallbackDisplayRefreshRate();
     if (normalized == null) return;
     final prev = _refreshRate.value;
     if (prev == null || (prev - normalized).abs() >= 0.2) {
@@ -239,70 +235,39 @@ abstract final class NativeFilesBridge {
   static const MethodChannel _channel = MethodChannel(kSurveyFilesChannel);
   static const int maxDocumentBytes = 16 * 1024 * 1024;
 
-  static Future<PickedDocument?> pickDocument({
-    String filterLabel = 'DXF / CSV / DAT / TXT',
-    List<String> extensions = const ['dxf', 'csv', 'dat', 'txt'],
-  }) async {
+  static Future<PickedDocument?> pickDocument({String filterLabel = 'DXF / CSV / DAT / TXT', List<String> extensions = const ['dxf', 'csv', 'dat', 'txt']}) async {
     try {
-      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-        'pickDocument',
-        {
-          'filterLabel': filterLabel,
-          'extensions': extensions,
-        },
-      );
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>('pickDocument', {'filterLabel': filterLabel, 'extensions': extensions});
       if (result == null) return null;
       final name = result['name'] as String?;
       final rawBytes = result['bytes'];
-      final bytes = rawBytes is Uint8List
-          ? rawBytes
-          : (rawBytes is List<int> ? Uint8List.fromList(rawBytes) : null);
+      final bytes = rawBytes is Uint8List ? rawBytes : (rawBytes is List<int> ? Uint8List.fromList(rawBytes) : null);
       if (name == null || bytes == null) return null;
       if (bytes.length > maxDocumentBytes) {
         throw const FormatException('Document exceeds 16 MB limit');
       }
-      return PickedDocument(
-        name: name,
-        bytes: bytes,
-        path: result['path'] as String?,
-      );
+      return PickedDocument(name: name, bytes: bytes, path: result['path'] as String?);
     } on MissingPluginException {
-      final path = await pickOpenFile(
-        filterLabel: filterLabel,
-        extensions: extensions,
-      );
+      final path = await pickOpenFile(filterLabel: filterLabel, extensions: extensions);
       if (path == null || path.isEmpty) return null;
       final file = File(path);
       if (!await file.exists() || await file.length() > maxDocumentBytes) {
-        throw const FormatException(
-            'Document not found or exceeds 16 MB limit');
+        throw const FormatException('Document not found or exceeds 16 MB limit');
       }
       final bytes = await file.readAsBytes();
       if (bytes.length > maxDocumentBytes) {
         throw const FormatException('Document exceeds 16 MB limit');
       }
       final name = path.split(RegExp(r'[/\\]')).last;
-      return PickedDocument(
-        name: name.isEmpty ? 'document' : name,
-        bytes: bytes,
-        path: path,
-      );
+      return PickedDocument(name: name.isEmpty ? 'document' : name, bytes: bytes, path: path);
     } on PlatformException {
       return null;
     }
   }
 
-  static Future<String?> pickSaveFile({
-    required String suggestedName,
-    required String filterLabel,
-    required List<String> extensions,
-  }) async {
+  static Future<String?> pickSaveFile({required String suggestedName, required String filterLabel, required List<String> extensions}) async {
     try {
-      return await _channel.invokeMethod<String>('pickSaveFile', {
-        'suggestedName': suggestedName,
-        'filterLabel': filterLabel,
-        'extensions': extensions,
-      });
+      return await _channel.invokeMethod<String>('pickSaveFile', {'suggestedName': suggestedName, 'filterLabel': filterLabel, 'extensions': extensions});
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -310,15 +275,9 @@ abstract final class NativeFilesBridge {
     }
   }
 
-  static Future<String?> pickOpenFile({
-    required String filterLabel,
-    required List<String> extensions,
-  }) async {
+  static Future<String?> pickOpenFile({required String filterLabel, required List<String> extensions}) async {
     try {
-      return await _channel.invokeMethod<String>('pickOpenFile', {
-        'filterLabel': filterLabel,
-        'extensions': extensions,
-      });
+      return await _channel.invokeMethod<String>('pickOpenFile', {'filterLabel': filterLabel, 'extensions': extensions});
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -327,20 +286,9 @@ abstract final class NativeFilesBridge {
   }
 
   /// Returns `{'uri': String, 'displayPath': String}` on success, or `null`.
-  static Future<Map<Object?, Object?>?> savePngToGallery({
-    required Uint8List bytes,
-    required String filename,
-    required String album,
-  }) async {
+  static Future<Map<Object?, Object?>?> savePngToGallery({required Uint8List bytes, required String filename, required String album}) async {
     try {
-      return await _channel.invokeMethod<Map<Object?, Object?>>(
-        'savePngToGallery',
-        {
-          'bytes': bytes,
-          'filename': filename,
-          'album': album,
-        },
-      );
+      return await _channel.invokeMethod<Map<Object?, Object?>>('savePngToGallery', {'bytes': bytes, 'filename': filename, 'album': album});
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -348,18 +296,9 @@ abstract final class NativeFilesBridge {
     }
   }
 
-  static Future<bool> shareImageUri({
-    required String uri,
-    String? subject,
-    required String mimeType,
-  }) async {
+  static Future<bool> shareImageUri({required String uri, String? subject, required String mimeType}) async {
     try {
-      return await _channel.invokeMethod<bool>('shareImageUri', {
-            'uri': uri,
-            'subject': subject,
-            'mimeType': mimeType,
-          }) ??
-          false;
+      return await _channel.invokeMethod<bool>('shareImageUri', {'uri': uri, 'subject': subject, 'mimeType': mimeType}) ?? false;
     } on MissingPluginException {
       return false;
     } on PlatformException {
@@ -370,10 +309,7 @@ abstract final class NativeFilesBridge {
 
 /// 本地蓝牙 SPP 接收机的连接状态和最近的有效期内报文。
 class GnssSample {
-  const GnssSample({
-    required this.connected,
-    this.rawGga,
-  });
+  const GnssSample({required this.connected, this.rawGga});
 
   final bool connected;
   final String? rawGga;
@@ -397,13 +333,10 @@ abstract final class NativeGnssBridge {
 
   static Future<List<GnssReceiver>> pairedReceivers() async {
     try {
-      final result =
-          await _channel.invokeListMethod<Object?>('pairedReceivers') ?? [];
+      final result = await _channel.invokeListMethod<Object?>('pairedReceivers') ?? [];
       return [
         for (final device in result)
-          if (device
-              case {'address': final String address, 'name': final String name})
-            (address: address, name: name),
+          if (device case {'address': final String address, 'name': final String name}) (address: address, name: name)
       ];
     } on MissingPluginException {
       return const [];
@@ -414,10 +347,7 @@ abstract final class NativeGnssBridge {
 
   static Future<bool> connect({required String deviceAddress}) async {
     try {
-      return await _channel.invokeMethod<bool>('connect', {
-            'deviceAddress': deviceAddress,
-          }) ??
-          false;
+      return await _channel.invokeMethod<bool>('connect', {'deviceAddress': deviceAddress}) ?? false;
     } on MissingPluginException {
       return false;
     } on PlatformException {
@@ -437,17 +367,10 @@ abstract final class NativeGnssBridge {
 
   static Future<GnssSample> readLatestGga() async {
     try {
-      final result = await _channel.invokeMethod<Map<Object?, Object?>>(
-        'readLatestGga',
-      );
+      final result = await _channel.invokeMethod<Map<Object?, Object?>>('readLatestGga');
       final connected = result?['connected'] == true;
       final raw = result?['rawGga'];
-      return GnssSample(
-        connected: connected,
-        rawGga: connected && result?['simulated'] != true && raw is String
-            ? raw
-            : null,
-      );
+      return GnssSample(connected: connected, rawGga: connected && result?['simulated'] != true && raw is String ? raw : null);
     } on MissingPluginException {
       return const GnssSample(connected: false);
     } on PlatformException {

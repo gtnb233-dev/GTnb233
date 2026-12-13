@@ -102,6 +102,13 @@ void main() {
   testWidgets('复制 CSV：表头与行数正确', (tester) async {
     _installClipboardMock();
     await _pump(tester);
+    final expandToggle = find.text('展开明细');
+    if (expandToggle.evaluate().isNotEmpty) {
+      await tester.ensureVisible(expandToggle.first);
+      await tester.pumpAndSettle();
+      await tester.tap(expandToggle.first);
+      await tester.pumpAndSettle();
+    }
     await tester.ensureVisible(find.byType(ExportCsvButton));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(ExportCsvButton));

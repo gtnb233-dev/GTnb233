@@ -18,11 +18,7 @@ enum _GnssSource { clipboard, receiver }
 /// Calls [NativeGnssBridge.readLatestGga] -> [parseGpgga] -> [gaussForward]
 /// and passes `(x, y, h)` in meters to [onSample].
 class GnssSampleChip extends StatefulWidget {
-  const GnssSampleChip({
-    super.key,
-    required this.onSample,
-    this.heightOnly = false,
-  });
+  const GnssSampleChip({super.key, required this.onSample, this.heightOnly = false});
 
   /// Callback receiving Gauss-Kruger `(x, y)` in meters and elevation `h` in meters.
   final void Function(double x, double y, double h) onSample;
@@ -57,17 +53,9 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
       setState(() => _connected = sample.connected);
       final sampleText = sample.rawGga ?? await _chooseSource();
       if (!mounted || sampleText == null) return;
-      final gga = sampleText
-          .split(RegExp(r'[\r\n]+'))
-          .reversed
-          .map(parseGpgga)
-          .firstWhere((fix) => fix != null && fix.fixQuality > 0,
-              orElse: () => null);
+      final gga = sampleText.split(RegExp(r'[\r\n]+')).reversed.map(parseGpgga).firstWhere((fix) => fix != null && fix.fixQuality > 0, orElse: () => null);
       if (gga == null || (!widget.heightOnly && gga.latDeg.abs() > 84)) {
-        SurveyToast.warning(
-          context,
-          context.tr('GNSS 定位尚未固定或数据无效'),
-        );
+        SurveyToast.warning(context, context.tr('GNSS 定位尚未固定或数据无效'));
         return;
       }
       final h = gga.altitudeM;
@@ -76,45 +64,20 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
         widget.onSample(0, 0, h);
         if (degraded) {
           SurveyToast.warning(
-            context,
-            context.tr(
-              '已填入 GNSS 高程（H={h} m · 非固定解：{quality}，HDOP={hdop}）',
-              {
-                'h': h.toStringAsFixed(3),
-                'quality': context.tr(gga.fixQualityLabel),
-                'hdop': gga.hdop.toStringAsFixed(1),
-              },
-            ),
-          );
+              context,
+              context.tr('已填入 GNSS 高程（H={h} m · 非固定解：{quality}，HDOP={hdop}）',
+                  {'h': h.toStringAsFixed(3), 'quality': context.tr(gga.fixQualityLabel), 'hdop': gga.hdop.toStringAsFixed(1)}));
         } else {
-          SurveyToast.success(
-            context,
-            context.tr('已填入 GNSS 高程（H={h} m）', {'h': h.toStringAsFixed(3)}),
-          );
+          SurveyToast.success(context, context.tr('已填入 GNSS 高程（H={h} m）', {'h': h.toStringAsFixed(3)}));
         }
       } else {
         final gp = gaussForward(latDeg: gga.latDeg, lonDeg: gga.lonDeg);
         widget.onSample(gp.x, gp.y, h);
         if (degraded) {
           SurveyToast.warning(
-            context,
-            context.tr(
-              '已填入 GNSS 坐标（非固定解：{quality}，HDOP={hdop}，仅供草测参考）',
-              {
-                'quality': context.tr(gga.fixQualityLabel),
-                'hdop': gga.hdop.toStringAsFixed(1),
-              },
-            ),
-          );
+              context, context.tr('已填入 GNSS 坐标（非固定解：{quality}，HDOP={hdop}，仅供草测参考）', {'quality': context.tr(gga.fixQualityLabel), 'hdop': gga.hdop.toStringAsFixed(1)}));
         } else {
-          SurveyToast.success(
-            context,
-            context.tr('已填入 GNSS 坐标（X={x}, Y={y}, H={h}）', {
-              'x': gp.x.toStringAsFixed(3),
-              'y': gp.y.toStringAsFixed(3),
-              'h': h.toStringAsFixed(3),
-            }),
-          );
+          SurveyToast.success(context, context.tr('已填入 GNSS 坐标（X={x}, Y={y}, H={h}）', {'x': gp.x.toStringAsFixed(3), 'y': gp.y.toStringAsFixed(3), 'h': h.toStringAsFixed(3)}));
         }
       }
     } finally {
@@ -125,36 +88,21 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
   Future<String?> _chooseSource() async {
     final android = WorkspaceHost.isAndroid(context);
     final source = await workspacePanel<_GnssSource>(
-      context,
-      'GNSS 数据来源',
-      Builder(
-        builder: (sheetContext) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!widget.heightOnly)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(sheetContext.tr('坐标按 CGCS2000 3°带投影')),
-              ),
-            ListTile(
-              key: const ValueKey('gnss-source-clipboard'),
-              leading: const Icon(Icons.content_paste_outlined),
-              title: Text(sheetContext.tr('从剪贴板读取 NMEA')),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_GnssSource.clipboard),
-            ),
-            if (android)
-              ListTile(
-                leading: const Icon(Icons.bluetooth),
-                title: Text(sheetContext.tr('连接已配对的 GNSS 接收机')),
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(_GnssSource.receiver),
-              ),
-          ],
-        ),
-      ),
-      useBottomSheet: android,
-    );
+        context,
+        'GNSS 数据来源',
+        Builder(
+            builder: (sheetContext) => Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (!widget.heightOnly) Align(alignment: AlignmentDirectional.centerStart, child: Text(sheetContext.tr('坐标按 CGCS2000 3°带投影'))),
+                  ListTile(
+                      key: const ValueKey('gnss-source-clipboard'),
+                      leading: const Icon(Icons.content_paste_outlined),
+                      title: Text(sheetContext.tr('从剪贴板读取 NMEA')),
+                      onTap: () => Navigator.of(sheetContext).pop(_GnssSource.clipboard)),
+                  if (android)
+                    ListTile(
+                        leading: const Icon(Icons.bluetooth), title: Text(sheetContext.tr('连接已配对的 GNSS 接收机')), onTap: () => Navigator.of(sheetContext).pop(_GnssSource.receiver))
+                ])),
+        useBottomSheet: android);
     if (!mounted || source == null) return null;
     if (source == _GnssSource.clipboard) {
       try {
@@ -174,31 +122,18 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
       return null;
     }
     final address = await workspacePanel<String>(
-      context,
-      '连接已配对的 GNSS 接收机',
-      Builder(
-        builder: (sheetContext) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final device in devices)
-              ListTile(
-                title: Text(device.name),
-                subtitle: Text(device.address),
-                onTap: () => Navigator.of(sheetContext).pop(device.address),
-              ),
-          ],
-        ),
-      ),
-      useBottomSheet: android,
-    );
+        context,
+        '连接已配对的 GNSS 接收机',
+        Builder(
+            builder: (sheetContext) => Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final device in devices) ListTile(title: Text(device.name), subtitle: Text(device.address), onTap: () => Navigator.of(sheetContext).pop(device.address))
+                ])),
+        useBottomSheet: android);
     if (!mounted || address == null) return null;
     final connected = await NativeGnssBridge.connect(deviceAddress: address);
     if (!mounted) return null;
     setState(() => _connected = connected);
-    SurveyToast.info(
-      context,
-      context.tr(connected ? 'GNSS 已连接，取得定位后可再次采点' : '无法连接 GNSS 接收机'),
-    );
+    SurveyToast.info(context, context.tr(connected ? 'GNSS 已连接，取得定位后可再次采点' : '无法连接 GNSS 接收机'));
     return null;
   }
 
@@ -210,52 +145,26 @@ class _GnssSampleChipState extends State<GnssSampleChip> {
     final dotColor = _connected ? scheme.primary : scheme.outline;
 
     return Tooltip(
-      message: '$actionLabel · $statusLabel',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const ValueKey('gnss-sample-btn'),
-          borderRadius: BorderRadius.circular(Radii.chip),
-          onTap: _busy ? null : _sample,
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                if (_busy)
-                  const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(strokeWidth: 1.8),
-                  )
-                else
-                  Icon(
-                    Icons.satellite_alt_outlined,
-                    size: 18,
-                    color: _connected ? scheme.primary : scheme.onSurfaceVariant,
-                  ),
-                Positioned(
-                  right: 4,
-                  bottom: 4,
-                  child: Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: scheme.surface,
-                        width: 1.2,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+        message: '$actionLabel · $statusLabel',
+        child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+                key: const ValueKey('gnss-sample-btn'),
+                borderRadius: BorderRadius.circular(Radii.chip),
+                onTap: _busy ? null : _sample,
+                child: SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Stack(alignment: Alignment.center, children: [
+                      if (_busy)
+                        const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 1.8))
+                      else
+                        Icon(Icons.satellite_alt_outlined, size: 18, color: _connected ? scheme.primary : scheme.onSurfaceVariant),
+                      Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                              width: 7, height: 7, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle, border: Border.all(color: scheme.surface, width: 1.2))))
+                    ])))));
   }
 }

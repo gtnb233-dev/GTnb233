@@ -5,15 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本地控制点库中的单个测量控制点（X 北向、Y 东向、可选高程 H，单位 m）。
 class ControlPoint {
-  const ControlPoint({
-    required this.id,
-    required this.name,
-    required this.x,
-    required this.y,
-    this.h,
-    this.group = '默认',
-    this.note = '',
-  });
+  const ControlPoint({required this.id, required this.name, required this.x, required this.y, this.h, this.group = '默认', this.note = ''});
 
   final String id;
   final String name;
@@ -24,36 +16,12 @@ class ControlPoint {
   final String note;
 
   /// 复制并局部更新控制点字段（[clearH] 为 true 时清空高程）。
-  ControlPoint copyWith({
-    String? id,
-    String? name,
-    double? x,
-    double? y,
-    double? h,
-    bool clearH = false,
-    String? group,
-    String? note,
-  }) {
+  ControlPoint copyWith({String? id, String? name, double? x, double? y, double? h, bool clearH = false, String? group, String? note}) {
     return ControlPoint(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      x: x ?? this.x,
-      y: y ?? this.y,
-      h: clearH ? null : (h ?? this.h),
-      group: group ?? this.group,
-      note: note ?? this.note,
-    );
+        id: id ?? this.id, name: name ?? this.name, x: x ?? this.x, y: y ?? this.y, h: clearH ? null : (h ?? this.h), group: group ?? this.group, note: note ?? this.note);
   }
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'x': x,
-        'y': y,
-        if (h != null) 'h': h,
-        'group': group,
-        if (note.isNotEmpty) 'note': note,
-      };
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': id, 'name': name, 'x': x, 'y': y, if (h != null) 'h': h, 'group': group, if (note.isNotEmpty) 'note': note};
 
   static ControlPoint? fromJson(Map<String, dynamic> json) {
     final id = json['id']?.toString();
@@ -64,15 +32,7 @@ class ControlPoint {
     if (!x.isFinite || !y.isFinite) return null;
     final hRaw = (json['h'] as num?)?.toDouble();
     final h = hRaw != null && hRaw.isFinite ? hRaw : null;
-    return ControlPoint(
-      id: id,
-      name: name,
-      x: x,
-      y: y,
-      h: h,
-      group: json['group']?.toString() ?? '默认',
-      note: json['note']?.toString() ?? '',
-    );
+    return ControlPoint(id: id, name: name, x: x, y: y, h: h, group: json['group']?.toString() ?? '默认', note: json['note']?.toString() ?? '');
   }
 }
 
@@ -105,9 +65,7 @@ class ControlPointStore extends ChangeNotifier {
         if (decoded is List) {
           for (final item in decoded) {
             if (item is Map) {
-              final pt = ControlPoint.fromJson(
-                item.map((k, v) => MapEntry(k.toString(), v)),
-              );
+              final pt = ControlPoint.fromJson(item.map((k, v) => MapEntry(k.toString(), v)));
               if (pt != null) _points.add(pt);
             }
           }
@@ -123,9 +81,7 @@ class ControlPointStore extends ChangeNotifier {
   bool hasDuplicateName(String name, {String? excludeId}) {
     final normalized = name.trim();
     if (normalized.isEmpty) return false;
-    return _points.any(
-      (p) => p.id != excludeId && p.name.trim() == normalized,
-    );
+    return _points.any((p) => p.id != excludeId && p.name.trim() == normalized);
   }
 
   ControlPoint? byName(String name) {
@@ -141,27 +97,12 @@ class ControlPointStore extends ChangeNotifier {
     return null;
   }
 
-  Future<ControlPoint> add({
-    required String name,
-    required double x,
-    required double y,
-    double? h,
-    String group = '默认',
-    String note = '',
-  }) async {
+  Future<ControlPoint> add({required String name, required double x, required double y, double? h, String group = '默认', String note = ''}) async {
     var stamp = DateTime.now().microsecondsSinceEpoch;
     while (_points.any((p) => p.id == 'cp_$stamp')) {
       stamp++;
     }
-    final point = ControlPoint(
-      id: 'cp_$stamp',
-      name: name.trim(),
-      x: x,
-      y: y,
-      h: h,
-      group: group.trim().isEmpty ? '默认' : group.trim(),
-      note: note.trim(),
-    );
+    final point = ControlPoint(id: 'cp_$stamp', name: name.trim(), x: x, y: y, h: h, group: group.trim().isEmpty ? '默认' : group.trim(), note: note.trim());
     _points.add(point);
     notifyListeners();
     await _persist();
@@ -206,10 +147,7 @@ class ControlPointStore extends ChangeNotifier {
 
   /// Parses CSV (`name,x,y[,h[,group[,note]]]` or CASS `name,code,y,x,h`) or
   /// ASCII DXF `POINT` entities into [ControlPoint] records.
-  List<ControlPoint> parseCsvOrDxf(
-    String content, {
-    String defaultGroup = '默认',
-  }) {
+  List<ControlPoint> parseCsvOrDxf(String content, {String defaultGroup = '默认'}) {
     final trimmed = content.trim();
     if (trimmed.isEmpty) return const <ControlPoint>[];
     if (_looksLikeDxf(trimmed)) {
@@ -220,17 +158,10 @@ class ControlPointStore extends ChangeNotifier {
 
   static bool _looksLikeDxf(String text) {
     final upper = text.toUpperCase();
-    return upper.contains('\nSECTION') ||
-        upper.contains('\r\nSECTION') ||
-        upper.startsWith('0\nSECTION') ||
-        upper.startsWith('0\r\nSECTION') ||
-        upper.contains('\nENTITIES');
+    return upper.contains('\nSECTION') || upper.contains('\r\nSECTION') || upper.startsWith('0\nSECTION') || upper.startsWith('0\r\nSECTION') || upper.contains('\nENTITIES');
   }
 
-  static List<ControlPoint> _parseDxfPoints(
-    String content, {
-    required String defaultGroup,
-  }) {
+  static List<ControlPoint> _parseDxfPoints(String content, {required String defaultGroup}) {
     final lines = const LineSplitter().convert(content);
     final result = <ControlPoint>[];
     var stamp = DateTime.now().microsecondsSinceEpoch;
@@ -284,10 +215,7 @@ class ControlPointStore extends ChangeNotifier {
     return result;
   }
 
-  static List<ControlPoint> _parseCsvPoints(
-    String content, {
-    required String defaultGroup,
-  }) {
+  static List<ControlPoint> _parseCsvPoints(String content, {required String defaultGroup}) {
     final lines = const LineSplitter().convert(content);
     final result = <ControlPoint>[];
     var stamp = DateTime.now().microsecondsSinceEpoch;
@@ -306,33 +234,16 @@ class ControlPointStore extends ChangeNotifier {
           final cassX = double.tryParse(parts[3]);
           if (cassY != null && cassX != null) {
             final cassH = parts.length >= 5 ? double.tryParse(parts[4]) : null;
-            result.add(ControlPoint(
-              id: 'cp_${stamp++}',
-              name: parts[0].isEmpty ? 'P${result.length + 1}' : parts[0],
-              x: cassX,
-              y: cassY,
-              h: cassH,
-              group: defaultGroup,
-              note: parts[1],
-            ));
+            result.add(
+                ControlPoint(id: 'cp_${stamp++}', name: parts[0].isEmpty ? 'P${result.length + 1}' : parts[0], x: cassX, y: cassY, h: cassH, group: defaultGroup, note: parts[1]));
           }
         }
         continue;
       }
       final h = parts.length >= 4 ? double.tryParse(parts[3]) : null;
-      final group = parts.length >= 5 && parts[4].isNotEmpty
-          ? parts[4]
-          : defaultGroup;
+      final group = parts.length >= 5 && parts[4].isNotEmpty ? parts[4] : defaultGroup;
       final note = parts.length >= 6 ? parts[5] : '';
-      result.add(ControlPoint(
-        id: 'cp_${stamp++}',
-        name: parts[0].isEmpty ? 'P${result.length + 1}' : parts[0],
-        x: xTry,
-        y: yTry,
-        h: h,
-        group: group,
-        note: note,
-      ));
+      result.add(ControlPoint(id: 'cp_${stamp++}', name: parts[0].isEmpty ? 'P${result.length + 1}' : parts[0], x: xTry, y: yTry, h: h, group: group, note: note));
     }
     return result;
   }
@@ -342,12 +253,10 @@ class ControlPointStore extends ChangeNotifier {
     final buf = StringBuffer('点名,X(北),Y(东),H(高程),分组,备注\n');
     for (final p in _points) {
       if (group != null && p.group != group) continue;
-      buf.writeln(
-        '${_csvCell(p.name)},${p.x.toStringAsFixed(digits)},'
-        '${p.y.toStringAsFixed(digits)},'
-        '${p.h != null ? p.h!.toStringAsFixed(digits) : ''},'
-        '${_csvCell(p.group)},${_csvCell(p.note)}',
-      );
+      buf.writeln('${_csvCell(p.name)},${p.x.toStringAsFixed(digits)},'
+          '${p.y.toStringAsFixed(digits)},'
+          '${p.h != null ? p.h!.toStringAsFixed(digits) : ''},'
+          '${_csvCell(p.group)},${_csvCell(p.note)}');
     }
     return buf.toString();
   }
@@ -357,11 +266,9 @@ class ControlPointStore extends ChangeNotifier {
     final buf = StringBuffer();
     for (final p in _points) {
       if (group != null && p.group != group) continue;
-      buf.writeln(
-        '${p.name},${p.note},${p.y.toStringAsFixed(digits)},'
-        '${p.x.toStringAsFixed(digits)},'
-        '${p.h != null ? p.h!.toStringAsFixed(digits) : '0.000'}',
-      );
+      buf.writeln('${p.name},${p.note},${p.y.toStringAsFixed(digits)},'
+          '${p.x.toStringAsFixed(digits)},'
+          '${p.h != null ? p.h!.toStringAsFixed(digits) : '0.000'}');
     }
     return buf.toString();
   }
@@ -393,22 +300,18 @@ class ControlPointScope extends InheritedNotifier<ControlPointStore> {
   }) : super(notifier: store);
 
   static ControlPointStore of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<ControlPointScope>();
+    final scope = context.dependOnInheritedWidgetOfExactType<ControlPointScope>();
     assert(scope != null, 'ControlPointScope 未挂载');
     return scope!.notifier!;
   }
 
-  static ControlPointStore? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ControlPointScope>()?.notifier;
+  static ControlPointStore? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ControlPointScope>()?.notifier;
 
   static ControlPointStore read(BuildContext context) {
-    final scope =
-        context.getInheritedWidgetOfExactType<ControlPointScope>();
+    final scope = context.getInheritedWidgetOfExactType<ControlPointScope>();
     assert(scope != null, 'ControlPointScope 未挂载');
     return scope!.notifier!;
   }
 
-  static ControlPointStore? maybeRead(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<ControlPointScope>()?.notifier;
+  static ControlPointStore? maybeRead(BuildContext context) => context.getInheritedWidgetOfExactType<ControlPointScope>()?.notifier;
 }

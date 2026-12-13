@@ -7,12 +7,7 @@ import '../../l10n/survey_strings.dart';
 import '../../platform/native_bridge_contract.dart';
 
 class WindowsCaption extends StatefulWidget {
-  const WindowsCaption({
-    required this.menu,
-    this.trailing,
-    this.height = 44,
-    super.key,
-  });
+  const WindowsCaption({required this.menu, this.trailing, this.height = 44, super.key});
 
   final Widget menu;
   final Widget? trailing;
@@ -22,8 +17,7 @@ class WindowsCaption extends StatefulWidget {
   State<WindowsCaption> createState() => _WindowsCaptionState();
 }
 
-class _WindowsCaptionState extends State<WindowsCaption>
-    with WidgetsBindingObserver {
+class _WindowsCaptionState extends State<WindowsCaption> with WidgetsBindingObserver {
   final _drag = GlobalKey();
   Rect? _lastRegion;
   bool _maximized = false;
@@ -60,8 +54,7 @@ class _WindowsCaptionState extends State<WindowsCaption>
       if (_lastRegion == region) return;
       _lastRegion = region;
       try {
-        await _channel.invokeMethod<void>(
-            'windowSetCaptionDragRegion', <double>[region.left, region.right]);
+        await _channel.invokeMethod<void>('windowSetCaptionDragRegion', <double>[region.left, region.right]);
       } on MissingPluginException {
         // Widget tests and older runners have no custom hit testing.
       } on PlatformException {
@@ -70,83 +63,47 @@ class _WindowsCaptionState extends State<WindowsCaption>
     });
   }
 
-  Widget _button(String id, String label, IconData icon, VoidCallback action,
-      {bool close = false}) {
+  Widget _button(String id, String label, IconData icon, VoidCallback action, {bool close = false}) {
     final colors = Theme.of(context).colorScheme;
     final h = widget.height;
     return Tooltip(
-      message: context.tr(label),
-      child: TextButton(
-        key: ValueKey('windows-caption-$id'),
-        onPressed: action,
-        style: ButtonStyle(
-          fixedSize: WidgetStatePropertyAll(Size(46, h)),
-          minimumSize: const WidgetStatePropertyAll(Size.zero),
-          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: const WidgetStatePropertyAll(BeveledRectangleBorder()),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          foregroundColor: WidgetStateProperty.resolveWith((states) =>
-              close && states.contains(WidgetState.hovered)
-                  ? Colors.white
-                  : colors.onSurface),
-          backgroundColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.hovered)
-                  ? (close
-                      ? const Color(0xFFC42B1C)
-                      : colors.onSurface.withValues(alpha: .08))
-                  : Colors.transparent),
-        ),
-        child: Icon(icon, size: 14, semanticLabel: context.tr(label)),
-      ),
-    );
+        message: context.tr(label),
+        child: TextButton(
+            key: ValueKey('windows-caption-$id'),
+            onPressed: action,
+            style: ButtonStyle(
+                fixedSize: WidgetStatePropertyAll(Size(46, h)),
+                minimumSize: const WidgetStatePropertyAll(Size.zero),
+                padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const WidgetStatePropertyAll(BeveledRectangleBorder()),
+                overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                foregroundColor: WidgetStateProperty.resolveWith((states) => close && states.contains(WidgetState.hovered) ? Colors.white : colors.onSurface),
+                backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.hovered) ? (close ? const Color(0xFFC42B1C) : colors.onSurface.withValues(alpha: .08)) : Colors.transparent)),
+            child: Icon(icon, size: 14, semanticLabel: context.tr(label))));
   }
 
   @override
   Widget build(BuildContext context) {
     _sendRegion();
     return SizedBox(
-      height: widget.height,
-      child: Row(
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, leftBounds) {
-                final maxMenu =
-                    (leftBounds.maxWidth - 20).clamp(0.0, 760.0);
-                return Row(
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxMenu),
-                      child: widget.menu,
-                    ),
-                    Expanded(
-                      child: SizedBox(
-                        key: _drag,
-                        child: const SizedBox.expand(
-                          key: ValueKey('windows-caption-drag'),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+        height: widget.height,
+        child: Row(children: [
+          Expanded(child: LayoutBuilder(builder: (context, leftBounds) {
+            final maxMenu = (leftBounds.maxWidth - 20).clamp(0.0, 760.0);
+            return Row(children: [
+              ConstrainedBox(constraints: BoxConstraints(maxWidth: maxMenu), child: widget.menu),
+              Expanded(child: SizedBox(key: _drag, child: const SizedBox.expand(key: ValueKey('windows-caption-drag'))))
+            ]);
+          })),
           if (widget.trailing != null) widget.trailing!,
-          _button('minimize', '最小化窗口', Icons.remove,
-              NativeWindowBridge.windowMinimize),
-          _button(
-              'maximize',
-              _maximized ? '还原窗口' : '最大化窗口',
-              _maximized ? Icons.filter_none : Icons.crop_square, () async {
+          _button('minimize', '最小化窗口', Icons.remove, NativeWindowBridge.windowMinimize),
+          _button('maximize', _maximized ? '还原窗口' : '最大化窗口', _maximized ? Icons.filter_none : Icons.crop_square, () async {
             final value = await NativeWindowBridge.windowMaximizeToggle();
             if (mounted) setState(() => _maximized = value);
           }),
-          _button('close', '关闭窗口', Icons.close, NativeWindowBridge.windowClose,
-              close: true),
-        ],
-      ),
-    );
+          _button('close', '关闭窗口', Icons.close, NativeWindowBridge.windowClose, close: true)
+        ]));
   }
 }

@@ -38,6 +38,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Bypass ColorOS/OEM Vulkan layer (VK_LAYER_ANDROID_OLAYERNAME) swapchain stalls
+             on 120-165Hz panels so raster stays locked at native display refresh rate. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

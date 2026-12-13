@@ -2,33 +2,31 @@
   <img src="docs/screenshots/app_icon_256.png" width="88" height="88" alt="Survey GT 深色石墨包豪斯 K 图标" />
   <h1>Survey GT · 工程测量工具箱</h1>
   <p>面向工程测量外业、内业平差与测绘实训的开源工具箱，支持 Windows 和 Android，所有测量计算均在本机离线完成。</p>
-  <p>内置 19 项测量工具，覆盖四等水准、导线平差、坐标转换、放样和 TIN 土方。可用 LivePlot 查看点位与路线，导出 DXF、Excel、CSV、TXT 和 PNG 成果。</p>
+  <p>内置 23 项测量工具，覆盖四等水准、导线平差、坐标转换、放样、CASS dat 互转、沉降监测、方向手簿与 TIN 土方。可用 LivePlot 查看点位与路线，导出 DXF、Excel、CSV、TXT 和 PNG 成果。</p>
   <p>
-    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-windows-x64-setup.exe"><strong>Windows x64 安装版</strong></a> ·
-    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-windows-x64.zip"><strong>Windows x64 便携版</strong></a> ·
-    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-android-arm64-v8a.apk"><strong>Android ARM64</strong></a> ·
-    <a href="https://github.com/gtnb233-dev/GTnb233/releases/tag/v1.2">查看 v1.2 发布说明</a> ·
+    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-windows-x64-setup.exe"><strong>Windows x64 安装版</strong></a> ·
+    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-windows-x64.zip"><strong>Windows x64 便携版</strong></a> ·
+    <a href="https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-android-arm64-v8a.apk"><strong>Android ARM64</strong></a> ·
+    <a href="https://github.com/gtnb233-dev/GTnb233/releases/tag/v1.5.0">查看 v1.5.0 发布说明</a> ·
     <a href="#源码与本地构建">源码与构建</a>
   </p>
 </div>
 
-本轮测试版 **v1.3.0-beta.2** 提供默认空白的计算页，以及支持转点结转、键盘操作与历史回填的高程测量计算器。三角高程统一按米录入与显示。 [测试版下载](https://github.com/gtnb233-dev/GTnb233/releases/tag/v1.3.0-beta.2)
-
 ## 下载与安装
 
-当前正式版为 **Survey GT 1.2**（`1.2.0+23146`）。Windows 第一排将菜单合并进自绘标题栏，第二排提供图标导航；支持主画布左缘拖拽调宽、居中双栏设置弹窗（`Ctrl+,`）及自动隐藏滚动条，XLSX 导出支持合并单元格行高自适应与毫米级尾差调平。视图缩放按目标字号与布局重排，支持 Windows 的高 DPI 显示。Android 版沿用原有界面与导航。
+当前正式版为 **Survey GT 1.5.0**（`1.5.0+25000`）。本版覆盖全部 23 项全离线测量工具，完成全计算页面重复信息清理与“核心直出、明细按需展开”重构，升级 Rust ABI v9 零拷贝计算引擎与 O(1) 缓存加速，新增水准/导线粗差自动定位、离线测量档案与 365 天活跃热力图、自定义视觉风格、草稿归档与全量备份还原、Windows 迷你快捷计算窗（`Ctrl+Shift+M`），并在 Android 端支持 Material 3 与 Apple Liquid Glass 双官方视觉语言及 165Hz 满帧优化。
 
 | 平台 | 适用设备 | 下载 |
 | --- | --- | --- |
-| **Windows x64 安装版** | Windows 10／11，自动创建桌面快捷方式与卸载入口，推荐 | [下载 EXE](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-windows-x64-setup.exe) |
-| **Windows x64 便携版** | Windows 10／11，解压即用 | [下载 ZIP](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-windows-x64.zip) |
-| **Android ARM64** | 大多数 64 位手机，推荐 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-android-arm64-v8a.apk) |
-| **Android 通用版** | 不确定设备架构时选择 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-android-universal.apk) |
-| Android ARMv7 | 旧款 32 位 Android 设备 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-android-armeabi-v7a.apk) |
-| Android x86_64 | x86_64 模拟器或设备 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/survey_gt-1.2-android-x86_64.apk) |
+| **Windows x64 安装版** | Windows 10／11，自动创建桌面快捷方式与卸载入口，推荐 | [下载 EXE](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-windows-x64-setup.exe) |
+| **Windows x64 便携版** | Windows 10／11，解压即用 | [下载 ZIP](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-windows-x64.zip) |
+| **Android ARM64** | 大多数 64 位手机与平板，推荐 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-android-arm64-v8a.apk) |
+| **Android 通用版** | 不确定设备架构时选择 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-android-universal.apk) |
+| Android ARMv7 | 旧款 32 位 Android 设备 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-android-armeabi-v7a.apk) |
+| Android x86_64 | x86_64 模拟器或设备 | [下载 APK](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/survey_gt-1.5.0-android-x86_64.apk) |
 
-- **Windows**：安装版双击 `survey_gt-1.2-windows-x64-setup.exe` 即可安装至当前用户目录并生成桌面快捷方式（无需管理员权限）；便携版解压 ZIP 后运行 `survey_pro.exe`，请保留目录结构及同目录的 DLL。
-- **Android**：需要 Android 7.0 或更高版本。从旧版覆盖安装时，请选择与原安装包相同的架构。 [SHA-256 校验清单](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.2/SHA256SUMS.txt)
+- **Windows**：安装版双击 `survey_gt-1.5.0-windows-x64-setup.exe` 即可安装至当前用户目录并生成桌面快捷方式（无需管理员权限）；便携版解压 ZIP 后运行 `survey_pro.exe`，请保留目录结构及同目录的 DLL。
+- **Android**：支持 Android 7.0 至 Android 17，原生 16 KB 页对齐。如从早期 v1.0–v1.3.0-beta.3 旧签名版升级，请先在应用内备份工作区数据、卸载旧版后再安装本版；从 v1.3.0-beta.4 起可直接覆盖安装。 [SHA-256 校验清单](https://github.com/gtnb233-dev/GTnb233/releases/download/v1.5.0/SHA256SUMS.txt)
 
 ## 核心亮点
 
@@ -50,9 +48,7 @@
 
 ## 界面语言
 
-默认跟随系统语言。可在「设置 → 语言」手动选择简体中文、英语、绍纳语（ChiShona）、津巴布韦北恩德贝莱语（isiNdebele）、法语、葡萄牙语或西班牙语。应用会记住选择，切换语言无需联网。系统语言列表无可用译文时使用英语。
-
-多语言覆盖导航、设置、首页、全部 19 项测量工具、弹窗、22 套离线教案、42 个结构化错误提示及 Excel / CSV / TXT / PNG 导出模板（英文模式通过全量零汉字 Zero-CJK 巡检，小语种缺失词条统一回退至英文）。语言设置沿用现有测量坐标约定。
+默认跟随系统语言，提供简体中文与英语完整双语界面与导出模板（英文模式通过全部 23 项工具零汉字 Zero-CJK 自动化巡检），切换语言无需联网。
 
 ## v1.2 界面预览
 

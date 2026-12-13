@@ -21,8 +21,7 @@ import '../../widgets/page_actions.dart';
 import '../../widgets/tutorial_panel.dart';
 import '../../widgets/widgets.dart';
 
-String _el(BuildContext context, String zh, String en) =>
-    SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
+String _el(BuildContext context, String zh, String en) => SurveyStrings.of(context).languageCode == 'zh' ? zh : en;
 
 TextEditingController _ctrl(String t) => TextEditingController(text: t);
 
@@ -41,9 +40,7 @@ class _AreaPageState extends DraftFormState<AreaPage> {
   String get draftPageId => 'area';
 
   @override
-  late final Map<String, TextEditingController> draftFields = {
-    'points': _points
-  };
+  late final Map<String, TextEditingController> draftFields = {'points': _points};
 
   /// 导出：顶点表 + 面积/周长/亩（附注里再列边长与方位角）。
   SheetTable _exportTable() {
@@ -52,66 +49,42 @@ class _AreaPageState extends DraftFormState<AreaPage> {
     final points = _pts;
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final coordCols = isZh ? const ['点号', 'X', 'Y'] : const ['Point', 'X', 'Y'];
-    final base = SheetTable(
-      title: isZh ? '面积计算' : 'Polygon Area & Perimeter',
-      rows: <List<String>>[
-        coordCols,
-        ...?_result?.coordinates,
-      ],
-      notes: <String>[
-        if (_pts.length >= 3)
-          isZh
-              ? '当前输入量级：${u.label} (${u.symbol})；下述导出成果均已折算为标准米制（m / m² / 亩）。'
-              : 'Input unit: ${u.symbol}; exported results below are in metric (m / m² / ha).',
-        if (_pts.length >= 3)
-          isZh
-              ? '面积 S = ${fmt(_area, 3)} m²（${fmt(squareMetersToMu(_area), 4)} 亩）'
-              : 'Area S = ${fmt(_area, 3)} m² (${fmt(_area / 10000, 4)} ha)',
-        if (_pts.length >= 3)
-          isZh
-              ? '周长 = ${fmt(_perimeter, 3)} m'
-              : 'Perimeter = ${fmt(_perimeter, 3)} m',
-        if (_centroid != null)
-          isZh
-              ? '重心 X/Y = ${fmt(_centroid!.x, s.coordDigits)} / '
-                  '${fmt(_centroid!.y, s.coordDigits)} m'
-              : 'Centroid X/Y = ${fmt(_centroid!.x, s.coordDigits)} / '
-                  '${fmt(_centroid!.y, s.coordDigits)} m',
+    final base = SheetTable(title: isZh ? '面积计算' : 'Polygon Area & Perimeter', rows: <List<String>>[
+      coordCols,
+      ...?_result?.coordinates
+    ], notes: <String>[
+      if (_pts.length >= 3) isZh ? '当前输入量级：${u.label} (${u.symbol})；下述导出成果均已折算为标准米制（m / m² / 亩）。' : 'Input unit: ${u.symbol}; exported results below are in metric (m / m² / ha).',
+      if (_pts.length >= 3) isZh ? '面积 S = ${fmt(_area, 3)} m²（${fmt(squareMetersToMu(_area), 4)} 亩）' : 'Area S = ${fmt(_area, 3)} m² (${fmt(_area / 10000, 4)} ha)',
+      if (_pts.length >= 3) isZh ? '周长 = ${fmt(_perimeter, 3)} m' : 'Perimeter = ${fmt(_perimeter, 3)} m',
+      if (_centroid != null)
         isZh
-            ? '公式：2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)（鞋带公式，首尾自动闭合）。'
-            : 'Formula: 2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ) (shoelace formula, auto-closed).',
-        for (var i = 0; i < _pts.length; i++)
-          if (_pts.length > 1) _edgeNote(i, isZh: isZh),
-      ],
-    );
+            ? '重心 X/Y = ${fmt(_centroid!.x, s.coordDigits)} / '
+                '${fmt(_centroid!.y, s.coordDigits)} m'
+            : 'Centroid X/Y = ${fmt(_centroid!.x, s.coordDigits)} / '
+                '${fmt(_centroid!.y, s.coordDigits)} m',
+      isZh ? '公式：2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)（鞋带公式，首尾自动闭合）。' : 'Formula: 2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ) (shoelace formula, auto-closed).',
+      for (var i = 0; i < _pts.length; i++)
+        if (_pts.length > 1) _edgeNote(i, isZh: isZh)
+    ]);
     if (_pts.length < 3) return base;
     return SheetTable(
-      title: base.title,
-      rows: base.rows,
-      notes: base.notes,
-      formSheetsBuilder: () => <XlsxSheetData>[
-        SurveyForms.fromSheetTable(
-          base,
-          sketch: GeometryPlotSketch(
-            points: <({double x, double y, String label, bool emphasis})>[
-              for (final p in points)
-                (x: p.point.x, y: p.point.y, label: p.label, emphasis: false),
-            ],
-            closedPolygon: true,
-            showNorthArrow: true,
-            surveyNorthUp: true,
-          ),
-          sketchTitle: isZh ? '闭合多边形略图：' : 'Closed Polygon Sketch:',
-        ),
-      ],
-    );
+        title: base.title,
+        rows: base.rows,
+        notes: base.notes,
+        formSheetsBuilder: () => <XlsxSheetData>[
+              SurveyForms.fromSheetTable(base,
+                  sketch: GeometryPlotSketch(
+                      points: <({double x, double y, String label, bool emphasis})>[for (final p in points) (x: p.point.x, y: p.point.y, label: p.label, emphasis: false)],
+                      closedPolygon: true,
+                      showNorthArrow: true,
+                      surveyNorthUp: true),
+                  sketchTitle: isZh ? '闭合多边形略图：' : 'Closed Polygon Sketch:')
+            ]);
   }
 
   String _edgeNote(int i, {required bool isZh}) {
     final row = _result!.edges[i];
-    return isZh
-        ? '${row[0]}：边长 ${row[1]} m，方位角 ${row[2]}'
-        : '${row[0]}: Dist ${row[1]} m, Azimuth ${row[2]}';
+    return isZh ? '${row[0]}：边长 ${row[1]} m，方位角 ${row[2]}' : '${row[0]}: Dist ${row[1]} m, Azimuth ${row[2]}';
   }
 
   final _jobs = LatestCalculation();
@@ -172,9 +145,7 @@ class _AreaPageState extends DraftFormState<AreaPage> {
       final p = _pts[i];
       final px = i == index ? x : u.fromMeters(p.point.x);
       final py = i == index ? y : u.fromMeters(p.point.y);
-      lines.add(
-        '${p.label}, ${px.toStringAsFixed(digits)}, ${py.toStringAsFixed(digits)}',
-      );
+      lines.add('${p.label}, ${px.toStringAsFixed(digits)}, ${py.toStringAsFixed(digits)}');
     }
     _points.text = lines.join('\n');
     _calc();
@@ -218,75 +189,48 @@ class _AreaPageState extends DraftFormState<AreaPage> {
     }
     final s = SettingsScope.read(context);
     _format = (s.lengthUnit, s.coordDigits, s.angleSecDigits);
-    final input = (
-      text: _points.text,
-      unit: s.lengthUnit,
-      coordDigits: s.coordDigits,
-      secDigits: s.angleSecDigits
-    );
+    final input = (text: _points.text, unit: s.lengthUnit, coordDigits: s.coordDigits, secDigits: s.angleSecDigits);
     if (input.text.trim().isEmpty) return;
     _jobs.submit<AreaOutput>(
-      delayed: delayed,
-      work: () => SurveyHybridEngine.runInBackground(input, solveArea),
-      accept: (result) {
-        if (!mounted ||
-            input.text != _points.text ||
-            input.unit != SettingsScope.read(context).lengthUnit) {
-          return;
-        }
-        final metrics = result.metrics;
-        setState(() {
-          _result = result;
-          _error = metrics != null
-              ? null
-              : _el(
-                  context,
-                  '至少需要 3 个点，每行格式「点名, X, Y」或「X Y」',
-                  'At least 3 vertices required (one per line: "Name, X, Y" or "X Y")',
-                );
+        delayed: delayed,
+        work: () => SurveyHybridEngine.runInBackground(input, solveArea),
+        accept: (result) {
+          if (!mounted || input.text != _points.text || input.unit != SettingsScope.read(context).lengthUnit) {
+            return;
+          }
+          final metrics = result.metrics;
+          setState(() {
+            _result = result;
+            _error = metrics != null ? null : _el(context, '至少需要 3 个点，每行格式「点名, X, Y」或「X Y」', 'At least 3 vertices required (one per line: "Name, X, Y" or "X Y")');
+          });
+          if (metrics == null || !TickerMode.of(context) || ModalRoute.of(context)?.isActive == false) {
+            return;
+          }
+          final u = input.unit;
+          final centroid = metrics.centroid;
+          final snapPts = result.snapshot;
+          LivePlotScope.maybeRead(context)?.updateSnapshot(LivePlotSnapshot(
+              title: _el(context, '面积计算', 'Polygon Area'),
+              sourceToolId: 'area',
+              sourceLabel: _el(context, '面积计算', 'Polygon Area'),
+              surveyNorthUp: true,
+              unit: u.symbol,
+              points: [
+                ...snapPts,
+                LivePlotPointData(x: u.fromMeters(centroid.x), y: u.fromMeters(centroid.y), label: _el(context, '重心', 'Centroid'), emphasis: true, draggable: false)
+              ],
+              polygons: [
+                LivePlotPolygonData(points: snapPts)
+              ]));
+          if (notify) {
+            SurveyToast.calcSuccess(context, _el(context, '面积与周长计算成功', 'Area & perimeter calculated'));
+          }
+        },
+        onError: (error, stack) {
+          if (!mounted) return;
+          debugPrint('Area calculation failed: $error\n$stack');
+          setState(() => _error = _el(context, '面积计算失败，请检查输入', 'Area calculation failed. Check the input.'));
         });
-        if (metrics == null ||
-            !TickerMode.of(context) ||
-            ModalRoute.of(context)?.isActive == false) {
-          return;
-        }
-        final u = input.unit;
-        final centroid = metrics.centroid;
-        final snapPts = result.snapshot;
-        LivePlotScope.maybeRead(context)?.updateSnapshot(
-          LivePlotSnapshot(
-            title: _el(context, '面积计算', 'Polygon Area'),
-            sourceToolId: 'area',
-            sourceLabel: _el(context, '面积计算', 'Polygon Area'),
-            surveyNorthUp: true,
-            unit: u.symbol,
-            points: [
-              ...snapPts,
-              LivePlotPointData(
-                x: u.fromMeters(centroid.x),
-                y: u.fromMeters(centroid.y),
-                label: _el(context, '重心', 'Centroid'),
-                emphasis: true,
-                draggable: false,
-              ),
-            ],
-            polygons: [LivePlotPolygonData(points: snapPts)],
-          ),
-        );
-        if (notify) {
-          SurveyToast.calcSuccess(
-            context,
-            _el(context, '面积与周长计算成功', 'Area & perimeter calculated'),
-          );
-        }
-      },
-      onError: (error, stack) {
-        if (!mounted) return;
-        debugPrint('Area calculation failed: $error\n$stack');
-        setState(() => _error = _el(context, '面积计算失败，请检查输入',
-            'Area calculation failed. Check the input.'));
-      },
-    );
   }
 
   @override
@@ -298,30 +242,18 @@ class _AreaPageState extends DraftFormState<AreaPage> {
     final lenDigits = u.displayDigits(3);
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final coordCols = isZh ? _areaCoordColumns : const ['Point', 'X', 'Y'];
-    final edgeCols =
-        isZh ? _areaEdgeColumns : const ['Edge', 'Length (m)', 'Azimuth'];
+    final edgeCols = isZh ? _areaEdgeColumns : const ['Edge', 'Length (m)', 'Azimuth'];
     final vertices = _result?.plot ?? const <PlotPoint>[];
     final plotPoints = <PlotPoint>[
       ...vertices,
       if (_centroid != null && _pts.length >= 3)
-        PlotPoint(
-          x: u.fromMeters(_centroid!.x),
-          y: u.fromMeters(_centroid!.y),
-          label: _el(context, '重心', 'Centroid'),
-          color: scheme.secondary,
-          emphasis: true,
-          draggable: false,
-        ),
+        PlotPoint(x: u.fromMeters(_centroid!.x), y: u.fromMeters(_centroid!.y), label: _el(context, '重心', 'Centroid'), color: scheme.secondary, emphasis: true, draggable: false)
     ];
-    final sideVisual = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LivePlot(
+    final sideVisual = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      LivePlot(
           surveyNorthUp: true,
           points: plotPoints,
-          polygons: [
-            if (_pts.length >= 3) PlotPolygon(points: vertices),
-          ],
+          polygons: [if (_pts.length >= 3) PlotPolygon(points: vertices)],
           lines: _result?.lines ?? const [],
           unit: u.symbol,
           draggable: true,
@@ -329,267 +261,127 @@ class _AreaPageState extends DraftFormState<AreaPage> {
           onPointDragEnd: _endDrag,
           exportTitle: _el(context, '面积计算', 'Polygon Area'),
           height: 270,
-          emptyHint: _el(
-            context,
-            '输入至少 3 个顶点后显示多边形（顶点可拖动）',
-            'Enter at least 3 vertices to display polygon (draggable)',
-          ),
-        ),
-        if (_error == null && _pts.length >= 3) ...[
-          const SizedBox(height: Insets.l),
-          SectionHeader(title: _el(context, '面积与周长', 'Area & Perimeter')),
-          const SizedBox(height: Insets.s),
-          ResultGrid(
-            items: [
-              ResultTile(
-                label: _el(context, '面积 S', 'Area S'),
-                value: fmt(u.areaFromSqMeters(_area), 3),
-                unit: u.areaSymbol,
-                emphasis: true,
-                icon: Icons.crop_square,
-                note: u == LengthUnit.meter
-                    ? (isZh
-                        ? '${fmt(squareMetersToMu(_area), 4)} 亩'
-                        : '${fmt(_area / 10000, 4)} ha')
-                    : '= ${fmt(_area, 3)} m²',
-              ),
-              ResultTile(
-                label: _el(context, '周长', 'Perimeter'),
-                value: fmt(u.fromMeters(_perimeter), lenDigits),
-                unit: u.symbol,
-                emphasis: true,
-                icon: Icons.timeline,
-                note:
-                    u == LengthUnit.meter ? null : '= ${fmt(_perimeter, 3)} m',
-              ),
-              ResultTile(
-                label: _el(context, '顶点数', 'Vertices'),
-                value: '${_pts.length}',
-                icon: Icons.place_outlined,
-              ),
-              ResultTile(
-                label: isZh ? '面积（亩）' : 'Area (ha)',
-                value: isZh
-                    ? fmt(squareMetersToMu(_area), 4)
-                    : fmt(_area / 10000, 4),
-                unit: isZh ? '亩' : 'ha',
-              ),
-              if (_centroid != null)
-                ResultTile(
-                  label: _el(context, '重心 X', 'Centroid X'),
-                  value: fmt(u.fromMeters(_centroid!.x), coordDigits),
-                  unit: u.symbol,
-                ),
-              if (_centroid != null)
-                ResultTile(
-                  label: _el(context, '重心 Y', 'Centroid Y'),
-                  value: fmt(u.fromMeters(_centroid!.y), coordDigits),
-                  unit: u.symbol,
-                ),
-            ],
-          ),
-        ],
-      ],
-    );
+          emptyHint: _el(context, '输入至少 3 个顶点后显示多边形（顶点可拖动）', 'Enter at least 3 vertices to display polygon (draggable)')),
+      if (_error == null && _pts.length >= 3) ...[
+        const SizedBox(height: Insets.l),
+        SectionHeader(title: _el(context, '面积与周长', 'Area & Perimeter')),
+        const SizedBox(height: Insets.s),
+        ResultGrid(items: [
+          ResultTile(
+              label: _el(context, '面积 S', 'Area S'),
+              value: fmt(u.areaFromSqMeters(_area), 3),
+              unit: u.areaSymbol,
+              emphasis: true,
+              icon: Icons.crop_square,
+              note: u == LengthUnit.meter ? (isZh ? '${fmt(squareMetersToMu(_area), 4)} 亩' : '${fmt(_area / 10000, 4)} ha') : '= ${fmt(_area, 3)} m²'),
+          ResultTile(
+              label: _el(context, '周长', 'Perimeter'),
+              value: fmt(u.fromMeters(_perimeter), lenDigits),
+              unit: u.symbol,
+              emphasis: true,
+              icon: Icons.timeline,
+              note: u == LengthUnit.meter ? null : '= ${fmt(_perimeter, 3)} m')
+        ])
+      ]
+    ]);
 
     final bottomTables = (_error == null && _pts.length >= 3)
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        ? CollapsibleDetailCard(
+            title: _el(context, '顶点坐标与边长方位角明细', 'Vertex Coordinates & Edge Azimuths'),
+            badge: _el(context, '${_pts.length} 点 · ${_result!.edges.length} 边', '${_pts.length} pts · ${_result!.edges.length} edges'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (_centroid != null) ...[
+                ResultGrid(items: [
+                  ResultTile(label: _el(context, '重心 X', 'Centroid X'), value: fmt(u.fromMeters(_centroid!.x), coordDigits), unit: u.symbol),
+                  ResultTile(label: _el(context, '重心 Y', 'Centroid Y'), value: fmt(u.fromMeters(_centroid!.y), coordDigits), unit: u.symbol)
+                ]),
+                const SizedBox(height: Insets.m)
+              ],
               SectionHeader(
-                title: _el(context, '顶点坐标', 'Vertex Coordinates'),
-                caption: _el(
-                  context,
-                  '单位 m（标准导出），按录入顺序',
-                  'In meters (standard export), in input order',
-                ),
-                actions: [
-                  ExportCsvButton(
-                    columns: coordCols,
-                    rows: _result!.coordinates,
-                    tooltip: _el(
-                      context,
-                      '复制顶点坐标 CSV（点号/X/Y）',
-                      'Copy vertex coordinates CSV (Point/X/Y)',
-                    ),
-                  ),
-                ],
-              ),
+                  title: _el(context, '顶点坐标', 'Vertex Coordinates'),
+                  caption: _el(context, '单位 m（标准导出），按录入顺序', 'In meters (standard export), in input order'),
+                  actions: [ExportCsvButton(columns: coordCols, rows: _result!.coordinates, tooltip: _el(context, '复制顶点坐标 CSV（点号/X/Y）', 'Copy vertex coordinates CSV (Point/X/Y)'))]),
               const SizedBox(height: Insets.s),
-              DataSheet(
-                columns: coordCols,
-                widths: const [1.2, 1.1, 1.1],
-                rows: _result!.coordinates,
-                columnPrecision: _result!.coordPrecision,
-              ),
+              DataSheet(columns: coordCols, widths: const [1.2, 1.1, 1.1], rows: _result!.coordinates, columnPrecision: _result!.coordPrecision),
               const SizedBox(height: Insets.l),
               SectionHeader(
-                title: _el(context, '边长与方位角', 'Side Lengths & Azimuths'),
-                caption: _el(
-                  context,
-                  '按顶点顺序逐边反算，末边回到首点',
-                  'Inverse along polygon edges in order, closing to first vertex',
-                ),
-                actions: [
-                  ExportCsvButton(
-                    columns: edgeCols,
-                    rows: _result!.edges,
-                    tooltip: _el(
-                      context,
-                      '复制边长方位角 CSV（边/边长/方位角）',
-                      'Copy edge lengths & azimuths CSV',
-                    ),
-                  ),
-                ],
-              ),
+                  title: _el(context, '边长与方位角', 'Side Lengths & Azimuths'),
+                  caption: _el(context, '按顶点顺序逐边反算，末边回到首点', 'Inverse along polygon edges in order, closing to first vertex'),
+                  actions: [ExportCsvButton(columns: edgeCols, rows: _result!.edges, tooltip: _el(context, '复制边长方位角 CSV（边/边长/方位角）', 'Copy edge lengths & azimuths CSV'))]),
               const SizedBox(height: Insets.s),
-              DataSheet(
-                columns: edgeCols,
-                widths: const [1.4, 1.0, 1.2],
-                rows: _result!.edges,
-                columnPrecision: _result!.edgePrecision,
-              ),
-            ],
-          )
+              DataSheet(columns: edgeCols, widths: const [1.4, 1.0, 1.2], rows: _result!.edges, columnPrecision: _result!.edgePrecision)
+            ]))
         : null;
 
     return DetailScaffold(
-      title: _el(context, '面积计算', 'Polygon Area'),
-      subtitle: _el(
-        context,
-        '按坐标解析法（鞋带公式）计算多边形面积与周长',
-        'Polygon area & perimeter via shoelace formula',
-      ),
-      toolbar: PageActions.forDraft(
-        this,
-        refresh: _calc,
-        refreshHistory: true,
-        confirmClear: true,
-        buildTable: _exportTable,
-        onLoadSample: _loadRectSample,
-      ),
-      sideVisual: sideVisual,
-      bottomSection: bottomTables,
-      children: [
-        PageTutorial(
-          id: 'area',
-          onLoadSample: _loadRectSample,
-          liveCalcBuilder: (ctx) => [
-            if (_pts.length >= 3) ...[
-              'S = ½ |Σ(XᵢYᵢ₊₁ − Xᵢ₊₁Yᵢ)| = ${fmt(_area, 3)} m²',
-              'P = ΣDᵢ = ${fmt(_perimeter, 3)} m',
-            ],
-          ],
-        ),
-        InputCard(
-          step: 1,
-          wideBreakpoint: 720,
-          icon: Icons.crop_square_outlined,
-          title: _el(context, '顶点坐标', 'Vertex Coordinates'),
-          showLengthUnitToggle: true,
-          onUnitChanged: _calc,
-          caption: _el(
-            context,
-            '每行一个点：点名, X, Y（点名可省略）；无需重复首点闭合',
-            'One point per line: Name, X, Y (name optional); auto-closed',
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextButton.icon(
-                onPressed: _pickControlPoint,
-                icon: const Icon(Icons.my_location_outlined, size: 16),
-                label: Text(_el(context, '选控制点', 'Pick Point')),
-              ),
-              TextButton(
-                onPressed: _loadRectSample,
-                child: Text(_el(context, '矩形示例', 'Sample')),
-              ),
-            ],
-          ),
-          fields: [
-            TableInputSheet(
-              label: _el(context, '顶点坐标表', 'Vertex Coordinate Table'),
-              unit: u.symbol,
-              addLabel: _el(context, '添加顶点', 'Add Vertex'),
-              minRows: 1,
-              showRowIndex: false,
-              syncKey: u,
-              controllers: [_points],
-              countLabelBuilder: () => _el(
-                context,
-                '${_pts.length} 点',
-                '${_pts.length} pts',
-              ),
-              columns: [
-                TableInputColumn(
-                  title: _el(context, '点名', 'Name'),
-                  kind: TableCellKind.text,
-                  width: 74,
-                  flex: 4,
-                  hint: 'A',
-                  autoName: true,
-                  autoNamePrefix: 'P',
-                  autoNameSingleLetter: true,
-                ),
-                TableInputColumn(
-                  title: 'X (${u.symbol})',
-                  kind: TableCellKind.number,
-                  width: 112,
-                  flex: 6,
-                ),
-                TableInputColumn(
-                  title: 'Y (${u.symbol})',
-                  kind: TableCellKind.number,
-                  width: 112,
-                  flex: 6,
-                ),
+        title: _el(context, '面积计算', 'Polygon Area'),
+        subtitle: _el(context, '按坐标解析法（鞋带公式）计算多边形面积与周长', 'Polygon area & perimeter via shoelace formula'),
+        toolbar: PageActions.forDraft(this, refresh: _calc, refreshHistory: true, confirmClear: true, buildTable: _exportTable, onLoadSample: _loadRectSample),
+        sideVisual: sideVisual,
+        bottomSection: bottomTables,
+        children: [
+          PageTutorial(
+              id: 'area',
+              onLoadSample: _loadRectSample,
+              liveCalcBuilder: (ctx) => [
+                    if (_pts.length >= 3) ...['S = ½ |Σ(XᵢYᵢ₊₁ − Xᵢ₊₁Yᵢ)| = ${fmt(_area, 3)} m²', 'P = ΣDᵢ = ${fmt(_perimeter, 3)} m']
+                  ]),
+          InputCard(
+              step: 1,
+              wideBreakpoint: 720,
+              icon: Icons.crop_square_outlined,
+              title: _el(context, '顶点坐标', 'Vertex Coordinates'),
+              showLengthUnitToggle: true,
+              onUnitChanged: _calc,
+              caption: _el(context, '每行一个点：点名, X, Y（点名可省略）；无需重复首点闭合', 'One point per line: Name, X, Y (name optional); auto-closed'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                TextButton.icon(onPressed: _pickControlPoint, icon: const Icon(Icons.my_location_outlined, size: 16), label: Text(_el(context, '选控制点', 'Pick Point'))),
+                TextButton(onPressed: _loadRectSample, child: Text(_el(context, '矩形示例', 'Sample')))
+              ]),
+              fields: [
+                TableInputSheet(
+                    label: _el(context, '顶点坐标表', 'Vertex Coordinate Table'),
+                    unit: u.symbol,
+                    addLabel: _el(context, '添加顶点', 'Add Vertex'),
+                    minRows: 1,
+                    showRowIndex: false,
+                    syncKey: u,
+                    controllers: [_points],
+                    countLabelBuilder: () => _el(context, '${_pts.length} 点', '${_pts.length} pts'),
+                    columns: [
+                      TableInputColumn(
+                          title: _el(context, '点名', 'Name'),
+                          kind: TableCellKind.text,
+                          width: 74,
+                          flex: 4,
+                          hint: 'A',
+                          autoName: true,
+                          autoNamePrefix: 'P',
+                          autoNameSingleLetter: true),
+                      TableInputColumn(title: 'X (${u.symbol})', kind: TableCellKind.number, width: 112, flex: 6),
+                      TableInputColumn(title: 'Y (${u.symbol})', kind: TableCellKind.number, width: 112, flex: 6)
+                    ],
+                    parseRows: (texts) => parsePointTableRows(texts[0], fallbackPrefix: 'P'),
+                    serializeRows: (rows) => [serializePointTableRows(rows, fallbackPrefix: 'P')],
+                    textFallbackBuilder: (context) => DataTextField(
+                        controller: _points,
+                        label: _el(context, '坐标列表', 'Coordinate List'),
+                        unit: u.symbol,
+                        formatKind: DataFieldFormatKind.coordRows,
+                        showInlineUnitToggle: true,
+                        onUnitOrAngleChanged: _calc,
+                        formatHint: _el(context, '格式：点名, X, Y（支持空格或逗号分隔）', 'Format: Name, X, Y (space or comma separated)'),
+                        hint: 'A, 1000.000, 2000.000',
+                        countLabel: (t) => _el(context, '${_pts.length} 点', '${_pts.length} pts'),
+                        minLines: 5,
+                        maxLines: 8,
+                        onChanged: (_) => _inputChanged()),
+                    onChanged: _inputChanged)
               ],
-              parseRows: (texts) =>
-                  parsePointTableRows(texts[0], fallbackPrefix: 'P'),
-              serializeRows: (rows) =>
-                  [serializePointTableRows(rows, fallbackPrefix: 'P')],
-              textFallbackBuilder: (context) => DataTextField(
-                controller: _points,
-                label: _el(context, '坐标列表', 'Coordinate List'),
-                unit: u.symbol,
-                formatKind: DataFieldFormatKind.coordRows,
-                showInlineUnitToggle: true,
-                onUnitOrAngleChanged: _calc,
-                formatHint: _el(
-                  context,
-                  '格式：点名, X, Y（支持空格或逗号分隔）',
-                  'Format: Name, X, Y (space or comma separated)',
-                ),
-                hint: 'A, 1000.000, 2000.000',
-                countLabel: (t) => _el(
-                  context,
-                  '${_pts.length} 点',
-                  '${_pts.length} pts',
-                ),
-                minLines: 5,
-                maxLines: 8,
-                onChanged: (_) => _inputChanged(),
-              ),
-              onChanged: _inputChanged,
-            ),
-          ],
-          action: PrimaryAction(
-            label: _el(context, '计算面积', 'Compute Area'),
-            onPressed: () => _calc(notify: true),
-          ),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: Insets.m),
-            child: SurveyAlert(
-              tone: AlertTone.error,
-              title: _el(context, '输入格式提示', 'Input Format Error'),
-              message: _error!,
-            ),
-          ),
-      ],
-    );
+              action: PrimaryAction(label: _el(context, '计算面积', 'Compute Area'), onPressed: () => _calc(notify: true))),
+          if (_error != null)
+            Padding(padding: const EdgeInsets.only(top: Insets.m), child: SurveyAlert(tone: AlertTone.error, title: _el(context, '输入格式提示', 'Input Format Error'), message: _error!))
+        ]);
   }
 }
 
@@ -605,8 +397,7 @@ class EarthworkPage extends StatefulWidget {
   State<EarthworkPage> createState() => _EarthworkPageState();
 }
 
-class _EarthworkPageState extends State<EarthworkPage>
-    with DraftMixin<EarthworkPage> {
+class _EarthworkPageState extends State<EarthworkPage> with DraftMixin<EarthworkPage> {
   final _areas = _ctrl('');
   final _spacings = _ctrl('');
   final _cell = _ctrl('');
@@ -638,7 +429,7 @@ class _EarthworkPageState extends State<EarthworkPage>
     'heights': _heights,
     'tinPoints': _tin.points,
     'tinTriangles': _tin.triangles,
-    'tinHeight': _tin.height,
+    'tinHeight': _tin.height
   };
 
   void _loadSample() {
@@ -661,45 +452,24 @@ class _EarthworkPageState extends State<EarthworkPage>
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
     final sec = _sec;
     final grid = _grid;
-    final secCols = isZh
-        ? _sectionCsvColumns
-        : const ['Seg', 'Area 1', 'Area 2', 'Spacing', 'Volume'];
-    final gridCols = isZh
-        ? _gridCsvColumns
-        : const ['Row', 'Col', 'Corners', 'Split', 'Cut', 'Fill'];
-    final rows = <List<String>>[
-      if (_mode == 0) secCols else gridCols,
-      ..._data.rows,
-    ];
-    return SheetTable(
-      title: _mode == 0
-          ? (isZh ? '土方计算（平均断面法）' : 'Earthwork (Average End Area)')
-          : (isZh ? '土方计算（方格网法）' : 'Earthwork (Grid Method)'),
-      rows: rows,
-      notes: <String>[
-        if (_mode == 0)
-          (isZh
-              ? 'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ（平均断面法，适用于道路土方）。'
-              : 'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ (average end area method for corridors).')
-        else
-          (isZh
-              ? '四角棱柱法：V = Σ 四角施工高度之和/4 × 格网面积；跨挖填零线的格按三角形/梯形细分。'
-              : '4-corner prism method; cells crossing cut/fill zero line are subdivided.'),
-        if (_mode == 0 && sec != null)
-          (isZh
-              ? '总土方量 = ${fmt(sec.total, 2)} m³，路线长度 = ${fmt(sec.totalLength, 2)} m'
-              : 'Total volume = ${fmt(sec.total, 2)} m³, Total length = ${fmt(sec.totalLength, 2)} m'),
-        if (_mode == 1 && grid != null)
-          (isZh
-              ? '挖方 = ${fmt(grid.cut, 2)} m³，填方 = ${fmt(grid.fill, 2)} m³，'
-                  '净方量 = ${fmt(grid.net, 2)} m³'
-              : 'Cut = ${fmt(grid.cut, 2)} m³, Fill = ${fmt(grid.fill, 2)} m³, '
-                  'Net = ${fmt(grid.net, 2)} m³'),
-        isZh
-            ? '正值记挖方、负值记填方。'
-            : 'Positive values indicate cut; negative values indicate fill.',
-      ],
-    );
+    final secCols = isZh ? _sectionCsvColumns : const ['Seg', 'Area 1', 'Area 2', 'Spacing', 'Volume'];
+    final gridCols = isZh ? _gridCsvColumns : const ['Row', 'Col', 'Corners', 'Split', 'Cut', 'Fill'];
+    final rows = <List<String>>[if (_mode == 0) secCols else gridCols, ..._data.rows];
+    return SheetTable(title: _mode == 0 ? (isZh ? '土方计算（平均断面法）' : 'Earthwork (Average End Area)') : (isZh ? '土方计算（方格网法）' : 'Earthwork (Grid Method)'), rows: rows, notes: <String>[
+      if (_mode == 0)
+        (isZh ? 'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ（平均断面法，适用于道路土方）。' : 'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ (average end area method for corridors).')
+      else
+        (isZh ? '四角棱柱法：V = Σ 四角施工高度之和/4 × 格网面积；跨挖填零线的格按三角形/梯形细分。' : '4-corner prism method; cells crossing cut/fill zero line are subdivided.'),
+      if (_mode == 0 && sec != null)
+        (isZh ? '总土方量 = ${fmt(sec.total, 2)} m³，路线长度 = ${fmt(sec.totalLength, 2)} m' : 'Total volume = ${fmt(sec.total, 2)} m³, Total length = ${fmt(sec.totalLength, 2)} m'),
+      if (_mode == 1 && grid != null)
+        (isZh
+            ? '挖方 = ${fmt(grid.cut, 2)} m³，填方 = ${fmt(grid.fill, 2)} m³，'
+                '净方量 = ${fmt(grid.net, 2)} m³'
+            : 'Cut = ${fmt(grid.cut, 2)} m³, Fill = ${fmt(grid.fill, 2)} m³, '
+                'Net = ${fmt(grid.net, 2)} m³'),
+      isZh ? '正值记挖方、负值记填方。' : 'Positive values indicate cut; negative values indicate fill.'
+    ]);
   }
 
   String? _error;
@@ -713,10 +483,7 @@ class _EarthworkPageState extends State<EarthworkPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final format = (
-      SettingsScope.of(context).lengthUnit,
-      SurveyStrings.of(context).languageCode == 'zh'
-    );
+    final format = (SettingsScope.of(context).lengthUnit, SurveyStrings.of(context).languageCode == 'zh');
     if (_mode == 2) return;
     _format ??= format;
     if (_format != format) {
@@ -746,12 +513,9 @@ class _EarthworkPageState extends State<EarthworkPage>
     final m = result.secondCount;
     return switch (result.issue) {
       null => null,
-      VolumeIssue.sections => _el(context, '断面数需比间距数多 1（当前 $n 个面积 / $m 个间距）',
-          'Section count must exceed spacing count by 1 ($n areas / $m spacings)'),
-      VolumeIssue.grid => _el(context, '请填写格网边长与至少 2×2 的高程矩阵',
-          'Enter grid cell size and at least a 2×2 elevation matrix'),
-      VolumeIssue.ragged => _el(context, '高程矩阵每行列数需一致（首行 $m 列），请检查缺列的行',
-          'All rows must have $m columns'),
+      VolumeIssue.sections => _el(context, '断面数需比间距数多 1（当前 $n 个面积 / $m 个间距）', 'Section count must exceed spacing count by 1 ($n areas / $m spacings)'),
+      VolumeIssue.grid => _el(context, '请填写格网边长与至少 2×2 的高程矩阵', 'Enter grid cell size and at least a 2×2 elevation matrix'),
+      VolumeIssue.ragged => _el(context, '高程矩阵每行列数需一致（首行 $m 列），请检查缺列的行', 'All rows must have $m columns')
     };
   }
 
@@ -780,65 +544,41 @@ class _EarthworkPageState extends State<EarthworkPage>
     final first = grid ? _cell : _areas;
     final second = grid ? _heights : _spacings;
     final u = SettingsScope.read(context).lengthUnit;
-    final input = (
-      grid: grid,
-      first: first.text,
-      second: second.text,
-      unit: u,
-      isZh: SurveyStrings.of(context).languageCode == 'zh'
-    );
+    final input = (grid: grid, first: first.text, second: second.text, unit: u, isZh: SurveyStrings.of(context).languageCode == 'zh');
     _format = (u, input.isZh);
     if (input.first.trim().isEmpty && input.second.trim().isEmpty) return;
     _jobs.submit<VolumeOutput>(
-      delayed: delayed,
-      work: () => SurveyHybridEngine.runInBackground(input, solveVolume),
-      accept: (result) {
-        if (!mounted ||
-            first.text != input.first ||
-            second.text != input.second ||
-            u != SettingsScope.read(context).lengthUnit) {
-          return;
-        }
-        setState(() {
-          _data = result;
-          _error = _message(result);
+        delayed: delayed,
+        work: () => SurveyHybridEngine.runInBackground(input, solveVolume),
+        accept: (result) {
+          if (!mounted || first.text != input.first || second.text != input.second || u != SettingsScope.read(context).lengthUnit) {
+            return;
+          }
+          setState(() {
+            _data = result;
+            _error = _message(result);
+          });
+          if (result.issue != null || !TickerMode.of(context) || ModalRoute.of(context)?.isActive == false) {
+            return;
+          }
+          final pts = result.points;
+          LivePlotScope.maybeRead(context)?.updateSnapshot(LivePlotSnapshot(
+              title: grid ? _el(context, '土方计算（方格网法）', 'Earthwork (Grid Method)') : _el(context, '土方计算（平均断面法）', 'Earthwork (Average End Area)'),
+              sourceToolId: 'earthwork',
+              sourceLabel: grid ? _el(context, '方格网法', 'Grid Method') : _el(context, '平均断面法', 'Average End Area'),
+              surveyNorthUp: false,
+              unit: u.symbol,
+              points: pts,
+              paths: [if (!grid) LivePlotPathData(points: pts)]));
+          if (notify) {
+            SurveyToast.calcSuccess(context, grid ? _el(context, '方格网土方计算成功', 'Grid volume calculated') : _el(context, '断面法土方计算成功', 'Section volume calculated'));
+          }
+        },
+        onError: (error, stack) {
+          if (!mounted) return;
+          debugPrint('Volume calculation failed: $error\n$stack');
+          setState(() => _error = _el(context, '土方计算失败，请检查输入', 'Volume calculation failed. Check the input.'));
         });
-        if (result.issue != null ||
-            !TickerMode.of(context) ||
-            ModalRoute.of(context)?.isActive == false) {
-          return;
-        }
-        final pts = result.points;
-        LivePlotScope.maybeRead(context)?.updateSnapshot(
-          LivePlotSnapshot(
-            title: grid
-                ? _el(context, '土方计算（方格网法）', 'Earthwork (Grid Method)')
-                : _el(context, '土方计算（平均断面法）', 'Earthwork (Average End Area)'),
-            sourceToolId: 'earthwork',
-            sourceLabel: grid
-                ? _el(context, '方格网法', 'Grid Method')
-                : _el(context, '平均断面法', 'Average End Area'),
-            surveyNorthUp: false,
-            unit: u.symbol,
-            points: pts,
-            paths: [if (!grid) LivePlotPathData(points: pts)],
-          ),
-        );
-        if (notify) {
-          SurveyToast.calcSuccess(
-              context,
-              grid
-                  ? _el(context, '方格网土方计算成功', 'Grid volume calculated')
-                  : _el(context, '断面法土方计算成功', 'Section volume calculated'));
-        }
-      },
-      onError: (error, stack) {
-        if (!mounted) return;
-        debugPrint('Volume calculation failed: $error\n$stack');
-        setState(() => _error = _el(context, '土方计算失败，请检查输入',
-            'Volume calculation failed. Check the input.'));
-      },
-    );
   }
 
   @override
@@ -851,493 +591,262 @@ class _EarthworkPageState extends State<EarthworkPage>
     final volDigits = 2;
     final lenDigits = u.displayDigits(2);
     final isZh = SurveyStrings.of(context).languageCode == 'zh';
-    final secCols = isZh
-        ? _sectionCsvColumns
-        : const ['Seg', 'Area 1', 'Area 2', 'Spacing', 'Volume'];
-    final gridCols = isZh
-        ? _gridCsvColumns
-        : const ['Row', 'Col', 'Corners', 'Split', 'Cut', 'Fill'];
+    final secCols = isZh ? _sectionCsvColumns : const ['Seg', 'Area 1', 'Area 2', 'Spacing', 'Volume'];
+    final gridCols = isZh ? _gridCsvColumns : const ['Row', 'Col', 'Corners', 'Split', 'Cut', 'Fill'];
     final rows = _data.rows;
     final Widget? sideVisual = (_mode == 0 && _sec != null)
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionProfileChart(
-                areas: _lastAreas,
-                spacings: _lastSpacings,
-                result: _sec!,
-              ),
-              const SizedBox(height: Insets.l),
-              SectionHeader(title: _el(context, '土方量', 'Earthwork Volume')),
-              const SizedBox(height: Insets.s),
-              ResultGrid(
-                items: [
-                  ResultTile(
-                    label: _el(context, '总土方量', 'Total Volume'),
-                    value: fmt(u.volumeFromCubicMeters(_sec!.total), volDigits),
-                    unit: u.volumeSymbol,
-                    note: u == LengthUnit.meter
-                        ? null
-                        : '= ${fmt(_sec!.total, 2)} m³',
-                    emphasis: true,
-                    icon: Icons.landscape_outlined,
-                  ),
-                  ResultTile(
-                    label: _el(context, '路线长度', 'Total Length'),
-                    value: fmt(u.fromMeters(_sec!.totalLength), lenDigits),
-                    unit: u.symbol,
-                    note: u == LengthUnit.meter
-                        ? null
-                        : '= ${fmt(_sec!.totalLength, 2)} m',
-                  ),
-                  ResultTile(
-                    label: _el(context, '断面段数', 'Segments'),
-                    value: '${_sec!.volumes.length}',
-                  ),
-                ],
-              ),
-            ],
-          )
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SectionProfileChart(areas: _lastAreas, spacings: _lastSpacings, result: _sec!),
+            const SizedBox(height: Insets.l),
+            SectionHeader(title: _el(context, '土方量', 'Earthwork Volume')),
+            const SizedBox(height: Insets.s),
+            ResultGrid(items: [
+              ResultTile(
+                  label: _el(context, '总土方量', 'Total Volume'),
+                  value: fmt(u.volumeFromCubicMeters(_sec!.total), volDigits),
+                  unit: u.volumeSymbol,
+                  note: u == LengthUnit.meter ? null : '= ${fmt(_sec!.total, 2)} m³',
+                  emphasis: true,
+                  icon: Icons.landscape_outlined),
+              ResultTile(
+                  label: _el(context, '路线长度', 'Total Length'),
+                  value: fmt(u.fromMeters(_sec!.totalLength), lenDigits),
+                  unit: u.symbol,
+                  note: u == LengthUnit.meter ? null : '= ${fmt(_sec!.totalLength, 2)} m'),
+              ResultTile(label: _el(context, '断面段数', 'Segments'), value: '${_sec!.volumes.length}')
+            ])
+          ])
         : (_mode == 1 && _grid != null)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  EarthworkGridChart(grid: _grid!),
-                  const SizedBox(height: Insets.l),
-                  SectionHeader(
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                EarthworkGridChart(grid: _grid!),
+                const SizedBox(height: Insets.l),
+                SectionHeader(
                     title: _el(context, '土方量', 'Earthwork Volume'),
-                    caption: _el(
-                      context,
-                      '四角棱柱法；跨挖填零线的格子按三角形/梯形细分，正值挖、负值填',
-                      '4-corner prism method; zero-line cells subdivided (+ cut, - fill)',
-                    ),
-                  ),
-                  const SizedBox(height: Insets.s),
-                  ResultGrid(
-                    items: [
-                      ResultTile(
-                        label: _el(context, '挖方', 'Cut'),
-                        value: fmt(
-                          u.volumeFromCubicMeters(_grid!.cut),
-                          volDigits,
-                        ),
-                        unit: u.volumeSymbol,
-                        note: u == LengthUnit.meter
-                            ? null
-                            : '= ${fmt(_grid!.cut, 2)} m³',
-                        emphasis: true,
-                        icon: Icons.arrow_upward,
-                      ),
-                      ResultTile(
-                        label: _el(context, '填方', 'Fill'),
-                        value: fmt(
-                          u.volumeFromCubicMeters(_grid!.fill),
-                          volDigits,
-                        ),
-                        unit: u.volumeSymbol,
-                        note: u == LengthUnit.meter
-                            ? null
-                            : '= ${fmt(_grid!.fill, 2)} m³',
-                        emphasis: true,
-                        icon: Icons.arrow_downward,
-                      ),
-                      ResultTile(
-                        label: _el(context, '净方量', 'Net'),
-                        value: fmt(
-                          u.volumeFromCubicMeters(_grid!.net),
-                          volDigits,
-                        ),
-                        unit: u.volumeSymbol,
-                        note: u == LengthUnit.meter
-                            ? null
-                            : '= ${fmt(_grid!.net, 2)} m³',
-                        icon: Icons.balance,
-                      ),
-                      ResultTile(
-                        label: _el(context, '格数', 'Cells'),
-                        value: '${_grid!.cells.length}',
-                      ),
-                    ],
-                  ),
-                ],
-              )
+                    caption: _el(context, '四角棱柱法；跨挖填零线的格子按三角形/梯形细分，正值挖、负值填', '4-corner prism method; zero-line cells subdivided (+ cut, - fill)')),
+                const SizedBox(height: Insets.s),
+                ResultGrid(items: [
+                  ResultTile(
+                      label: _el(context, '挖方', 'Cut'),
+                      value: fmt(u.volumeFromCubicMeters(_grid!.cut), volDigits),
+                      unit: u.volumeSymbol,
+                      note: u == LengthUnit.meter ? null : '= ${fmt(_grid!.cut, 2)} m³',
+                      emphasis: true,
+                      icon: Icons.arrow_upward),
+                  ResultTile(
+                      label: _el(context, '填方', 'Fill'),
+                      value: fmt(u.volumeFromCubicMeters(_grid!.fill), volDigits),
+                      unit: u.volumeSymbol,
+                      note: u == LengthUnit.meter ? null : '= ${fmt(_grid!.fill, 2)} m³',
+                      emphasis: true,
+                      icon: Icons.arrow_downward),
+                  ResultTile(
+                      label: _el(context, '净方量', 'Net'),
+                      value: fmt(u.volumeFromCubicMeters(_grid!.net), volDigits),
+                      unit: u.volumeSymbol,
+                      note: u == LengthUnit.meter ? null : '= ${fmt(_grid!.net, 2)} m³',
+                      icon: Icons.balance),
+                  ResultTile(label: _el(context, '格数', 'Cells'), value: '${_grid!.cells.length}')
+                ])
+              ])
             : (_mode == 2)
                 ? TinWorkspaceSidePanel(controller: _tin)
                 : null;
 
     final Widget? bottomSection = (_mode == 0 && _sec != null)
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionHeader(
-                title: _el(context, '断面成果', 'Section Results'),
-                caption: _el(
-                  context,
-                  '末行为总计（总长 / 总方量）',
-                  'Last row shows total length & volume',
-                ),
-                actions: [
-                  ExportCsvButton(
-                    columns: secCols,
-                    rows: rows,
-                    tooltip: _el(
-                      context,
-                      '复制平均断面法 CSV（段号/前后断面面积/间距/段方量 + 总计）',
-                      'Copy average end area CSV',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Insets.s),
-              DataSheet(
-                columns: secCols,
-                widths: const [0.6, 1.2, 1.2, 0.9, 1.0],
-                rows: rows,
-                columnPrecision: _data.precision,
-                highlightRows: {rows.length - 1},
-              ),
-            ],
-          )
+        ? CollapsibleDetailCard(
+            title: _el(context, '断面成果', 'Section Results'),
+            badge: _el(context, '${_sec!.volumes.length} 段', '${_sec!.volumes.length} segs'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Align(
+                  alignment: Alignment.centerRight,
+                  child: ExportCsvButton(columns: secCols, rows: rows, tooltip: _el(context, '复制平均断面法 CSV（段号/前后断面面积/间距/段方量 + 总计）', 'Copy average end area CSV'))),
+              const SizedBox(height: Insets.xs),
+              DataSheet(columns: secCols, widths: const [0.6, 1.2, 1.2, 0.9, 1.0], rows: rows, columnPrecision: _data.precision, highlightRows: {rows.length - 1})
+            ]))
         : (_mode == 1 && _grid != null)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 四角施工高度取 core 回填值；格数多时表格内部滚动。
-                  SectionHeader(
-                    title: _el(context, '逐格明细', 'Cell Breakdown'),
-                    actions: [
-                      ExportCsvButton(
+            ? CollapsibleDetailCard(
+                title: _el(context, '逐格明细', 'Cell Breakdown'),
+                badge: _el(context, '${_grid!.cells.length} 格', '${_grid!.cells.length} cells'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                          child: Text(_el(context, '其中 ${_grid!.splitCellCount} 格跨挖填零线，已按三角形/梯形细分', '${_grid!.splitCellCount} cells cross the zero line and were subdivided'),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant))),
+                      ExportCsvButton(columns: gridCols, rows: rows, tooltip: _el(context, '复制方格网逐格明细 CSV（行/列/四角高度/跨零线/挖方/填方）', 'Copy grid cell breakdown CSV'))
+                    ]),
+                    const SizedBox(height: Insets.xs),
+                    DataSheet(
                         columns: gridCols,
+                        widths: const [0.5, 0.5, 2.2, 0.7, 1.0, 1.0],
                         rows: rows,
-                        tooltip: _el(
-                          context,
-                          '复制方格网逐格明细 CSV（行/列/四角高度/跨零线/挖方/填方）',
-                          'Copy grid cell breakdown CSV',
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(
-                        top: Insets.s, bottom: Insets.xxs),
-                    child: Text(
-                      _el(
-                        context,
-                        '其中 ${_grid!.splitCellCount} 格跨挖填零线，已按三角形/梯形细分',
-                        '${_grid!.splitCellCount} cells cross the zero line and were subdivided',
-                      ),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  DataSheet(
-                    columns: gridCols,
-                    widths: const [0.5, 0.5, 2.2, 0.7, 1.0, 1.0],
-                    rows: rows,
-                    columnPrecision: _data.precision,
-                    maxHeight: 280,
-                    highlightRows: {rows.length - 1},
-                  ),
-                ],
-              )
+                        columnPrecision: _data.precision,
+                        maxHeight: 280,
+                        highlightRows: {rows.length - 1}),
+                  ],
+                ))
             : null;
 
     return DetailScaffold(
-      title: _el(context, '土方计算', 'Earthwork Volume'),
-      subtitle: _el(
-        context,
-        '平均断面法（道路）、方格网法（场地）与 TIN 三角网',
-        'Average end area, grid method, and TIN triangulated earthwork',
-      ),
-      toolbar: PageActions.forDraft(
-        this,
-        refresh: _calc,
-        refreshHistory: true,
-        confirmClear: true,
-        buildTable: _exportTable,
-        onLoadSample: _loadSample,
-      ),
-      reserveSideVisual: true,
-      sideVisual: sideVisual,
-      bottomSection: bottomSection,
-      children: [
-        PageTutorial(
-          id: _mode == 2 ? 'tin' : 'earthwork',
-          onLoadSample: _loadSample,
-          liveCalcBuilder: (ctx) => [
-            if (_mode == 0 && sec != null)
-              'V = Σ[(Aᵢ + Aᵢ₊₁) ÷ 2 × Dᵢ] = ${fmt(sec.total, 3)} m³',
-            if (_mode == 1 && grid != null)
-              'ΔV = ${fmt(grid.cut, 3)} − ${fmt(grid.fill, 3)} = ${fmt(grid.net, 3)} m³',
-            if (_mode == 2) ..._tin.liveCalcSummary(),
-          ],
-        ),
-        Row(
-          children: [
+        title: _el(context, '土方计算', 'Earthwork Volume'),
+        subtitle: _el(context, '平均断面法（道路）、方格网法（场地）与 TIN 三角网', 'Average end area, grid method, and TIN triangulated earthwork'),
+        toolbar: PageActions.forDraft(this, refresh: _calc, refreshHistory: true, confirmClear: true, buildTable: _exportTable, onLoadSample: _loadSample),
+        reserveSideVisual: true,
+        sideVisual: sideVisual,
+        bottomSection: bottomSection,
+        children: [
+          PageTutorial(
+              id: _mode == 2 ? 'tin' : 'earthwork',
+              onLoadSample: _loadSample,
+              liveCalcBuilder: (ctx) => [
+                    if (_mode == 0 && sec != null) 'V = Σ[(Aᵢ + Aᵢ₊₁) ÷ 2 × Dᵢ] = ${fmt(sec.total, 3)} m³',
+                    if (_mode == 1 && grid != null) 'ΔV = ${fmt(grid.cut, 3)} − ${fmt(grid.fill, 3)} = ${fmt(grid.net, 3)} m³',
+                    if (_mode == 2) ..._tin.liveCalcSummary()
+                  ]),
+          Row(children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SurveySegmentedControl<int>(
-                  alwaysSlide: true,
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: 0,
-                      label: Text(_el(context, '平均断面法', 'Average End Area')),
-                    ),
-                    ButtonSegment(
-                      value: 1,
-                      label: Text(_el(context, '方格网法', 'Grid Method')),
-                    ),
-                    ButtonSegment(
-                      value: 2,
-                      label: Text(_el(context, 'TIN 三角网土方', 'TIN Earthwork')),
-                    ),
-                  ],
-                  selected: {_mode},
-                  onSelectionChanged: (v) {
-                    if (v.first == _mode) return;
-                    setState(() => _mode = v.first);
-                    _calc();
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Insets.m),
-        if (_mode == 2)
-          TinWorkspaceInputs(controller: _tin, showTutorial: false)
-        else if (_mode == 0)
-          InputCard(
-            step: 1,
-            wideBreakpoint: 720,
-            icon: Icons.layers_outlined,
-            title: _el(context, '断面数据', 'Section Data'),
-            showLengthUnitToggle: true,
-            onUnitChanged: _calc,
-            caption: _el(
-              context,
-              'V = Σ (A₁ + A₂)/2 · L（面积 ${u.areaSymbol}，间距 ${u.symbol}）',
-              'V = Σ (A₁ + A₂)/2 · L (Area ${u.areaSymbol}, Spacing ${u.symbol})',
-            ),
-            fields: [
-              TableInputSheet(
-                label: _el(context, '断面面积与间距表', 'Section Areas & Spacings'),
-                unit: '${u.areaSymbol} · ${u.symbol}',
-                helper: _el(
-                  context,
-                  '按里程顺序填写；末行断面向下一断面间距自动置灰',
-                  'Enter in chainage order; last row spacing is disabled',
-                ),
-                addLabel: _el(context, '添加断面', 'Add Section'),
-                minRows: 1,
-                syncKey: u,
-                controllers: [_areas, _spacings],
-                countLabelBuilder: () => _el(
-                  context,
-                  '${_data.firstCount} 断面 · '
-                      '${_data.secondCount} 段',
-                  '${_data.firstCount} sections · '
-                      '${_data.secondCount} segs',
-                ),
-                columns: [
-                  TableInputColumn(
-                    title: _el(
-                      context,
-                      '断面积 (${u.areaSymbol})',
-                      'Area (${u.areaSymbol})',
-                    ),
-                    kind: TableCellKind.number,
-                    width: 118,
-                    flex: 5,
-                  ),
-                  TableInputColumn(
-                    title: _el(
-                      context,
-                      '至下一断面距 (${u.symbol})',
-                      'Spacing (${u.symbol})',
-                    ),
-                    kind: TableCellKind.number,
-                    width: 130,
-                    flex: 5,
-                    isCellEnabled: (row, count) => row < count - 1,
-                  ),
-                ],
-                parseRows: (texts) {
-                  final areas = splitTableTokens(texts[0]);
-                  final spacings = splitTableTokens(texts[1]);
-                  final count = areas.length > spacings.length + 1
-                      ? areas.length
-                      : (areas.length > spacings.length
-                          ? areas.length
-                          : spacings.length + 1);
-                  return [
-                    for (var i = 0; i < count; i++)
-                      [
-                        i < areas.length ? areas[i] : '',
-                        (i < count - 1 && i < spacings.length)
-                            ? spacings[i]
-                            : '',
+                child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SurveySegmentedControl<int>(
+                        alwaysSlide: true,
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(value: 0, label: Text(_el(context, '平均断面法', 'Average End Area'))),
+                          ButtonSegment(value: 1, label: Text(_el(context, '方格网法', 'Grid Method'))),
+                          ButtonSegment(value: 2, label: Text(_el(context, 'TIN 三角网土方', 'TIN Earthwork')))
+                        ],
+                        selected: {_mode},
+                        onSelectionChanged: (v) {
+                          if (v.first == _mode) return;
+                          setState(() => _mode = v.first);
+                          _calc();
+                        })))
+          ]),
+          const SizedBox(height: Insets.m),
+          if (_mode == 2)
+            TinWorkspaceInputs(controller: _tin, showTutorial: false)
+          else if (_mode == 0)
+            InputCard(
+                step: 1,
+                wideBreakpoint: 720,
+                icon: Icons.layers_outlined,
+                title: _el(context, '断面数据', 'Section Data'),
+                showLengthUnitToggle: true,
+                onUnitChanged: _calc,
+                caption: _el(context, 'V = Σ (A₁ + A₂)/2 · L（面积 ${u.areaSymbol}，间距 ${u.symbol}）', 'V = Σ (A₁ + A₂)/2 · L (Area ${u.areaSymbol}, Spacing ${u.symbol})'),
+                fields: [
+                  TableInputSheet(
+                      label: _el(context, '断面面积与间距表', 'Section Areas & Spacings'),
+                      unit: '${u.areaSymbol} · ${u.symbol}',
+                      helper: _el(context, '按里程顺序填写；末行断面向下一断面间距自动置灰', 'Enter in chainage order; last row spacing is disabled'),
+                      addLabel: _el(context, '添加断面', 'Add Section'),
+                      minRows: 1,
+                      syncKey: u,
+                      controllers: [_areas, _spacings],
+                      countLabelBuilder: () => _el(
+                          context,
+                          '${_data.firstCount} 断面 · '
+                              '${_data.secondCount} 段',
+                          '${_data.firstCount} sections · '
+                              '${_data.secondCount} segs'),
+                      columns: [
+                        TableInputColumn(title: _el(context, '断面积 (${u.areaSymbol})', 'Area (${u.areaSymbol})'), kind: TableCellKind.number, width: 118, flex: 5),
+                        TableInputColumn(
+                            title: _el(context, '至下一断面距 (${u.symbol})', 'Spacing (${u.symbol})'),
+                            kind: TableCellKind.number,
+                            width: 130,
+                            flex: 5,
+                            isCellEnabled: (row, count) => row < count - 1)
                       ],
-                  ];
-                },
-                serializeRows: (rows) {
-                  final areas = <String>[
-                    for (final r in rows)
-                      if (r[0].trim().isNotEmpty) r[0].trim(),
-                  ];
-                  final spacings = <String>[
-                    for (var i = 0; i < rows.length - 1; i++)
-                      if (rows[i][1].trim().isNotEmpty) rows[i][1].trim(),
-                  ];
-                  return [areas.join('\n'), spacings.join('\n')];
-                },
-                textFallbackBuilder: (context) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DataTextField(
-                      controller: _areas,
-                      label: _el(context, '各断面面积（每行一个）',
-                          'Section Areas (one per line)'),
-                      unit: u.areaSymbol,
-                      formatKind: DataFieldFormatKind.numberLines,
-                      formatHint: _el(
-                        context,
-                        '按里程顺序录入（断面积比间距多 1 个）',
-                        'In chainage order (1 more area than spacings)',
-                      ),
-                      hint: '12.5\n18.3',
-                      countLabel: (t) => _el(
-                        context,
-                        '${_data.firstCount} 个',
-                        '${_data.firstCount} items',
-                      ),
-                      minLines: 3,
-                      maxLines: 5,
-                      onChanged: (_) => _inputChanged(),
-                    ),
-                    const SizedBox(height: Insets.s),
-                    DataTextField(
-                      controller: _spacings,
-                      label: _el(
-                          context, '相邻断面间距（每行一个）', 'Spacings (one per line)'),
+                      parseRows: (texts) {
+                        final areas = splitTableTokens(texts[0]);
+                        final spacings = splitTableTokens(texts[1]);
+                        final count = areas.length > spacings.length + 1 ? areas.length : (areas.length > spacings.length ? areas.length : spacings.length + 1);
+                        return [
+                          for (var i = 0; i < count; i++) [i < areas.length ? areas[i] : '', (i < count - 1 && i < spacings.length) ? spacings[i] : '']
+                        ];
+                      },
+                      serializeRows: (rows) {
+                        final areas = <String>[
+                          for (final r in rows)
+                            if (r[0].trim().isNotEmpty) r[0].trim()
+                        ];
+                        final spacings = <String>[
+                          for (var i = 0; i < rows.length - 1; i++)
+                            if (rows[i][1].trim().isNotEmpty) rows[i][1].trim()
+                        ];
+                        return [areas.join('\n'), spacings.join('\n')];
+                      },
+                      textFallbackBuilder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            DataTextField(
+                                controller: _areas,
+                                label: _el(context, '各断面面积（每行一个）', 'Section Areas (one per line)'),
+                                unit: u.areaSymbol,
+                                formatKind: DataFieldFormatKind.numberLines,
+                                formatHint: _el(context, '按里程顺序录入（断面积比间距多 1 个）', 'In chainage order (1 more area than spacings)'),
+                                hint: '12.5\n18.3',
+                                countLabel: (t) => _el(context, '${_data.firstCount} 个', '${_data.firstCount} items'),
+                                minLines: 3,
+                                maxLines: 5,
+                                onChanged: (_) => _inputChanged()),
+                            const SizedBox(height: Insets.s),
+                            DataTextField(
+                                controller: _spacings,
+                                label: _el(context, '相邻断面间距（每行一个）', 'Spacings (one per line)'),
+                                unit: u.symbol,
+                                formatKind: DataFieldFormatKind.numberLines,
+                                showInlineUnitToggle: true,
+                                onUnitOrAngleChanged: _calc,
+                                formatHint: _el(context, '支持换行或逗号分隔', 'Newline or comma separated'),
+                                hint: u == LengthUnit.meter ? '20\n20' : '2000\n2000',
+                                countLabel: (t) => _el(context, '${_data.secondCount} 段', '${_data.secondCount} segs'),
+                                minLines: 3,
+                                maxLines: 5,
+                                onChanged: (_) => _inputChanged())
+                          ]),
+                      onChanged: _inputChanged)
+                ],
+                action: PrimaryAction(label: _el(context, '计算土方', 'Compute Volume'), onPressed: () => _calc(notify: true)))
+          else
+            InputCard(
+                step: 1,
+                wideBreakpoint: 720,
+                icon: Icons.grid_on_outlined,
+                title: _el(context, '格网数据', 'Grid Data'),
+                showLengthUnitToggle: true,
+                onUnitChanged: _calc,
+                caption: _el(context, '按角点网格填高差（正值挖方、负值填方），也可切换文本粘贴矩阵', 'Enter corner cut/fill heights (+ cut, - fill)'),
+                fields: [
+                  NumberField(
+                      controller: _cell, label: _el(context, '格网边长', 'Grid Cell Size'), prefixTag: 'a', lengthUnit: u, allowNegative: false, onChanged: (_) => _inputChanged()),
+                  MatrixTableInput(
+                      controller: _heights,
+                      label: _el(context, '角点施工高差矩阵（${u.symbol}）', 'Corner Height Matrix (${u.symbol})'),
                       unit: u.symbol,
-                      formatKind: DataFieldFormatKind.numberLines,
-                      showInlineUnitToggle: true,
-                      onUnitOrAngleChanged: _calc,
-                      formatHint: _el(
-                          context, '支持换行或逗号分隔', 'Newline or comma separated'),
-                      hint: u == LengthUnit.meter ? '20\n20' : '2000\n2000',
-                      countLabel: (t) => _el(
-                        context,
-                        '${_data.secondCount} 段',
-                        '${_data.secondCount} segs',
-                      ),
-                      minLines: 3,
-                      maxLines: 5,
-                      onChanged: (_) => _inputChanged(),
-                    ),
-                  ],
-                ),
-                onChanged: _inputChanged,
-              ),
-            ],
-            action: PrimaryAction(
-              label: _el(context, '计算土方', 'Compute Volume'),
-              onPressed: () => _calc(notify: true),
-            ),
-          )
-        else
-          InputCard(
-            step: 1,
-            wideBreakpoint: 720,
-            icon: Icons.grid_on_outlined,
-            title: _el(context, '格网数据', 'Grid Data'),
-            showLengthUnitToggle: true,
-            onUnitChanged: _calc,
-            caption: _el(
-              context,
-              '按角点网格填高差（正值挖方、负值填方），也可切换文本粘贴矩阵',
-              'Enter corner cut/fill heights (+ cut, - fill)',
-            ),
-            fields: [
-              NumberField(
-                controller: _cell,
-                label: _el(context, '格网边长', 'Grid Cell Size'),
-                prefixTag: 'a',
-                lengthUnit: u,
-                allowNegative: false,
-                onChanged: (_) => _inputChanged(),
-              ),
-              MatrixTableInput(
-                controller: _heights,
-                label: _el(
-                  context,
-                  '角点施工高差矩阵（${u.symbol}）',
-                  'Corner Height Matrix (${u.symbol})',
-                ),
-                unit: u.symbol,
-                countLabel: _matrixCount,
-                textFallbackBuilder: (context) => DataTextField(
-                  controller: _heights,
-                  label: _el(
-                    context,
-                    '高差矩阵（${u.symbol}）',
-                    'Height Matrix (${u.symbol})',
-                  ),
-                  unit: u.symbol,
-                  showInlineUnitToggle: true,
-                  onUnitOrAngleChanged: _calc,
-                  formatHint: _el(
-                    context,
-                    '每行列数需一致（正挖负填，空格分隔列）',
-                    'Equal columns per row (space separated)',
-                  ),
-                  hint: '+0.35  +0.62\n-0.22  -0.48',
-                  countLabel: _matrixCount,
-                  minLines: 4,
-                  maxLines: 7,
-                  onChanged: (_) => _inputChanged(),
-                ),
-                onChanged: (_) => _inputChanged(),
-              ),
-            ],
-            action: PrimaryAction(
-              label: _el(context, '计算土方', 'Compute Volume'),
-              onPressed: () => _calc(notify: true),
-            ),
-          ),
-        if (_mode != 2 && _error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: Insets.m),
-            child: SurveyAlert(
-              tone: AlertTone.error,
-              title: _el(context, '土方输入提示', 'Earthwork Input Error'),
-              message: _error!,
-            ),
-          ),
-      ],
-    );
+                      countLabel: _matrixCount,
+                      textFallbackBuilder: (context) => DataTextField(
+                          controller: _heights,
+                          label: _el(context, '高差矩阵（${u.symbol}）', 'Height Matrix (${u.symbol})'),
+                          unit: u.symbol,
+                          showInlineUnitToggle: true,
+                          onUnitOrAngleChanged: _calc,
+                          formatHint: _el(context, '每行列数需一致（正挖负填，空格分隔列）', 'Equal columns per row (space separated)'),
+                          hint: '+0.35  +0.62\n-0.22  -0.48',
+                          countLabel: _matrixCount,
+                          minLines: 4,
+                          maxLines: 7,
+                          onChanged: (_) => _inputChanged()),
+                      onChanged: (_) => _inputChanged())
+                ],
+                action: PrimaryAction(label: _el(context, '计算土方', 'Compute Volume'), onPressed: () => _calc(notify: true))),
+          if (_mode != 2 && _error != null)
+            Padding(
+                padding: const EdgeInsets.only(top: Insets.m), child: SurveyAlert(tone: AlertTone.error, title: _el(context, '土方输入提示', 'Earthwork Input Error'), message: _error!))
+        ]);
   }
 }
 
 /// 平均断面法 / 方格网法导出的列（表格与 CSV 共用）。
-const List<String> _sectionCsvColumns = [
-  '段号',
-  '前断面面积',
-  '后断面面积',
-  '间距',
-  '段方量',
-];
-const List<String> _gridCsvColumns = [
-  '行',
-  '列',
-  '四角施工高度',
-  '跨零线',
-  '挖方',
-  '填方',
-];
+const List<String> _sectionCsvColumns = ['段号', '前断面面积', '后断面面积', '间距', '段方量'];
+const List<String> _gridCsvColumns = ['行', '列', '四角施工高度', '跨零线', '挖方', '填方'];

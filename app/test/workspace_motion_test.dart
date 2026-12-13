@@ -9,7 +9,6 @@ import 'package:survey_pro/state/drafts.dart';
 import 'package:survey_pro/state/settings.dart';
 import 'package:survey_pro/theme/workspace_layout.dart';
 import 'package:survey_pro/ui/pages/settings_page.dart';
-import 'package:survey_pro/ui/pages/tools_page.dart';
 import 'package:survey_pro/ui/shell.dart';
 import 'package:survey_pro/ui/widgets/results.dart';
 import 'package:survey_pro/ui/widgets/value_reveal.dart';
@@ -119,34 +118,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    for (final (key, page) in [
-      ('sidebar-settings', SettingsPage),
-      ('sidebar-tool-library', ToolsPage),
-    ]) {
-      await _openSidebarPage(tester, key);
-      await tester.pump(const Duration(milliseconds: 45));
-      final finder = find.byType(page);
-      final route = ModalRoute.of(tester.element(finder)) as WorkspacePageRoute;
-      expect(route.transitionDuration, const Duration(milliseconds: 260));
-      expect(tester.getTopLeft(finder).dx, inExclusiveRange(0, 1280));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(finder).width, 1280);
-      expect(find.byKey(_sidebar).hitTestable(), findsNothing);
+    // 安卓主页已展示全部 23 项工具，侧栏不再重复保留“工具库”入口。
+    expect(find.byKey(const ValueKey('sidebar-tool-library')), findsNothing);
 
-      if (page == SettingsPage) {
-        await tester.tap(find.byKey(_back));
-      } else {
-        final gesture = await tester.startGesture(const Offset(2, 375));
-        await gesture.moveBy(const Offset(30, 0));
-        await gesture.moveBy(const Offset(760, 0));
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(tester.getTopLeft(finder).dx, greaterThan(200));
-        await gesture.up();
-      }
-      await tester.pumpAndSettle();
-      expect(finder, findsNothing);
-      expect(find.byKey(_sidebar).hitTestable(), findsOneWidget);
-    }
+    await _openSidebarPage(tester, 'sidebar-settings');
+    await tester.pump(const Duration(milliseconds: 45));
+    final finder = find.byType(SettingsPage);
+    final route = ModalRoute.of(tester.element(finder)) as WorkspacePageRoute;
+    expect(route.transitionDuration, const Duration(milliseconds: 260));
+    expect(tester.getTopLeft(finder).dx, inExclusiveRange(0, 1280));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(finder).width, 1280);
+    expect(find.byKey(_sidebar).hitTestable(), findsNothing);
+
+    await tester.tap(find.byKey(_back));
+    await tester.pumpAndSettle();
+    expect(finder, findsNothing);
+    expect(find.byKey(_sidebar).hitTestable(), findsOneWidget);
   });
 
   testWidgets(

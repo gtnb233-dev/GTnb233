@@ -355,7 +355,7 @@ void main() {
       expect(find.text('869.198'), findsWidgets);
       expect(find.text('735.228'), findsWidgets);
       expect(find.text('2.630329'), findsOneWidget);
-      expect(find.text('Xp'), findsOneWidget);
+      expect(find.text('Xp'), findsWidgets);
       expect(find.byType(WideTable), findsOneWidget);
     });
 

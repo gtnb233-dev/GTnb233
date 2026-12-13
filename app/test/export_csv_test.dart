@@ -100,6 +100,14 @@ Future<void> _tapExport(
   int index = 0,
   bool clearSnackBar = true,
 }) async {
+  final expanders = find.text('展开明细');
+  for (var guard = 0; guard < 4 && expanders.evaluate().isNotEmpty; guard++) {
+    final first = expanders.first;
+    await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+  }
   final target = find.byType(ExportCsvButton).at(index);
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();

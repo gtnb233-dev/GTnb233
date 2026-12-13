@@ -6,12 +6,8 @@ import 'package:flutter/rendering.dart';
 /// 在输入区按 Tab / Shift+Tab 时，仅在当前独立 [FocusScope] 内的可编辑文本输入格之间
 /// 按行从左到右、从上到下循环切换，绝不误聚焦到行尾删除图标、选项 Chip、工具栏按钮、
 /// 结果复制按钮、侧边栏或其他页面。
-class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
-    with DirectionalFocusTraversalPolicyMixin {
-  InputOnlyFocusTraversalPolicy({
-    this.rowTolerancePx = 10.0,
-    super.requestFocusCallback,
-  });
+class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy with DirectionalFocusTraversalPolicyMixin {
+  InputOnlyFocusTraversalPolicy({this.rowTolerancePx = 10.0, super.requestFocusCallback});
 
   /// 同一视觉行的纵向中心容差（像素），避免同行控件因 1~2px 基线微差导致左右顺序反转。
   final double rowTolerancePx;
@@ -37,9 +33,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
     }
     if (editable.readOnly) return false;
     final renderObject = ctx.findRenderObject();
-    if (renderObject is! RenderBox ||
-        !renderObject.attached ||
-        !renderObject.hasSize) {
+    if (renderObject is! RenderBox || !renderObject.attached || !renderObject.hasSize) {
       return false;
     }
     if (_isOffstage(renderObject)) return false;
@@ -50,9 +44,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
     final ctx = node.context;
     if (ctx == null || !ctx.mounted) return null;
     final renderObject = ctx.findRenderObject();
-    if (renderObject is! RenderBox ||
-        !renderObject.attached ||
-        !renderObject.hasSize) {
+    if (renderObject is! RenderBox || !renderObject.attached || !renderObject.hasSize) {
       return null;
     }
     final topLeft = renderObject.localToGlobal(Offset.zero);
@@ -60,9 +52,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
   }
 
   List<FocusNode> _sortedInputsInScope(FocusNode currentNode) {
-    final scope = currentNode is FocusScopeNode
-        ? currentNode
-        : currentNode.enclosingScope;
+    final scope = currentNode is FocusScopeNode ? currentNode : currentNode.enclosingScope;
     if (scope == null) return const <FocusNode>[];
     final inputs = <FocusNode>[];
     void walk(FocusNode node) {
@@ -83,10 +73,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
   }
 
   @override
-  Iterable<FocusNode> sortDescendants(
-    Iterable<FocusNode> descendants,
-    FocusNode currentNode,
-  ) {
+  Iterable<FocusNode> sortDescendants(Iterable<FocusNode> descendants, FocusNode currentNode) {
     final entries = <(FocusNode, Rect)>[];
     final unpositioned = <FocusNode>[];
     for (final node in descendants) {
@@ -99,10 +86,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
       }
     }
     if (entries.length <= 1) {
-      return [
-        for (final e in entries) e.$1,
-        ...unpositioned,
-      ];
+      return [for (final e in entries) e.$1, ...unpositioned];
     }
     // 先按中心 Y 严格弱序排列，再按视觉行容差分桶、行内按 X 排序，避免非传递比较器导致乱序。
     entries.sort((a, b) {
@@ -117,8 +101,7 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
     while (rowStart < entries.length) {
       final anchorY = entries[rowStart].$2.center.dy;
       var rowEnd = rowStart + 1;
-      while (rowEnd < entries.length &&
-          (entries[rowEnd].$2.center.dy - anchorY).abs() <= rowTolerancePx) {
+      while (rowEnd < entries.length && (entries[rowEnd].$2.center.dy - anchorY).abs() <= rowTolerancePx) {
         rowEnd++;
       }
       final row = entries.sublist(rowStart, rowEnd)
@@ -167,29 +150,19 @@ class InputOnlyFocusTraversalPolicy extends FocusTraversalPolicy
 /// 每个页面持有独立 [FocusScopeNode]，切页后自动隔离并释放；在容器内按 Tab / Shift+Tab
 /// 严格仅在当前页面可见输入框之间循环切换。
 class InputOnlyFocusTraversalGroup extends StatefulWidget {
-  const InputOnlyFocusTraversalGroup({
-    super.key,
-    required this.child,
-    this.debugLabel,
-    this.canRequestFocus = true,
-  });
+  const InputOnlyFocusTraversalGroup({super.key, required this.child, this.debugLabel, this.canRequestFocus = true});
 
   final Widget child;
   final String? debugLabel;
   final bool canRequestFocus;
 
   @override
-  State<InputOnlyFocusTraversalGroup> createState() =>
-      _InputOnlyFocusTraversalGroupState();
+  State<InputOnlyFocusTraversalGroup> createState() => _InputOnlyFocusTraversalGroupState();
 }
 
-class _InputOnlyFocusTraversalGroupState
-    extends State<InputOnlyFocusTraversalGroup> {
-  late final FocusScopeNode _scopeNode = FocusScopeNode(
-    debugLabel: widget.debugLabel ?? 'InputOnlyPageScope',
-  );
-  late final InputOnlyFocusTraversalPolicy _policy =
-      InputOnlyFocusTraversalPolicy();
+class _InputOnlyFocusTraversalGroupState extends State<InputOnlyFocusTraversalGroup> {
+  late final FocusScopeNode _scopeNode = FocusScopeNode(debugLabel: widget.debugLabel ?? 'InputOnlyPageScope');
+  late final InputOnlyFocusTraversalPolicy _policy = InputOnlyFocusTraversalPolicy();
 
   @override
   void dispose() {
@@ -199,14 +172,7 @@ class _InputOnlyFocusTraversalGroupState
 
   @override
   Widget build(BuildContext context) {
-    return FocusScope(
-      node: _scopeNode,
-      canRequestFocus: widget.canRequestFocus,
-      child: FocusTraversalGroup(
-        policy: _policy,
-        child: widget.child,
-      ),
-    );
+    return FocusScope(node: _scopeNode, canRequestFocus: widget.canRequestFocus, child: FocusTraversalGroup(policy: _policy, child: widget.child));
   }
 }
 

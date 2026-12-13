@@ -3,18 +3,12 @@ import 'dart:io';
 
 const _releaseHost = 'api.github.com';
 const _repository = 'gtnb233-dev/GTnb233';
-final windowsLatestReleaseUri =
-    Uri.https(_releaseHost, '/repos/$_repository/releases/latest');
+final windowsLatestReleaseUri = Uri.https(_releaseHost, '/repos/$_repository/releases/latest');
 
 List<int>? _versionParts(String value) {
-  final match = RegExp(r'^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:\+[\w.-]+)?$')
-      .firstMatch(value.trim());
+  final match = RegExp(r'^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:\+[\w.-]+)?$').firstMatch(value.trim());
   if (match == null) return null;
-  return [
-    int.parse(match[1]!),
-    int.parse(match[2]!),
-    int.parse(match[3] ?? '0'),
-  ];
+  return [int.parse(match[1]!), int.parse(match[2]!), int.parse(match[3] ?? '0')];
 }
 
 bool isNewerWindowsRelease(String tag, String current) {
@@ -33,8 +27,7 @@ class WindowsRelease {
   final String tag;
   final String notes;
 
-  Uri get downloadPage =>
-      Uri.https('github.com', '/$_repository/releases/tag/$tag');
+  Uri get downloadPage => Uri.https('github.com', '/$_repository/releases/tag/$tag');
 }
 
 Future<WindowsRelease> fetchWindowsRelease() async {
@@ -42,21 +35,17 @@ Future<WindowsRelease> fetchWindowsRelease() async {
   try {
     return await (() async {
       final request = await client.getUrl(windowsLatestReleaseUri);
-      request.headers
-          .set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       request.headers.set(HttpHeaders.userAgentHeader, 'Survey-GT-Windows');
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('GitHub HTTP ${response.statusCode}');
       }
       final data = jsonDecode(await utf8.decoder.bind(response).join());
-      if (data is! Map ||
-          data['tag_name'] is! String ||
-          _versionParts(data['tag_name'] as String) == null) {
+      if (data is! Map || data['tag_name'] is! String || _versionParts(data['tag_name'] as String) == null) {
         throw const FormatException('GitHub release tag');
       }
-      return WindowsRelease(data['tag_name'] as String,
-          data['body'] is String ? data['body'] as String : '');
+      return WindowsRelease(data['tag_name'] as String, data['body'] is String ? data['body'] as String : '');
     })()
         .timeout(const Duration(seconds: 9));
   } finally {

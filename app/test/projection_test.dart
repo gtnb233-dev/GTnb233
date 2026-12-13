@@ -278,7 +278,7 @@ void main() {
       // 页面默认公共点只到毫米，rms 落在亚毫米量级；1e-6 的严格阈值由
       // 「四参数（core）」用满精度数据锁定。
       expect(_tileNumber(tester, '中误差 rms'), lessThan(1e-3));
-      expect(_tileText(tester, '点数'), '4');
+      expect(find.text('4 个公共点'), findsOneWidget);
       expect(find.byType(DataSheet), findsOneWidget);
       expect(find.textContaining('逐点残差'), findsOneWidget);
       // 默认正算输入 (1000, 2000) → A 点的目标坐标附近。
@@ -359,7 +359,7 @@ void main() {
       expect(_tileNumber(tester, '旋转 ez'), closeTo(3, 1e-3));
       expect(_tileNumber(tester, '尺度'), closeTo(5, 1e-3));
       expect(_tileNumber(tester, '中误差 rms'), lessThan(1e-3));
-      expect(_tileText(tester, '点数'), '4');
+      expect(find.textContaining('共 4 个公共点'), findsOneWidget);
       expect(find.byType(DataSheet), findsOneWidget);
       expect(find.textContaining('逐点残差'), findsOneWidget);
       expect(_tileNumber(tester, 'X′（正算结果）'), closeTo(-2178761.269, 0.05));

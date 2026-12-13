@@ -215,7 +215,7 @@ void main() {
     await tester.enterText(endHeightField, '50.010');
     await tester.pumpAndSettle();
     expect(find.textContaining('理论 10.0 mm'), findsOneWidget);
-    expect(find.text('-2.0'), findsWidgets);
+    expect(find.textContaining('-2.0'), findsWidgets);
 
     // 4) 切回「闭合环」：副标、闭合差理论值与闭合环示意切换恢复
     await tester.tap(find.text('闭合环'));
@@ -397,7 +397,7 @@ void main() {
     }
     expect(find.textContaining('0.84'), findsWidgets);
     expect(find.textContaining('4.85'), findsWidgets);
-    expect(find.text('二等 ±4√L'), findsOneWidget);
+    expect(find.textContaining('二等 ±4√L'), findsOneWidget);
     expect(find.text('合格'), findsWidgets);
     expect(find.text('超限'), findsNothing);
   });

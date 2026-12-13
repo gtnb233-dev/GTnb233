@@ -40,21 +40,17 @@ void main() {
             'Find the horizontal distance and azimuth between two known points.'),
         findsOneWidget);
 
-    await render(const Locale('fr', 'FR'));
-    expect(find.text('Guide · Calcul inverse de coordonnées'), findsOneWidget);
-    expect(
-        find.text(
-            'Calculer la distance horizontale et le gisement entre deux points connus.'),
-        findsOneWidget);
-    expect(find.text('Exemple de calcul'), findsOneWidget);
+    await render(const Locale('zh', 'CN'));
+    expect(find.text('教程 · 坐标反算'), findsOneWidget);
+    expect(find.text('算例'), findsOneWidget);
     expect(find.text('ΔN = 80 m'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Ouvrir le guide hors ligne'));
+    await tester.tap(find.byTooltip('打开离线教程'));
     await tester.pumpAndSettle();
     expect(
         find.descendant(
           of: find.byType(BottomSheet),
-          matching: find.text('Guide · Calcul inverse de coordonnées'),
+          matching: find.text('教程 · 坐标反算'),
         ),
         findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -86,33 +82,29 @@ void main() {
   });
 
   test(
-      'all offline guides have complete English and French content with English fallback',
+      'all offline guides have complete English content with English fallback',
       () {
     final chinese = RegExp(r'[\u3400-\u9fff]');
     for (final id in kTutorials.keys) {
       final english = tutorialFor(id, languageCode: 'en')!;
-      final french = tutorialFor(id, languageCode: 'fr')!;
-      expect(french.title, isNot(english.title), reason: id);
-      for (final guide in [english, french]) {
-        expect(guide.steps, isNotEmpty, reason: id);
-        expect(guide.example, isNotEmpty, reason: id);
-        expect(guide.formulas, isNotEmpty, reason: id);
-        expect(guide.notes, isNotEmpty, reason: id);
-        final text = [
-          guide.title,
-          guide.summary,
-          ...guide.steps,
-          ...guide.formulas,
-          ...guide.notes,
-          for (final (label, value) in guide.example) ...[label, value],
-        ].join('\n');
-        expect(chinese.hasMatch(text), isFalse, reason: id);
-      }
-      expect(tutorialFor(id, languageCode: 'es'), same(english));
+      expect(english.steps, isNotEmpty, reason: id);
+      expect(english.example, isNotEmpty, reason: id);
+      expect(english.formulas, isNotEmpty, reason: id);
+      expect(english.notes, isNotEmpty, reason: id);
+      final text = [
+        english.title,
+        english.summary,
+        ...english.steps,
+        ...english.formulas,
+        ...english.notes,
+        for (final (label, value) in english.example) ...[label, value],
+      ].join('\n');
+      expect(chinese.hasMatch(text), isFalse, reason: id);
+      expect(tutorialFor(id, languageCode: 'de'), same(english));
     }
   });
 
-  test('field book exports selected sight and face tolerances in French', () {
+  test('field book exports selected sight and face tolerances in English', () {
     final sheets = LevelingHandbookXlsx.buildSheets(
       stations: [],
       kBack: 4687,
@@ -120,21 +112,21 @@ void main() {
       distanceToleranceM: 3,
       sightToleranceM: 80,
       faceToleranceMm: 5,
-      translateNote: const SurveyStrings('fr').translate,
+      translateNote: const SurveyStrings('en').translate,
       date: DateTime(2026, 2, 3),
     );
     final labels = sheets.first.cells.map((cell) => cell.value).join('\n');
     expect(
-        labels, contains('Tolérances à la station : |d| ≤ 3 m, |Σd| ≤ 10 m'));
-    expect(labels, contains('Portée ≤ 80 m.'));
-    expect(labels, contains('Date : 2026-02-03'));
+        labels, contains('Station tolerances: |d| ≤ 3 m, |Σd| ≤ 10 m'));
+    expect(labels, contains('Sight distance ≤ 80 m.'));
+    expect(labels, contains('Date: 2026-02-03'));
     expect(labels, isNot(contains('|d| ≤ 5 m')));
   });
 
   test(
       'generic forms localize note and signature labels without modifying notes',
       () {
-    const spanish = SurveyStrings('es');
+    const english = SurveyStrings('en');
     final table = const SheetTable(
       title: '观测手簿',
       rows: [
@@ -142,15 +134,15 @@ void main() {
         ['BM01', '012.500']
       ],
       notes: ['BM01 见原始记录'],
-    ).localizeLabels(spanish.translate);
+    ).localizeLabels(english.translate);
     final content =
         SurveyForms.fromSheetTable(table, date: DateTime(2026, 2, 3))
             .cells
             .map((cell) => cell.value)
             .join('\n');
-    expect(content, contains('Resultados: Libreta de campo'));
-    expect(content, contains('Notas de cálculo y comprobación:\nBM01 见原始记录'));
-    expect(content, contains('Elaboró: ________'));
+    expect(content, contains('Field book results'));
+    expect(content, contains('Calculation and check notes:\nBM01 见原始记录'));
+    expect(content, contains('Prepared by: ________'));
     expect(content, contains('012.500'));
   });
   test('localizes export labels while keeping point IDs and cell layout', () {
@@ -163,21 +155,20 @@ void main() {
       notes: ['点号'],
       formSheetsBuilder: _fieldBook,
     );
-    final french = table.localizeLabels(const SurveyStrings('fr').translate);
-    expect(french.title, 'Carnet de terrain');
-    expect(french.rows.first, ['N° du point', 'Altitude']);
-    expect(french.rows.last, ['N° du point', '001.020']);
-    expect(french.notes, ['N° du point']);
-    final sheet = french.formSheetsBuilder!().single;
-    expect(sheet.sheetName, 'Carnet de terrain');
-    expect(sheet.cells.map((c) => c.value), ['N° du point', 'N° du point', '001.020']);
+    final english = table.localizeLabels(const SurveyStrings('en').translate);
+    expect(english.title, 'Field book');
+    expect(english.rows.first, ['Point ID', 'Elevation']);
+    expect(english.rows.last, ['Point ID', '001.020']);
+    expect(english.notes, ['Point ID']);
+    final sheet = english.formSheetsBuilder!().single;
+    expect(sheet.sheetName, 'Field book');
+    expect(sheet.cells.map((c) => c.value), ['Point ID', 'Point ID', '001.020']);
     expect(sheet.cells.last.forceString, isTrue);
     expect(sheet.colWidths[0], 15.0);
     expect(sheet.colWidths[1], 10.0);
     expect(sheet.landscape, isTrue);
-    expect(ExportService.toCsv(french), contains('N° du point,Altitude'));
-    expect(const SurveyStrings('es').translate('闭合差'), 'Error de cierre');
-    expect(const SurveyStrings('nd').translate('观测手簿'), 'Field book');
+    expect(ExportService.toCsv(english), contains('Point ID,Elevation'));
+    expect(const SurveyStrings('en').translate('闭合差'), 'Misclosure');
   });
 
   testWidgets('tutorial keeps its expanded state and updates the worked values',

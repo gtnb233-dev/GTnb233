@@ -23,15 +23,8 @@ enum ExportFormat {
 
 /// 一张可导出的表：标题 + 行（第一行当表头）。
 class SheetTable {
-  const SheetTable({
-    required this.title,
-    required this.rows,
-    this.notes = const [],
-    this.toolId,
-    this.xlsxBuilder,
-    this.formSheetsBuilder,
-    String Function(String)? translateLabel,
-  }) : _translateLabel = translateLabel;
+  const SheetTable({required this.title, required this.rows, this.notes = const [], this.toolId, this.xlsxBuilder, this.formSheetsBuilder, String Function(String)? translateLabel})
+      : _translateLabel = translateLabel;
 
   /// 标题，写进文件名与表头前的说明。
   final String title;
@@ -52,49 +45,27 @@ class SheetTable {
 
   String label(String source) => _translateLabel?.call(source) ?? source;
 
-  bool get isEmpty =>
-      rows.isEmpty && xlsxBuilder == null && formSheetsBuilder == null;
+  bool get isEmpty => rows.isEmpty && xlsxBuilder == null && formSheetsBuilder == null;
 
   SheetTable withToolId(String id) {
     final normalized = id.split('/').first.trim();
     if (normalized.isEmpty) return this;
-    return SheetTable(
-      title: title,
-      rows: rows,
-      notes: notes,
-      toolId: normalized,
-      xlsxBuilder: xlsxBuilder,
-      formSheetsBuilder: formSheetsBuilder,
-      translateLabel: _translateLabel,
-    );
+    return SheetTable(title: title, rows: rows, notes: notes, toolId: normalized, xlsxBuilder: xlsxBuilder, formSheetsBuilder: formSheetsBuilder, translateLabel: _translateLabel);
   }
 
   SheetTable localizeLabels(String Function(String) translate) => SheetTable(
-        title: translate(title),
-        rows: [
-          for (final row in rows) row.map(translate).toList(),
-        ],
-        notes: [for (final n in notes) translate(n)],
-        toolId: toolId,
-        xlsxBuilder: xlsxBuilder,
-        translateLabel: translate,
-        formSheetsBuilder: formSheetsBuilder == null
-            ? null
-            : () => formSheetsBuilder!()
-                .map((sheet) => sheet.localizeLabels(translate))
-                .toList(),
-      );
+      title: translate(title),
+      rows: [for (final row in rows) row.map(translate).toList()],
+      notes: [for (final n in notes) translate(n)],
+      toolId: toolId,
+      xlsxBuilder: xlsxBuilder,
+      translateLabel: translate,
+      formSheetsBuilder: formSheetsBuilder == null ? null : () => formSheetsBuilder!().map((sheet) => sheet.localizeLabels(translate)).toList());
 }
 
 /// 导出结果。
 class ExportResult {
-  const ExportResult({
-    required this.path,
-    required this.format,
-    this.error,
-    this.contentUri,
-    this.displayPath,
-  });
+  const ExportResult({required this.path, required this.format, this.error, this.contentUri, this.displayPath});
   final String? path;
   final ExportFormat format;
   final String? error;
@@ -116,12 +87,8 @@ class ExportService {
   static List<Directory> _candidateDirs() {
     final candidates = <Directory>[];
     if (Platform.isWindows) {
-      final home = Platform.environment['USERPROFILE'] ??
-          Platform.environment['HOMEDRIVE'] ??
-          Directory.current.path;
-      final oneDrive = Platform.environment['OneDrive'] ??
-          Platform.environment['OneDriveConsumer'] ??
-          '';
+      final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOMEDRIVE'] ?? Directory.current.path;
+      final oneDrive = Platform.environment['OneDrive'] ?? Platform.environment['OneDriveConsumer'] ?? '';
       // 顺序有讲究：桌面应用默认放「文档」；如果文档被 OneDrive 接管或不可写，
       // 依次退到 OneDrive\Documents、用户目录，最后退到 exe 同级的「导出」——
       // 便携版（解压即用）落在 exe 旁边反而最符合使用习惯。
@@ -141,11 +108,7 @@ class ExportService {
       final home = Platform.environment['HOME'] ?? Directory.current.path;
       candidates.add(Directory('$home/Documents/$folderName/导出'));
     }
-    candidates.add(
-      Directory(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}$folderName${Platform.pathSeparator}导出',
-      ),
-    );
+    candidates.add(Directory('${Directory.systemTemp.path}${Platform.pathSeparator}$folderName${Platform.pathSeparator}导出'));
     return candidates;
   }
 
@@ -159,9 +122,7 @@ class ExportService {
     for (final d in _candidateDirs()) {
       try {
         if (!d.existsSync()) d.createSync(recursive: true);
-        final probe = File(
-          '${d.path}${Platform.pathSeparator}$folderName.writetest',
-        );
+        final probe = File('${d.path}${Platform.pathSeparator}$folderName.writetest');
         probe.writeAsStringSync('ok');
         probe.deleteSync();
         _cachedDir = d;
@@ -180,8 +141,7 @@ class ExportService {
     for (final d in _candidateDirs()) {
       try {
         if (!await d.exists()) await d.create(recursive: true);
-        final probe =
-            File('${d.path}${Platform.pathSeparator}$folderName.writetest');
+        final probe = File('${d.path}${Platform.pathSeparator}$folderName.writetest');
         await probe.writeAsString('ok');
         await probe.delete();
         _cachedDir = d;
@@ -199,68 +159,34 @@ class ExportService {
     return '${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}${two(t.second)}';
   }
 
-  static String sanitize(String name) => name
-      .replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_')
-      .replaceAll(RegExp(r'_+'), '_')
-      .trim();
+  static String sanitize(String name) => name.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_').replaceAll(RegExp(r'_+'), '_').trim();
 
-  static Future<ExportResult> export(
-    SheetTable table, {
-    required ExportFormat format,
-    String? fileNameHint,
-    SurveyStrings? strings,
-  }) async {
+  static Future<ExportResult> export(SheetTable table, {required ExportFormat format, String? fileNameHint, SurveyStrings? strings}) async {
     if (table.isEmpty) {
-      return ExportResult(
-        path: null,
-        format: format,
-        error: '暂无可导出的计算成果',
-      );
+      return ExportResult(path: null, format: format, error: '暂无可导出的计算成果');
     }
     try {
       final dir = await resolveDirAsync();
       final base = sanitize(fileNameHint ?? table.title);
       final fallbackBase = sanitize(table.label('导出成果'));
-      final prefix =
-          '${_stamp()}_${base.isEmpty ? (fallbackBase.isEmpty ? 'export' : fallbackBase) : base}';
-      var file =
-          File('${dir.path}${Platform.pathSeparator}$prefix.${format.ext}');
+      final prefix = '${_stamp()}_${base.isEmpty ? (fallbackBase.isEmpty ? 'export' : fallbackBase) : base}';
+      var file = File('${dir.path}${Platform.pathSeparator}$prefix.${format.ext}');
       var seq = 1;
       while (await file.exists()) {
-        file = File(
-            '${dir.path}${Platform.pathSeparator}${prefix}_$seq.${format.ext}');
+        file = File('${dir.path}${Platform.pathSeparator}${prefix}_$seq.${format.ext}');
         seq++;
       }
       switch (format) {
         case ExportFormat.xlsx:
           final bytes = table.formSheetsBuilder != null
               ? XlsxWriter.buildWorkbook(table.formSheetsBuilder!())
-              : (table.xlsxBuilder != null
-                  ? table.xlsxBuilder!()
-                  : XlsxWriter.buildWorkbook([
-                      SurveyForms.fromSheetTable(table),
-                    ]));
+              : (table.xlsxBuilder != null ? table.xlsxBuilder!() : XlsxWriter.buildWorkbook([SurveyForms.fromSheetTable(table)]));
           await file.writeAsBytes(bytes, flush: true);
         case ExportFormat.png:
-          final sheets = table.formSheetsBuilder != null
-              ? table.formSheetsBuilder!()
-              : [SurveyForms.fromSheetTable(table)];
-          final bytes = await SurveyFormImageRenderer.renderWorkbook(
-            sheets,
-            translate: table._translateLabel,
-            strings: strings,
-          );
-          final saved = await _savePngPlatform(
-            bytes: bytes,
-            suggestedName: '$prefix.png',
-            fallbackFile: file,
-          );
-          return ExportResult(
-            path: saved.path,
-            format: format,
-            contentUri: saved.contentUri,
-            displayPath: saved.displayPath,
-          );
+          final sheets = table.formSheetsBuilder != null ? table.formSheetsBuilder!() : [SurveyForms.fromSheetTable(table)];
+          final bytes = await SurveyFormImageRenderer.renderWorkbook(sheets, translate: table._translateLabel, strings: strings);
+          final saved = await _savePngPlatform(bytes: bytes, suggestedName: '$prefix.png', fallbackFile: file);
+          return ExportResult(path: saved.path, format: format, contentUri: saved.contentUri, displayPath: saved.displayPath);
         case ExportFormat.dxf:
           await file.writeAsString(toDxf(table), flush: true);
         case ExportFormat.csv:
@@ -274,35 +200,17 @@ class ExportService {
     }
   }
 
-  static Future<({String? path, String? contentUri, String? displayPath})>
-      _savePngPlatform({
-    required Uint8List bytes,
-    required String suggestedName,
-    required File fallbackFile,
-  }) async {
+  static Future<({String? path, String? contentUri, String? displayPath})> _savePngPlatform(
+      {required Uint8List bytes, required String suggestedName, required File fallbackFile}) async {
     if (Platform.isAndroid) {
-      final res = await NativeFilesBridge.savePngToGallery(
-        bytes: bytes,
-        filename: suggestedName,
-        album: 'SurveyPro',
-      );
+      final res = await NativeFilesBridge.savePngToGallery(bytes: bytes, filename: suggestedName, album: 'SurveyPro');
       final uri = res?['uri']?.toString();
       final displayPath = res?['displayPath']?.toString();
       if (uri != null && uri.isNotEmpty) {
-        return (
-          path: (displayPath != null && displayPath.isNotEmpty)
-              ? displayPath
-              : uri,
-          contentUri: uri,
-          displayPath: displayPath,
-        );
+        return (path: (displayPath != null && displayPath.isNotEmpty) ? displayPath : uri, contentUri: uri, displayPath: displayPath);
       }
     } else if (Platform.isWindows) {
-      final picked = await NativeFilesBridge.pickSaveFile(
-        suggestedName: suggestedName,
-        filterLabel: 'PNG Image',
-        extensions: const ['png'],
-      );
+      final picked = await NativeFilesBridge.pickSaveFile(suggestedName: suggestedName, filterLabel: 'PNG Image', extensions: const ['png']);
       if (picked != null && picked.isNotEmpty) {
         final outFile = File(picked);
         await outFile.writeAsBytes(bytes, flush: true);
@@ -314,28 +222,19 @@ class ExportService {
   }
 
   /// 将可视化图形渲染出的 PNG 字节保存到同一导出目录（Android 写入相册，Windows 弹出保存对话框）。
-  static Future<({String? path, String? error})> savePng(
-    Uint8List bytes,
-    String title, {
-    String Function(String)? translate,
-  }) async {
+  static Future<({String? path, String? error})> savePng(Uint8List bytes, String title, {String Function(String)? translate}) async {
     try {
       final dir = await resolveDirAsync();
       final base = sanitize(title);
       final fallbackBase = sanitize(translate?.call('图件') ?? '图件');
-      final prefix =
-          '${_stamp()}_${base.isEmpty ? (fallbackBase.isEmpty ? 'plot' : fallbackBase) : base}';
+      final prefix = '${_stamp()}_${base.isEmpty ? (fallbackBase.isEmpty ? 'plot' : fallbackBase) : base}';
       var file = File('${dir.path}${Platform.pathSeparator}$prefix.png');
       var seq = 1;
       while (await file.exists()) {
         file = File('${dir.path}${Platform.pathSeparator}${prefix}_$seq.png');
         seq++;
       }
-      final saved = await _savePngPlatform(
-        bytes: bytes,
-        suggestedName: '$prefix.png',
-        fallbackFile: file,
-      );
+      final saved = await _savePngPlatform(bytes: bytes, suggestedName: '$prefix.png', fallbackFile: file);
       return (path: saved.path, error: null);
     } catch (e) {
       return (path: null, error: '$e');
@@ -369,10 +268,7 @@ class ExportService {
     return (writer..write('0\nENDSEC\n0\nEOF\n')).toString();
   }
 
-  static Future<({String? path, String? error})> exportSurveyDxf(
-    List<(double, double, double)?> points,
-    String title,
-  ) async {
+  static Future<({String? path, String? error})> exportSurveyDxf(List<(double, double, double)?> points, String title) async {
     if (!points.any((point) => point != null)) {
       return (path: null, error: '暂无可导出的计算成果');
     }
@@ -382,8 +278,7 @@ class ExportService {
       var sequence = 0;
       while (true) {
         final suffix = sequence == 0 ? '' : '_$sequence';
-        final file =
-            File('${dir.path}${Platform.pathSeparator}$base$suffix.dxf');
+        final file = File('${dir.path}${Platform.pathSeparator}$base$suffix.dxf');
         try {
           await file.create(exclusive: true);
         } on PathExistsException {
@@ -414,30 +309,14 @@ class ExportService {
         final normalized = targetPath.replaceAll('/', '\\');
         final file = File(normalized);
         if (await file.exists()) {
-          await Process.start(
-            'explorer.exe',
-            ['/select,', normalized],
-            mode: ProcessStartMode.detached,
-          );
+          await Process.start('explorer.exe', ['/select,', normalized], mode: ProcessStartMode.detached);
         } else {
-          await Process.start(
-            'explorer.exe',
-            [file.parent.path],
-            mode: ProcessStartMode.detached,
-          );
+          await Process.start('explorer.exe', [file.parent.path], mode: ProcessStartMode.detached);
         }
       } else if (Platform.isMacOS) {
-        await Process.start(
-          'open',
-          [File(targetPath).parent.path],
-          mode: ProcessStartMode.detached,
-        );
+        await Process.start('open', [File(targetPath).parent.path], mode: ProcessStartMode.detached);
       } else if (Platform.isLinux) {
-        await Process.start(
-          'xdg-open',
-          [File(targetPath).parent.path],
-          mode: ProcessStartMode.detached,
-        );
+        await Process.start('xdg-open', [File(targetPath).parent.path], mode: ProcessStartMode.detached);
       }
     } catch (_) {
       // 打不开就算了，路径已显示在底部提示里。
@@ -452,15 +331,12 @@ class ExportService {
     return [
       ...t.rows,
       const <String>[],
-      for (final n in t.notes) [n],
+      for (final n in t.notes) [n]
     ];
   }
 
   static String csvField(String s) {
-    final needsQuote = s.contains(',') ||
-        s.contains('"') ||
-        s.contains('\n') ||
-        s.contains('\r');
+    final needsQuote = s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r');
     if (!needsQuote) return s;
     return '"${s.replaceAll('"', '""')}"';
   }
@@ -521,12 +397,8 @@ class ExportService {
           final x = double.tryParse(row[xCol].trim());
           final y = double.tryParse(row[yCol].trim());
           if (x == null || y == null || !x.isFinite || !y.isFinite) continue;
-          final z = (zCol >= 0 && zCol < row.length)
-              ? double.tryParse(row[zCol].trim())
-              : null;
-          final name = (nameCol >= 0 && nameCol < row.length)
-              ? row[nameCol].trim()
-              : 'P$r';
+          final z = (zCol >= 0 && zCol < row.length) ? double.tryParse(row[zCol].trim()) : null;
+          final name = (nameCol >= 0 && nameCol < row.length) ? row[nameCol].trim() : 'P$r';
           points.add(DxfExportPoint(name: name, x: x, y: y, z: z));
         }
       }
@@ -589,13 +461,11 @@ class ExportService {
     sb.writeln(t.title);
     sb.writeln('=' * _width(t.title));
 
-    bool isBlankRow(List<String> row) =>
-        row.isEmpty || row.every((cell) => cell.trim().isEmpty);
+    bool isBlankRow(List<String> row) => row.isEmpty || row.every((cell) => cell.trim().isEmpty);
 
     bool isSingleColumnBanner(List<String> row) {
       if (row.length <= 1) return true;
-      return row.first.trim().isNotEmpty &&
-          row.skip(1).every((cell) => cell.trim().isEmpty);
+      return row.first.trim().isNotEmpty && row.skip(1).every((cell) => cell.trim().isEmpty);
     }
 
     var idx = 0;
@@ -614,9 +484,7 @@ class ExportService {
       // 同一连续多列表格区段独立计算列宽，避免单列标题行把首列撑宽错位。
       final blockStart = idx;
       final widths = <int, int>{};
-      while (idx < t.rows.length &&
-          !isBlankRow(t.rows[idx]) &&
-          !isSingleColumnBanner(t.rows[idx])) {
+      while (idx < t.rows.length && !isBlankRow(t.rows[idx]) && !isSingleColumnBanner(t.rows[idx])) {
         final r = t.rows[idx];
         for (var c = 0; c < r.length; c++) {
           final w = _width(r[c]);
@@ -625,9 +493,7 @@ class ExportService {
         idx++;
       }
       final blockCount = idx - blockStart;
-      final colCount = widths.isEmpty
-          ? 0
-          : widths.keys.reduce((a, b) => a > b ? a : b) + 1;
+      final colCount = widths.isEmpty ? 0 : widths.keys.reduce((a, b) => a > b ? a : b) + 1;
       for (var r = blockStart; r < idx; r++) {
         final cells = t.rows[r];
         final line = StringBuffer();

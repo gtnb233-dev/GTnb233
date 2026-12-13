@@ -143,14 +143,24 @@ void main() {
     expect(size.height, 62);
     expect(size.width, 400 - 14 - 14);
 
-    final scheme = Theme.of(tester.element(find.byType(GlassNavBar))).colorScheme;
-    final indicator = tester.widget<DecoratedBox>(
+    // 静止态不叠加突兀的悬浮玻璃边框层；点按第 0 帧立刻浮现带渐变与亮边的液态玻璃水滴。
+    final restingIndicator = tester.widget<DecoratedBox>(
       find.byKey(SlidingBottomNav.indicatorKey),
     );
-    final decoration = indicator.decoration as BoxDecoration;
-    final gradient = decoration.gradient! as LinearGradient;
-    expect(gradient.colors[1], scheme.secondaryContainer.withValues(alpha: 0.62));
-    expect(decoration.border, isNotNull);
+    final restingDecoration = restingIndicator.decoration as BoxDecoration;
+    expect(restingDecoration.border, isNull);
+    expect(restingDecoration.gradient, isNull);
+
+    final press = await tester.startGesture(tester.getCenter(find.text('设置')));
+    await tester.pump();
+    final activeIndicator = tester.widget<DecoratedBox>(
+      find.byKey(SlidingBottomNav.indicatorKey),
+    );
+    final activeDecoration = activeIndicator.decoration as BoxDecoration;
+    expect(activeDecoration.gradient, isA<LinearGradient>());
+    expect(activeDecoration.border, isNotNull);
+    await press.up();
+    await tester.pumpAndSettle();
 
     // 整块可点：点文字就能切页。
     await tester.tap(find.text('设置'));

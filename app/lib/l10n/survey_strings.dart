@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -11,11 +10,6 @@ import 'tool_messages_en.dart';
 enum AppLanguage {
   chinese('中文（简体）', Locale('zh', 'CN')),
   english('English', Locale('en')),
-  shona('ChiShona', Locale('sn', 'ZW')),
-  ndebele('isiNdebele', Locale('nd', 'ZW')),
-  french('Français', Locale('fr')),
-  portuguese('Português', Locale('pt')),
-  spanish('Español', Locale('es')),
   system(null, null);
 
   const AppLanguage(this.nativeName, this.locale);
@@ -25,7 +19,7 @@ enum AppLanguage {
 
   static final supportedLocales = [
     for (final language in values)
-      if (language.locale case final locale?) locale,
+      if (language.locale case final locale?) locale
   ];
 
   static AppLanguage fromPreference(String? value) {
@@ -45,8 +39,7 @@ enum AppLanguage {
   }
 }
 
-/// Text belonging to the app. Framework controls fall back to UK English for
-/// Zimbabwean languages absent from Flutter's framework translations.
+/// Bilingual (Simplified Chinese + English) localization service.
 class SurveyStrings {
   const SurveyStrings(this.languageCode);
 
@@ -56,96 +49,49 @@ class SurveyStrings {
     _SurveyStringsDelegate(),
     GlobalMaterialLocalizations.delegate,
     GlobalWidgetsLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    _ZimbabweFrameworkFallback<MaterialLocalizations>(
-      GlobalMaterialLocalizations.delegate,
-    ),
-    _ZimbabweFrameworkFallback<WidgetsLocalizations>(
-      GlobalWidgetsLocalizations.delegate,
-    ),
-    _ZimbabweFrameworkFallback<CupertinoLocalizations>(
-      GlobalCupertinoLocalizations.delegate,
-    ),
+    GlobalCupertinoLocalizations.delegate
   ];
 
-  static SurveyStrings of(BuildContext context) =>
-      Localizations.of<SurveyStrings>(context, SurveyStrings) ??
-      const SurveyStrings('zh');
+  static SurveyStrings of(BuildContext context) => Localizations.of<SurveyStrings>(context, SurveyStrings) ?? const SurveyStrings('zh');
 
   String translate(String source, [Map<String, Object> arguments = const {}]) {
-    final message = languageCode == 'zh'
-        ? source
-        : regionalMessages[languageCode]?[source] ??
-            localizedSurveyTerm(languageCode, source) ??
-            englishMessages[source] ??
-            toolEnglishMessages[source] ??
-            _translateDynamic(source);
+    final message = languageCode == 'zh' ? source : surveyTerms[source] ?? englishMessages[source] ?? toolEnglishMessages[source] ?? _translateDynamic(source);
     return _interpolate(message, arguments);
   }
 
-  /// Formats a structured [SurveyErrorCode] (by enum `.name` or code string).
-  ///
-  /// When [languageCode] is `'zh'`, returns [fallback] (usually the
-  /// Chinese `defaultMessage` from `survey_core`) if provided. Otherwise looks
-  /// up [errorEnglishMessages] first, then falls back to `translate(fallback)`
-  /// or [code].
-  String trError(
-    String code, [
-    Map<String, Object> arguments = const {},
-    String? fallback,
-  ]) {
+  String trError(String code, [Map<String, Object> arguments = const {}, String? fallback]) {
     if (languageCode == 'zh') {
       return _interpolate(fallback ?? code, arguments);
     }
     final template = errorEnglishMessages[code];
-    if (template != null) {
-      return _interpolate(template, arguments);
-    }
-    if (fallback != null) {
-      return translate(fallback, arguments);
-    }
+    if (template != null) return _interpolate(template, arguments);
+    if (fallback != null) return translate(fallback, arguments);
     return code;
   }
 
   String _interpolate(String message, Map<String, Object> arguments) {
     if (arguments.isEmpty) return message;
-    return message.replaceAllMapped(
-      _argument,
-      (match) => arguments[match[1]]?.toString() ?? match[0]!,
-    );
+    return message.replaceAllMapped(_argument, (match) => arguments[match[1]]?.toString() ?? match[0]!);
   }
 
   String _translateDynamic(String source) {
-    if (source.startsWith('已保存 ')) {
-      return 'Saved ${source.substring(4)}';
-    }
+    if (source.startsWith('已保存 ')) return 'Saved ${source.substring(4)}';
     if (source.startsWith('占用 ') && source.endsWith('%')) {
       return '${source.substring(3)} used';
     }
     if (source.startsWith('超限 ') && source.endsWith('%')) {
       return '${source.substring(3)} over';
     }
-    if (source.startsWith('限差 ')) {
-      return 'Limit ${source.substring(3)}';
-    }
-    if (source.startsWith('限值 ')) {
-      return 'Limit ${source.substring(3)}';
-    }
+    if (source.startsWith('限差 ')) return 'Limit ${source.substring(3)}';
+    if (source.startsWith('限值 ')) return 'Limit ${source.substring(3)}';
     if (source.startsWith('教程 · ')) {
-      final rest = source.substring(5);
-      return 'Guide · ${translate(rest)}';
+      return 'Guide · ${translate(source.substring(5))}';
     }
     if (source.startsWith('X(北) ') && source.contains(' · Y(东) ')) {
-      return source
-          .replaceFirst('X(北) ', 'X(N) ')
-          .replaceFirst(' · Y(东) ', ' · Y(E) ');
+      return source.replaceFirst('X(北) ', 'X(N) ').replaceFirst(' · Y(东) ', ' · Y(E) ');
     }
     if (source.startsWith('判定：')) {
-      return source
-          .replaceFirst('判定：', 'Mode: ')
-          .replaceAll('内角和', 'Interior angles')
-          .replaceAll('外角和', 'Exterior angles')
-          .replaceAll('自动', 'Auto');
+      return source.replaceFirst('判定：', 'Mode: ').replaceAll('内角和', 'Interior angles').replaceAll('外角和', 'Exterior angles').replaceAll('自动', 'Auto');
     }
     if (source.contains('推算，角度闭合差按角数平均改正，坐标闭合差')) {
       final angle = source.startsWith('按左角') ? 'left angles' : 'right angles';
@@ -171,51 +117,27 @@ class SurveyStrings {
 class _SurveyStringsDelegate extends LocalizationsDelegate<SurveyStrings> {
   const _SurveyStringsDelegate();
 
-  static const _supportedCodes = {'zh', 'en', 'sn', 'nd', 'fr', 'pt', 'es'};
+  static const _supportedCodes = {'zh', 'en'};
 
   @override
-  bool isSupported(Locale locale) =>
-      _supportedCodes.contains(locale.languageCode);
+  bool isSupported(Locale locale) => _supportedCodes.contains(locale.languageCode);
 
   @override
-  Future<SurveyStrings> load(Locale locale) =>
-      SynchronousFuture(SurveyStrings(locale.languageCode));
+  Future<SurveyStrings> load(Locale locale) => SynchronousFuture(SurveyStrings(locale.languageCode));
 
   @override
   bool shouldReload(_SurveyStringsDelegate old) => false;
 }
 
-class _ZimbabweFrameworkFallback<T> extends LocalizationsDelegate<T> {
-  const _ZimbabweFrameworkFallback(this.delegate);
-  final LocalizationsDelegate<T> delegate;
-
-  @override
-  bool isSupported(Locale locale) =>
-      locale.languageCode == 'sn' || locale.languageCode == 'nd';
-
-  @override
-  Future<T> load(Locale locale) => delegate.load(const Locale('en', 'GB'));
-
-  @override
-  bool shouldReload(_ZimbabweFrameworkFallback<T> old) => false;
-}
-
 extension TranslatedContext on BuildContext {
-  String tr(String source, [Map<String, Object> arguments = const {}]) =>
-      SurveyStrings.of(this).translate(source, arguments);
+  String tr(String source, [Map<String, Object> arguments = const {}]) => SurveyStrings.of(this).translate(source, arguments);
 
-  String trError(
-    String code, [
-    Map<String, Object> arguments = const {},
-    String? fallback,
-  ]) =>
-      SurveyStrings.of(this).trError(code, arguments, fallback);
+  String trError(String code, [Map<String, Object> arguments = const {}, String? fallback]) => SurveyStrings.of(this).trError(code, arguments, fallback);
 }
 
 /// Allows static text to keep a const widget tree while the locale changes.
 class LocalText extends StatelessWidget {
-  const LocalText(this.source,
-      {super.key, this.style, this.maxLines, this.overflow});
+  const LocalText(this.source, {super.key, this.style, this.maxLines, this.overflow});
 
   final String source;
   final TextStyle? style;
@@ -223,6 +145,5 @@ class LocalText extends StatelessWidget {
   final TextOverflow? overflow;
 
   @override
-  Widget build(BuildContext context) => Text(context.tr(source),
-      style: style, maxLines: maxLines, overflow: overflow);
+  Widget build(BuildContext context) => Text(context.tr(source), style: style, maxLines: maxLines, overflow: overflow);
 }

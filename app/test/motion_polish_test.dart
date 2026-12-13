@@ -77,10 +77,15 @@ void main() {
 
     await tester.tap(find.text('Show Toast'));
     await tester.pump();
-    final fade = tester.widget<FadeTransition>(
-      find.ancestor(of: toastFinder, matching: find.byType(FadeTransition)).first,
+    final innerOpacity = tester.widget<Opacity>(
+      find.descendant(of: toastFinder, matching: find.byType(Opacity)).first,
     );
-    expect(fade.opacity.value, 1.0);
+    expect(innerOpacity.opacity, 1.0);
+    // 液态玻璃开启时不得在 BackdropFilter 外层包裹 FadeTransition（避免 Skia saveLayer 隔断背景模糊）。
+    expect(
+      find.ancestor(of: toastFinder, matching: find.byType(FadeTransition)),
+      findsNothing,
+    );
     SurveyToast.dismiss();
     await tester.pumpAndSettle();
   });

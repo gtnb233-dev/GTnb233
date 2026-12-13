@@ -14,8 +14,7 @@ class Monet {
 
   /// System accent color; returns `null` when unavailable.
   static Future<Color?> systemAccent() async {
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.windows) {
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.windows) {
       return null;
     }
     final value = await NativeWindowBridge.accentColor();

@@ -11,6 +11,7 @@ export 'overlays.dart';
 export 'results.dart';
 export 'survey_charts.dart';
 export 'table_input.dart';
+export 'tool_workspace_kit.dart';
 export 'touch_keypad_bar.dart';
 export 'visual_widgets.dart';
 export 'wide_table.dart';

@@ -1,34 +1,27 @@
 part of 'live_plot.dart';
 
 class _PlotViewport {
-  _PlotViewport(this.range, this.size, this.northUp)
-      : scale = size.shortestSide / range.span;
+  _PlotViewport(this.range, this.size, this.northUp) : scale = size.shortestSide / range.span;
   final PlotRange range;
   final Size size;
   final bool northUp;
   final double scale;
   Offset screen(double x, double y) {
     final dx = (x - range.centerX) * scale, dy = (y - range.centerY) * scale;
-    return northUp
-        ? Offset(size.width / 2 + dy, size.height / 2 - dx)
-        : Offset(size.width / 2 + dx, size.height / 2 - dy);
+    return northUp ? Offset(size.width / 2 + dy, size.height / 2 - dx) : Offset(size.width / 2 + dx, size.height / 2 - dy);
   }
 
   Offset data(Offset local) {
-    final dx = (local.dx - size.width / 2) / scale,
-        dy = (size.height / 2 - local.dy) / scale;
-    return Offset(range.centerX + (northUp ? dy : dx),
-        range.centerY + (northUp ? dx : dy));
+    final dx = (local.dx - size.width / 2) / scale, dy = (size.height / 2 - local.dy) / scale;
+    return Offset(range.centerX + (northUp ? dy : dx), range.centerY + (northUp ? dx : dy));
   }
 
-  Rect world(Rect clip) =>
-      Rect.fromPoints(data(clip.topLeft), data(clip.bottomRight));
+  Rect world(Rect clip) => Rect.fromPoints(data(clip.topLeft), data(clip.bottomRight));
 }
 
 // 仅在坐标改变时建立索引。工作 isolate 不接收 Widget、颜色或原生绘图对象。
 class _PointGrid {
-  _PointGrid(Float64List xy)
-      : side = math.sqrt(xy.length / 16).ceil().clamp(1, 256) {
+  _PointGrid(Float64List xy) : side = math.sqrt(xy.length / 16).ceil().clamp(1, 256) {
     for (var i = 0; i < xy.length; i += 2) {
       minX = math.min(minX, xy[i]);
       maxX = math.max(maxX, xy[i]);
@@ -40,22 +33,15 @@ class _PointGrid {
     }
   }
   final int side;
-  double minX = double.infinity,
-      minY = double.infinity,
-      maxX = double.negativeInfinity,
-      maxY = double.negativeInfinity;
+  double minX = double.infinity, minY = double.infinity, maxX = double.negativeInfinity, maxY = double.negativeInfinity;
   final bins = <int, List<int>>{};
-  int _bin(double v, double lo, double hi) =>
-      hi <= lo ? 0 : (((v - lo) / (hi - lo)) * side).clamp(0, side - 1).toInt();
+  int _bin(double v, double lo, double hi) => hi <= lo ? 0 : (((v - lo) / (hi - lo)) * side).clamp(0, side - 1).toInt();
   int _x(double v) => _bin(v, minX, maxX);
   int _y(double v) => _bin(v, minY, maxY);
 
   // 全图直接用原顺序，局部视图只访问相交桶。相同距离的命中仍取原始下标最大者。
   List<int>? query(Rect r) {
-    if (r.left <= minX &&
-        r.right >= maxX &&
-        r.top <= minY &&
-        r.bottom >= maxY) {
+    if (r.left <= minX && r.right >= maxX && r.top <= minY && r.bottom >= maxY) {
       return null;
     }
     if (r.right < minX || r.left > maxX || r.bottom < minY || r.top > maxY) {
@@ -72,8 +58,7 @@ class _PointGrid {
     return out;
   }
 
-  static Future<_PointGrid> background(Float64List xy) =>
-      Isolate.run(() => _PointGrid(xy));
+  static Future<_PointGrid> background(Float64List xy) => Isolate.run(() => _PointGrid(xy));
 }
 
 typedef _TextKey = (String, TextStyle, Locale?, TextDirection, TextScaler);
@@ -90,13 +75,7 @@ class _PlotCache {
     }
     misses++;
     if (_texts.length >= 512) _texts.remove(_texts.keys.first)!.dispose();
-    return _texts[key] = TextPainter(
-      text: TextSpan(text: key.$1, style: key.$2),
-      locale: key.$3,
-      textDirection: key.$4,
-      textScaler: key.$5,
-      maxLines: 1,
-    )..layout();
+    return _texts[key] = TextPainter(text: TextSpan(text: key.$1, style: key.$2), locale: key.$3, textDirection: key.$4, textScaler: key.$5, maxLines: 1)..layout();
   }
 
   // 复用路线生长的路径长度，屏幕投影变化后释放旧路径。
@@ -157,8 +136,7 @@ class _LabelGrid {
     return end >= start;
   }
 
-  if (!axis(a.dx, b.dx - a.dx, rect.left, rect.right) ||
-      !axis(a.dy, b.dy - a.dy, rect.top, rect.bottom)) {
+  if (!axis(a.dx, b.dx - a.dx, rect.left, rect.right) || !axis(a.dy, b.dy - a.dy, rect.top, rect.bottom)) {
     return null;
   }
   return (start, end);
@@ -173,6 +151,5 @@ class _LayerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) => plot.paintLayer(canvas, size, layer);
   @override
-  bool shouldRepaint(_LayerPainter old) =>
-      layer != old.layer || plot.changed(old.plot, layer);
+  bool shouldRepaint(_LayerPainter old) => layer != old.layer || plot.changed(old.plot, layer);
 }

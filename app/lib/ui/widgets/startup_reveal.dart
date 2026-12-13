@@ -9,13 +9,7 @@ import 'liquid_glass.dart';
 /// The two phases overlap local data loading without mounting editable pages
 /// before their stores are ready.
 class StartupReveal extends StatefulWidget {
-  const StartupReveal({
-    super.key,
-    required this.ready,
-    required this.skip,
-    required this.child,
-    this.scaleWorkspace = true,
-  });
+  const StartupReveal({super.key, required this.ready, required this.skip, required this.child, this.scaleWorkspace = true});
 
   final Future<void> ready;
   final bool skip;
@@ -26,8 +20,7 @@ class StartupReveal extends StatefulWidget {
   State<StartupReveal> createState() => _StartupRevealState();
 }
 
-class _StartupRevealState extends State<StartupReveal>
-    with SingleTickerProviderStateMixin {
+class _StartupRevealState extends State<StartupReveal> with SingleTickerProviderStateMixin {
   static const _expandEnd = .60;
   late final _motion = AnimationController(vsync: this);
   bool _ready = false;
@@ -46,9 +39,7 @@ class _StartupRevealState extends State<StartupReveal>
       return;
     }
     _scheduled = true;
-    final brightness = WorkspaceHost.isAndroid(context)
-        ? MediaQuery.platformBrightnessOf(context)
-        : Theme.of(context).brightness;
+    final brightness = WorkspaceHost.isAndroid(context) ? MediaQuery.platformBrightnessOf(context) : Theme.of(context).brightness;
     _dark = brightness == Brightness.dark;
     unawaited(_load());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -70,35 +61,21 @@ class _StartupRevealState extends State<StartupReveal>
     try {
       await widget.ready;
     } catch (error, stack) {
-      FlutterError.reportError(FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'Survey GT startup',
-      ));
+      FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'Survey GT startup'));
     }
     if (mounted) setState(() => _ready = true);
   }
 
   Future<void> _play() async {
     try {
-      await _motion
-          .animateTo(
-            _expandEnd,
-            duration: const Duration(milliseconds: 276),
-          )
-          .orCancel;
+      await _motion.animateTo(_expandEnd, duration: const Duration(milliseconds: 276)).orCancel;
       try {
         await widget.ready;
       } catch (_) {
         // The store load already reported this error.
       }
       if (!mounted || _reduced) return;
-      await _motion
-          .animateTo(
-            1,
-            duration: const Duration(milliseconds: 184),
-          )
-          .orCancel;
+      await _motion.animateTo(1, duration: const Duration(milliseconds: 184)).orCancel;
       if (mounted) setState(() => _show = false);
     } on TickerCanceled {
       // System reduced motion or disposal interrupted the reveal.
@@ -114,62 +91,36 @@ class _StartupRevealState extends State<StartupReveal>
   @override
   Widget build(BuildContext context) {
     final animate = _show && !_reduced;
-    final background =
-        _dark ? const Color(0xff141415) : const Color(0xfff7f7f5);
+    final background = _dark ? const Color(0xff141415) : const Color(0xfff7f7f5);
 
     return AnimatedBuilder(
-      animation: _motion,
-      child: _ready ? RepaintBoundary(child: widget.child) : null,
-      builder: (context, workspace) {
-        final t = _motion.value;
-        final reveal = Curves.easeOutCubic.transform(
-          ((t - _expandEnd) / (1 - _expandEnd)).clamp(0.0, 1.0),
-        );
-        return GlassBlurSuspensionScope(
-          suspended: animate,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (!_ready) ColoredBox(color: background),
-              if (workspace != null)
-                IgnorePointer(
-                  ignoring: animate,
-                  child: ExcludeSemantics(
-                    excluding: animate,
-                    child: widget.scaleWorkspace
-                        ? Transform.scale(
-                            scale: animate ? .985 + .015 * reveal : 1,
-                            child: workspace,
-                          )
-                        : workspace,
-                  ),
-                ),
-              if (animate)
-                Opacity(
-                  key: const ValueKey('cold-start-overlay'),
-                  opacity: 1 - reveal,
-                  child: ColoredBox(
-                    color: background,
-                    child: Center(
-                      child: Transform.scale(
-                        scale: 1 + .05 * reveal,
-                        child: CustomPaint(
-                          size: const Size.square(144),
-                          painter: _StartupMark(
-                            dark: _dark,
-                            spread: math.sin(
-                                math.pi * (t / _expandEnd).clamp(0.0, 1.0)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
+        animation: _motion,
+        child: _ready ? RepaintBoundary(child: widget.child) : null,
+        builder: (context, workspace) {
+          final t = _motion.value;
+          final reveal = Curves.easeOutCubic.transform(((t - _expandEnd) / (1 - _expandEnd)).clamp(0.0, 1.0));
+          return GlassBlurSuspensionScope(
+              suspended: animate,
+              child: Stack(fit: StackFit.expand, children: [
+                if (!_ready) ColoredBox(color: background),
+                if (workspace != null)
+                  IgnorePointer(
+                      ignoring: animate,
+                      child: ExcludeSemantics(
+                          excluding: animate, child: widget.scaleWorkspace ? Transform.scale(scale: animate ? .985 + .015 * reveal : 1, child: workspace) : workspace)),
+                if (animate)
+                  Opacity(
+                      key: const ValueKey('cold-start-overlay'),
+                      opacity: 1 - reveal,
+                      child: ColoredBox(
+                          color: background,
+                          child: Center(
+                              child: Transform.scale(
+                                  scale: 1 + .05 * reveal,
+                                  child: CustomPaint(
+                                      size: const Size.square(144), painter: _StartupMark(dark: _dark, spread: math.sin(math.pi * (t / _expandEnd).clamp(0.0, 1.0))))))))
+              ]));
+        });
   }
 }
 
@@ -192,8 +143,7 @@ class _StartupMark extends CustomPainter {
       }
     }
     staff.close();
-    final paint = Paint()
-      ..color = dark ? const Color(0xfff4f4f5) : const Color(0xff18181b);
+    final paint = Paint()..color = dark ? const Color(0xfff4f4f5) : const Color(0xff18181b);
     canvas.save();
     canvas.translate(384, 512);
     canvas.scale(1 + .06 * spread, 1 + .02 * spread);
@@ -207,20 +157,18 @@ class _StartupMark extends CustomPainter {
       canvas.rotate((i < 2 ? -.06 : .06) * spread);
       canvas.scale(1 + .08 * spread);
       canvas.drawPath(
-        Path()
-          ..moveTo(0, 0)
-          ..lineTo(a.dx - 384, a.dy - 512)
-          ..lineTo(b.dx - 384, b.dy - 512)
-          ..close(),
-        paint..color = color,
-      );
+          Path()
+            ..moveTo(0, 0)
+            ..lineTo(a.dx - 384, a.dy - 512)
+            ..lineTo(b.dx - 384, b.dy - 512)
+            ..close(),
+          paint..color = color);
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_StartupMark oldDelegate) =>
-      oldDelegate.dark != dark || oldDelegate.spread != spread;
+  bool shouldRepaint(_StartupMark oldDelegate) => oldDelegate.dark != dark || oldDelegate.spread != spread;
 
   static const _staffPoints = [
     Offset(248, 204),
@@ -262,13 +210,13 @@ class _StartupMark extends CustomPainter {
     Offset(248, 282),
     Offset(284, 282),
     Offset(284, 262),
-    Offset(248, 262),
+    Offset(248, 262)
   ];
 
   static const _wings = [
     (Offset(594, 204), Offset(776, 204), Color(0xfff6ce3c)),
     (Offset(776, 204), Offset(776, 344), Color(0xffe6b825)),
     (Offset(546, 512), Offset(776, 820), Color(0xffee702a)),
-    (Offset(776, 820), Offset(594, 820), Color(0xffd6581b)),
+    (Offset(776, 820), Offset(594, 820), Color(0xffd6581b))
   ];
 }

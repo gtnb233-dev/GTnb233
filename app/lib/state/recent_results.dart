@@ -12,15 +12,8 @@ import 'settings.dart';
 /// 任一计算页产出的临时成果点（坐标单位统一按米存储，与 survey_core / ControlPointStore 一致）。
 @immutable
 class RecentComputedPoint {
-  const RecentComputedPoint({
-    required this.name,
-    required this.xMeters,
-    required this.yMeters,
-    this.hMeters,
-    required this.sourceToolId,
-    required this.sourceLabel,
-    required this.createdAt,
-  });
+  const RecentComputedPoint(
+      {required this.name, required this.xMeters, required this.yMeters, this.hMeters, required this.sourceToolId, required this.sourceLabel, required this.createdAt});
 
   final String name;
   final double xMeters;
@@ -33,10 +26,7 @@ class RecentComputedPoint {
   bool sameCoords(RecentComputedPoint other) =>
       (xMeters - other.xMeters).abs() < 1e-4 &&
       (yMeters - other.yMeters).abs() < 1e-4 &&
-      ((hMeters == null && other.hMeters == null) ||
-          (hMeters != null &&
-              other.hMeters != null &&
-              (hMeters! - other.hMeters!).abs() < 1e-4));
+      ((hMeters == null && other.hMeters == null) || (hMeters != null && other.hMeters != null && (hMeters! - other.hMeters!).abs() < 1e-4));
 }
 
 /// 跨工具「最近计算成果」轻量总线。
@@ -56,25 +46,17 @@ class RecentResultBus extends ChangeNotifier {
   List<RecentComputedPoint> get recentPoints => List.unmodifiable(_recent);
 
   /// 记录刚算出的临时点（自动按坐标去重，最多保留最新 3 条）。
-  void recordPoint({
-    required String name,
-    required double xMeters,
-    required double yMeters,
-    double? hMeters,
-    required String sourceToolId,
-    required String sourceLabel,
-  }) {
+  void recordPoint({required String name, required double xMeters, required double yMeters, double? hMeters, required String sourceToolId, required String sourceLabel}) {
     if (!xMeters.isFinite || !yMeters.isFinite) return;
     final cleanName = name.trim().isEmpty ? 'P' : name.trim();
     final next = RecentComputedPoint(
-      name: cleanName,
-      xMeters: xMeters,
-      yMeters: yMeters,
-      hMeters: hMeters != null && hMeters.isFinite ? hMeters : null,
-      sourceToolId: sourceToolId,
-      sourceLabel: sourceLabel,
-      createdAt: DateTime.now(),
-    );
+        name: cleanName,
+        xMeters: xMeters,
+        yMeters: yMeters,
+        hMeters: hMeters != null && hMeters.isFinite ? hMeters : null,
+        sourceToolId: sourceToolId,
+        sourceLabel: sourceLabel,
+        createdAt: DateTime.now());
     final idx = _recent.indexWhere((p) => p.sameCoords(next));
     if (idx == 0 && _recent.first.name == next.name) return;
     if (idx >= 0) {
@@ -89,14 +71,7 @@ class RecentResultBus extends ChangeNotifier {
 
   /// 暂存待接力到下一工具的成果点，随后跳转到目标工具。
   void stageCarry(RecentComputedPoint point, {required String targetToolId}) {
-    recordPoint(
-      name: point.name,
-      xMeters: point.xMeters,
-      yMeters: point.yMeters,
-      hMeters: point.hMeters,
-      sourceToolId: point.sourceToolId,
-      sourceLabel: point.sourceLabel,
-    );
+    recordPoint(name: point.name, xMeters: point.xMeters, yMeters: point.yMeters, hMeters: point.hMeters, sourceToolId: point.sourceToolId, sourceLabel: point.sourceLabel);
     _pendingCarry = point;
     _pendingTargetToolId = targetToolId;
     notifyListeners();
@@ -119,53 +94,26 @@ class RecentResultBus extends ChangeNotifier {
   }
 
   /// 一键将计算成果点写入控制点库（若同名存在则更新，否则新增）。
-  static Future<bool> saveToControlPoints(
-    BuildContext context,
-    RecentComputedPoint point,
-  ) async {
+  static Future<bool> saveToControlPoints(BuildContext context, RecentComputedPoint point) async {
     final store = ControlPointScope.maybeRead(context);
     if (store == null) return false;
     final existing = store.byName(point.name);
     if (existing != null) {
-      await store.update(
-        existing.copyWith(
-          x: point.xMeters,
-          y: point.yMeters,
-          h: point.hMeters ?? existing.h,
-          note: point.sourceLabel,
-        ),
-      );
+      await store.update(existing.copyWith(x: point.xMeters, y: point.yMeters, h: point.hMeters ?? existing.h, note: point.sourceLabel));
       if (context.mounted) {
-        SurveyToast.success(
-          context,
-          context.tr('已更新控制点 {name}', {'name': point.name}),
-        );
+        SurveyToast.success(context, context.tr('已更新控制点 {name}', {'name': point.name}));
       }
       return true;
     }
-    await store.add(
-      name: point.name,
-      x: point.xMeters,
-      y: point.yMeters,
-      h: point.hMeters,
-      group: '计算成果',
-      note: point.sourceLabel,
-    );
+    await store.add(name: point.name, x: point.xMeters, y: point.yMeters, h: point.hMeters, group: '计算成果', note: point.sourceLabel);
     if (context.mounted) {
-      SurveyToast.success(
-        context,
-        context.tr('已存入控制点库：{name}', {'name': point.name}),
-      );
+      SurveyToast.success(context, context.tr('已存入控制点库：{name}', {'name': point.name}));
     }
     return true;
   }
 
   /// 将成果点带入指定目标工具并跳转。
-  static void carryToTool(
-    BuildContext context, {
-    required RecentComputedPoint point,
-    required String targetToolId,
-  }) {
+  static void carryToTool(BuildContext context, {required RecentComputedPoint point, required String targetToolId}) {
     final bus = RecentResultScope.maybeRead(context);
     bus?.stageCarry(point, targetToolId: targetToolId);
     if (targetToolId == 'resection') {
@@ -192,16 +140,9 @@ class RecentResultBus extends ChangeNotifier {
 
 /// 将 [RecentResultBus] 注入组件树，供各工具页与坐标联想行共享。
 class RecentResultScope extends InheritedNotifier<RecentResultBus> {
-  const RecentResultScope({
-    super.key,
-    required RecentResultBus bus,
-    required super.child,
-  }) : super(notifier: bus);
+  const RecentResultScope({super.key, required RecentResultBus bus, required super.child}) : super(notifier: bus);
 
-  static RecentResultBus? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<RecentResultScope>()?.notifier;
+  static RecentResultBus? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RecentResultScope>()?.notifier;
 
-  static RecentResultBus? maybeRead(BuildContext context) => context
-      .getInheritedWidgetOfExactType<RecentResultScope>()
-      ?.notifier;
+  static RecentResultBus? maybeRead(BuildContext context) => context.getInheritedWidgetOfExactType<RecentResultScope>()?.notifier;
 }

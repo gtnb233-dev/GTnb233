@@ -17,12 +17,7 @@ class LatestCalculation {
     _queued = null;
   }
 
-  void submit<T>({
-    required Future<T> Function() work,
-    required void Function(T) accept,
-    required void Function(Object, StackTrace) onError,
-    bool delayed = false,
-  }) {
+  void submit<T>({required Future<T> Function() work, required void Function(T) accept, required void Function(Object, StackTrace) onError, bool delayed = false}) {
     if (_disposed) return;
     // Invalidate before the debounce interval, including stale failures.
     cancel();

@@ -1,6 +1,103 @@
 /// English translations for calculation tool pages, shared surveying widgets,
 /// tables, tutorials, and plot overlays.
 const toolEnglishMessages = <String, String>{
+  '界面字号': 'Interface font size',
+  '调整应用菜单与正文字号 (12–18 px)': 'Adjust menu and body text size (12–18 px)',
+  '数据与表格字号': 'Data & table font size',
+  '调整坐标、手簿与成果表等宽数字字号 (11–18 px)': 'Adjust monospace numeric font size for tables (11–18 px)',
+  '减少动效': 'Reduce motion',
+  '减少界面过渡动画或匹配系统设置': 'Reduce UI transitions or follow system setting',
+  '开启': 'On',
+  '户外强光对比度': 'Outdoor contrast',
+  '拉高后增强文字与边框反差，适合烈日外业读数': 'Increase text and border contrast for bright sunlight',
+  '分别设置浅色和深色模式': 'Separate light & dark themes',
+  '为浅色与深色模式保留各自独立的配色习惯': 'Keep independent color overrides for light and dark modes',
+  '页面全宽显示': 'Full-width canvas',
+  '在平板横屏与桌面端充分利用宽屏铺满手簿与图表': 'Expand field books and plots across wide screens',
+  '使用指针光标': 'Use pointer cursor',
+  '悬停交互控件时切换为手型指针光标': 'Show pointer hand cursor on interactive controls',
+  '测绘像素小助手': 'Pixel survey badge',
+  '可选悬浮像素测绘仪器徽章，实时指示限差并一键呼出快捷算': 'Optional floating pixel instrument badge showing live tolerance status',
+  '无': 'None',
+  '全站仪': 'Total Station',
+  '水准仪': 'Level',
+  'RTK 流动站': 'RTK Rover',
+  '经纬仪': 'Theodolite',
+  '测绘档案': 'Profile',
+  '存储与备份': 'Storage & Backup',
+  '个人测绘档案与作业热力图': 'Surveyor profile & activity heatmap',
+  '查看 365 天作业热力图、限差合格率并设置导出签字信息': 'View 365-day activity heatmap, pass rate, and report sign-off info',
+  '外业手簿录入自动跳格': 'Auto-advance field entry',
+  '水准 4 位毫米读数及度分秒分/秒满 2 位后自动跳至下一输入框': 'Advance focus after 4-digit mm staff readings or 2-digit DMS parts',
+  '设备存储、归档与导出历史': 'Device storage, archives & export history',
+  '本地存储占用': 'Local storage used',
+  '已归档手簿': 'Archived books',
+  '历史与缓存': 'History & cache',
+  '归档全部活跃手簿': 'Archive all active drafts',
+  '当前活跃 {active} 份 · 已归档 {archived} 份': '{active} active · {archived} archived',
+  '全部归档': 'Archive all',
+  '恢复': 'Restore',
+  '全量工程备份与恢复': 'Full workspace backup & restore',
+  '一键打包/恢复控制点库、手簿草稿、归档、外观与测绘员档案 (.sgtbackup.json)': 'Export or restore control points, drafts, archives, theme, and profile',
+  '导出备份': 'Export backup',
+  '恢复备份': 'Restore backup',
+  '默认导出位置': 'Default export folder',
+  '系统默认下载/文档文件夹': 'System default Downloads / Documents folder',
+  '更改': 'Change',
+  '导出前询问保存位置': 'Ask where to save before export',
+  '每次导出 Excel / CSV / DXF 前弹出保存路径对话框': 'Prompt for save location on every Excel / CSV / DXF export',
+  '导出历史记录': 'Export history',
+  '查看、定位或清理近期导出的成果报表': 'Inspect, locate, or clear recently exported reports',
+  '清空记录': 'Clear',
+  '迷你测绘快捷窗 (Ctrl+Shift+M)': 'Mini quick-calc popup (Ctrl+Shift+M)',
+  '打开快捷窗': 'Open popup',
+  '迷你测绘快捷窗': 'Mini survey quick-calc',
+  '快速算式 · 度分秒 · 两点反算 · 控制点速查': 'Quick expr · DMS · Inverse · Control point lookup',
+  '快算/度分秒': 'Expr / DMS',
+  '两点快反算': 'Quick Inverse',
+  '控制点速查': 'Points',
+  '测绘员 / 观测员': 'Surveyor / Observer',
+  '班组 / 单位': 'Team / Organization',
+  '当前工程名称 / 编号': 'Project name / ID',
+  '常用仪器型号 / 编号': 'Instrument model / SN',
+  '默认复核员': 'Default checker',
+  '保存档案': 'Save profile',
+  '编辑档案': 'Edit profile',
+  '外业测绘员': 'Field Surveyor',
+  '点击右上「编辑档案」完善班组、工程与仪器信息': 'Tap Edit profile to set team, project, and instrument details',
+  '累计计算': 'Total calcs',
+  '累计测站/点': 'Stations / pts',
+  '控制点总数': 'Control pts',
+  '当前连续作业': 'Current streak',
+  '导出成果数': 'Exports',
+  '测绘作业活动热力图': '365-day surveying activity',
+  '每天': 'Daily',
+  '每周': 'Weekly',
+  '累计': 'Cumulative',
+  '作业洞察': 'Insights',
+  '已探索工具数': 'Tools explored',
+  '限差一次性合格率': 'Tolerance pass rate',
+  '最长连续作业': 'Longest streak',
+  '最常用测绘工具': 'Top tools',
+  '暂无记录': 'No data yet',
+  '试改对比': 'Trial diff',
+  '撤销试改': 'Undo edit',
+  '粗差自动定位诊断': 'Automatic blunder diagnosis',
+  '展开明细': 'Details',
+  '各点高程与改正明细': 'Station elevations & corrections',
+  '导线坐标与平差明细': 'Traverse coordinates & adjustments',
+  '逐段改正与高程明细': 'Leg corrections & elevations',
+  '残差与精度明细': 'Residuals & precision breakdown',
+  '主点里程与细部明细': 'Key stations & detail table',
+  '各点成果明细表': 'Point results table',
+  '逐格土方明细表': 'Grid cell volume breakdown',
+  '观测与 2C 明细表': 'Observations & 2C details',
+  '交会计算表与中间量': 'Intersection table & intermediates',
+  '更多要素与增量明细': 'More elements & delta breakdown',
+  '各点残差与转换明细': 'Point residuals & transform table',
+  '逐站读数与检核明细': 'Station reading & check breakdown',
+  '测量班组': 'Survey team',
+  '浏览': 'Browse',
   '最小化窗口': 'Minimize window',
   '最大化窗口': 'Maximize window',
   '还原窗口': 'Restore window',
@@ -45,8 +142,7 @@ const toolEnglishMessages = <String, String>{
   'TXT 文本 (.txt)': 'Text report (.txt)',
   '恢复默认值并清空本页草稿': 'Restore defaults and clear page draft',
   '清空本页草稿？': 'Clear this page draft?',
-  '将恢复默认值并清除本页已保存输入':
-      'This will restore defaults and clear saved inputs on this page.',
+  '将恢复默认值并清除本页已保存输入': 'This will restore defaults and clear saved inputs on this page.',
   '已清空本页草稿': 'Page draft cleared',
   '公式已复制': 'Formula copied',
   '结果已复制': 'Result copied',
@@ -62,8 +158,7 @@ const toolEnglishMessages = <String, String>{
 
   // Input helpers
   '按 度/分/秒 填写，空格或小数点自动跳格': 'Enter D / M / S; press Space or . to advance',
-  '按 整数.小数 填写，空格或小数点自动跳格':
-      'Enter integer.fraction; press Space or . to advance',
+  '按 整数.小数 填写，空格或小数点自动跳格': 'Enter integer.fraction; press Space or . to advance',
   '空格或小数点跳格': 'Space or . to advance',
   '度': 'D',
   '分': 'M',
@@ -81,8 +176,7 @@ const toolEnglishMessages = <String, String>{
   '已知点与起算数据': 'Known & starting data',
   '输入已知起点坐标与起始方位角': 'Enter known starting coordinates and initial azimuth',
   '起始方位角': 'Initial azimuth',
-  '起始方位角快捷选择（可选角 · 起点红线朝正北 0°）':
-      'Quick initial azimuth (optional · red line points due North 0°)',
+  '起始方位角快捷选择（可选角 · 起点红线朝正北 0°）': 'Quick initial azimuth (optional · red line points due North 0°)',
   '0° 正北': '0° North',
   '45° 东北': '45° NE',
   '90° 正东': '90° East',
@@ -91,16 +185,13 @@ const toolEnglishMessages = <String, String>{
   '转折角类型': 'Turn angle type',
   '左角': 'Left angle',
   '右角': 'Right angle',
-  '左角：沿推算方向量取的左侧转折角（默认）':
-      'Left angle: interior/left angle along traverse direction (default)',
-  '右角：沿推算方向量取的右侧转折角':
-      'Right angle: right-side turn angle along traverse direction',
+  '左角：沿推算方向量取的左侧转折角（默认）': 'Left angle: interior/left angle along traverse direction (default)',
+  '右角：沿推算方向量取的右侧转折角': 'Right angle: right-side turn angle along traverse direction',
   '闭合角条件（可选角）': 'Closure angle rule (optional)',
   '自动': 'Auto',
   '内角和': 'Interior sum',
   '外角和': 'Exterior sum',
-  '自动：在多边形内角和与外角和理论值之间就近判定':
-      'Auto: choose closer theoretical sum between interior and exterior',
+  '自动：在多边形内角和与外角和理论值之间就近判定': 'Auto: choose closer theoretical sum between interior and exterior',
   '内角和：强制按 (n−2)×180° 检核（闭合多边形内角）': 'Interior sum: check against (n−2)×180°',
   '外角和：强制按 (n+2)×180° 检核（闭合多边形外角）': 'Exterior sum: check against (n+2)×180°',
   '角度闭合差限差': 'Angular misclosure limit',
@@ -120,8 +211,7 @@ const toolEnglishMessages = <String, String>{
   '按距离': 'By distance',
   '按站数': 'By stations',
   '导线图形': 'Traverse plot',
-  '上北右东；起点红线指正北 N，红弧为起始方位角 α₀，实线为平差后导线，橙虚为闭合差':
-      'North-up East-right; red ray = North N, red arc = α₀, solid = adjusted, amber dashed = misclosure',
+  '上北右东；起点红线指正北 N，红弧为起始方位角 α₀，实线为平差后导线，橙虚为闭合差': 'North-up East-right; red ray = North N, red arc = α₀, solid = adjusted, amber dashed = misclosure',
   '北 N': 'N',
   '水准路线纵断面': 'Levelling profile',
   '精度评定': 'Accuracy assessment',
@@ -262,8 +352,7 @@ const toolEnglishMessages = <String, String>{
   '离线': 'Offline',
   '查找工具': 'Find tools',
   '计算核心引擎': 'Core calculation engine',
-  'SurveyCore · Rust FFI 就绪 (Dart 等价模式)':
-      'SurveyCore · Rust FFI ready (Dart fallback)',
+  'SurveyCore · Rust FFI 就绪 (Dart 等价模式)': 'SurveyCore · Rust FFI ready (Dart fallback)',
   'ControlPointScope 未挂载': 'ControlPointScope not mounted',
   'DraftScope 未挂载': 'DraftScope not mounted',
   'LivePlotScope 未挂载': 'LivePlotScope not mounted',
@@ -277,8 +366,7 @@ const toolEnglishMessages = <String, String>{
   '已保存 {path}': 'Saved {path}',
   '打开文件夹': 'Open folder',
   '导出表格': 'Export sheet',
-  '当前暂无可导出的计算成果，请先完善输入':
-      'No calculation results to export yet; complete the inputs first',
+  '当前暂无可导出的计算成果，请先完善输入': 'No calculation results to export yet; complete the inputs first',
   '暂无可导出的计算成果': 'No calculation results to export',
   '工程测量工具箱': 'Survey GT',
   'CSV 文本': 'CSV text',
@@ -298,10 +386,8 @@ const toolEnglishMessages = <String, String>{
   '添加一行': 'Add row',
   '粘贴批量': 'Paste batch',
   '粘贴矩阵': 'Paste matrix',
-  '剪贴板为空，可切换右上角「文本」直接粘贴':
-      'Clipboard is empty; switch to Text at top-right to paste directly',
-  '剪贴板为空，可切换右上角「文本」直接输入或粘贴':
-      'Clipboard is empty; switch to Text at top-right to type or paste directly',
+  '剪贴板为空，可切换右上角「文本」直接粘贴': 'Clipboard is empty; switch to Text at top-right to paste directly',
+  '剪贴板为空，可切换右上角「文本」直接输入或粘贴': 'Clipboard is empty; switch to Text at top-right to type or paste directly',
   '复制为 CSV（可直接粘贴到 Excel）': 'Copy as CSV (paste directly into Excel)',
   '从剪贴板粘贴': 'Paste from clipboard',
   '清空此框': 'Clear field',
@@ -323,8 +409,7 @@ const toolEnglishMessages = <String, String>{
   // Point names dialog
   '自定义点名（号）': 'Custom point IDs',
   '自定义点名（号）与尺号': 'Custom point & staff IDs',
-  '自定义点号与尺号将同步用于成果表与导出手簿':
-      'Custom point and staff IDs sync to results tables and exported field books',
+  '自定义点号与尺号将同步用于成果表与导出手簿': 'Custom point and staff IDs sync to results tables and exported field books',
   '各站 / 各点编号': 'Station / point IDs',
   '起点名': 'Start point ID',
   '末点闭合起点': 'Close end point to start',
@@ -340,8 +425,7 @@ const toolEnglishMessages = <String, String>{
 
   // Settings & overlay showcase
   '弹出层与反馈组件规范': 'Overlay & feedback components',
-  '区分使用场景：文字提示 / 轻提示 / 警告 / 模态弹窗 / 气泡确认':
-      'Usage guide: Tooltip / Toast / Alert / Modal / Popconfirm',
+  '区分使用场景：文字提示 / 轻提示 / 警告 / 模态弹窗 / 气泡确认': 'Usage guide: Tooltip / Toast / Alert / Modal / Popconfirm',
   '1. Tooltip · 文字提示': '1. Tooltip',
   '2. Toast · 轻提示': '2. Toast',
   '3. Alert · 警告提示': '3. Alert',
@@ -355,8 +439,7 @@ const toolEnglishMessages = <String, String>{
   '悬停 / 长按触发': 'Hover or long-press to trigger',
   '快捷键 Ctrl + K 可打开全局工具速搜': 'Press Ctrl + K to open global tool search',
   '限差公式说明': 'Tolerance formula',
-  '四等水准限差 ±20√L mm；视距差单站 ≤ 5 m，累计 ≤ 10 m。':
-      '4th-order levelling limit ±20√L mm; stadia diff ≤ 5 m per station, ≤ 10 m cumulative.',
+  '四等水准限差 ±20√L mm；视距差单站 ≤ 5 m，累计 ≤ 10 m。': '4th-order levelling limit ±20√L mm; stadia diff ≤ 5 m per station, ≤ 10 m cumulative.',
   '信息 Toast': 'Info toast',
   '成功 Toast': 'Success toast',
   '警告 Toast': 'Warning toast',
@@ -365,48 +448,35 @@ const toolEnglishMessages = <String, String>{
   '已切换输入量级为 厘米 (cm)': 'Input unit switched to centimetres (cm)',
   '请先填满至少一组完整测站': 'Complete at least one full station first',
   '导出失败：无目标写入权限': 'Export failed: no write permission',
-  '底部居中自动消失，计算成功与操作结果统一在底部轻量反馈。':
-      'Auto-dismisses at bottom center for lightweight calculation and action feedback.',
+  '底部居中自动消失，计算成功与操作结果统一在底部轻量反馈。': 'Auto-dismisses at bottom center for lightweight calculation and action feedback.',
   '闭合差超限提醒': 'Misclosure limit warning',
-  '当前路线实测闭合差超出规范限差，请复核前后视黑红面读数。':
-      'Observed route misclosure exceeds specification; verify backsight/foresight black and red readings.',
+  '当前路线实测闭合差超出规范限差，请复核前后视黑红面读数。': 'Observed route misclosure exceeds specification; verify backsight/foresight black and red readings.',
   '重新展示 Alert 横幅': 'Show Alert banner again',
-  '页面内嵌常驻横幅，清晰交代超限原因或参数缺失，可选择关闭。':
-      'Inline banner clearly explaining tolerance violations or missing parameters; dismissible.',
+  '页面内嵌常驻横幅，清晰交代超限原因或参数缺失，可选择关闭。': 'Inline banner clearly explaining tolerance violations or missing parameters; dismissible.',
   '触发确认 Modal': 'Open confirm Modal',
   '模态二次确认示例': 'Modal confirmation example',
   '确认覆盖现有手簿数据？': 'Overwrite existing field book data?',
-  '点击确认后将继续执行不可逆重置动作，点击取消则安全返回。':
-      'Confirm to proceed with this irreversible reset, or Cancel to return safely.',
+  '点击确认后将继续执行不可逆重置动作，点击取消则安全返回。': 'Confirm to proceed with this irreversible reset, or Cancel to return safely.',
   '确认执行': 'Confirm',
   '模态框选择了：确认执行': 'Modal confirmed',
   '模态框已取消': 'Modal cancelled',
-  '居中遮罩阻塞后台操作，用于复杂编辑或不可逆的高危二次确认。':
-      'Centered overlay blocking background interaction for complex edits or irreversible actions.',
+  '居中遮罩阻塞后台操作，用于复杂编辑或不可逆的高危二次确认。': 'Centered overlay blocking background interaction for complex edits or irreversible actions.',
   '测试 Popconfirm': 'Test Popconfirm',
   '删除此测站记录？': 'Delete this station record?',
   '已通过 Popconfirm 确认': 'Confirmed via Popconfirm',
   '就近轻量确认，点击空白处也可取消': 'Lightweight inline confirm; tap outside to cancel',
-  '就近贴附在触发按钮旁进行轻量确认，无需全屏黑幕打断视域。':
-      'Anchored near the trigger button for quick confirmation without a full-screen backdrop.',
+  '就近贴附在触发按钮旁进行轻量确认，无需全屏黑幕打断视域。': 'Anchored near the trigger button for quick confirmation without a full-screen backdrop.',
   '完成预览': 'Preview complete',
 
   // Coordinates, Batch Stakeout, Intersection
-  'ΔX = XB − XA，ΔY = YB − YA；α 自北方向顺时针量取。':
-      'ΔX = XB − XA, ΔY = YB − YA; α is measured clockwise from North.',
-  'X = X0 + D·cosα，Y = Y0 + D·sinα；α 自北方向顺时针量取。':
-      'X = X0 + D·cosα, Y = Y0 + D·sinα; α is measured clockwise from North.',
-  'α = 测站→目标方位角；D = 测站到目标的平距。':
-      'α = station-to-target azimuth; D = horizontal distance.',
-  'β 为自后视方向顺时针转到前视方向的水平角，范围 [0, 360)。':
-      'β is the horizontal angle clockwise from backsight to foresight in [0, 360).',
-  'β 自后视方向顺时针转到目标方向，范围 [0,360)；D 为测站到目标的平距。':
-      'β is clockwise from backsight to target in [0, 360); D is horizontal distance.',
-  '一次定向，批量算出多个目标点的水平角与平距':
-      'Orient once and batch-compute horizontal angles and distances for multiple targets',
+  'ΔX = XB − XA，ΔY = YB − YA；α 自北方向顺时针量取。': 'ΔX = XB − XA, ΔY = YB − YA; α is measured clockwise from North.',
+  'X = X0 + D·cosα，Y = Y0 + D·sinα；α 自北方向顺时针量取。': 'X = X0 + D·cosα, Y = Y0 + D·sinα; α is measured clockwise from North.',
+  'α = 测站→目标方位角；D = 测站到目标的平距。': 'α = station-to-target azimuth; D = horizontal distance.',
+  'β 为自后视方向顺时针转到前视方向的水平角，范围 [0, 360)。': 'β is the horizontal angle clockwise from backsight to foresight in [0, 360).',
+  'β 自后视方向顺时针转到目标方向，范围 [0,360)；D 为测站到目标的平距。': 'β is clockwise from backsight to target in [0, 360); D is horizontal distance.',
+  '一次定向，批量算出多个目标点的水平角与平距': 'Orient once and batch-compute horizontal angles and distances for multiple targets',
   '与测站重合': 'Coincides with station',
-  '与测站重合的目标点标注「与测站重合」，不参与放样。':
-      'Targets coinciding with the station are marked "Coincides with station" and excluded.',
+  '与测站重合的目标点标注「与测站重合」，不参与放样。': 'Targets coinciding with the station are marked "Coincides with station" and excluded.',
   '后视定向': 'Backsight orientation',
   '后视方向': 'Backsight direction',
   '后视方位角': 'Backsight azimuth',
@@ -420,16 +490,13 @@ const toolEnglishMessages = <String, String>{
   '极坐标辐射放样图': 'Polar radial stakeout plot',
   '测站与后视的 X/Y 都要填数字': 'Enter numeric X/Y for both station and backsight',
   '添加目标点': 'Add target',
-  '点击图上目标点可高亮对应放样行并显示转角 β':
-      'Tap a target on the plot to highlight its row and show angle β',
+  '点击图上目标点可高亮对应放样行并显示转角 β': 'Tap a target on the plot to highlight its row and show angle β',
   '点名, X, Y': 'Point, X, Y',
-  '目标点为空：每行一个点，格式「点名, X, Y」或「X Y」':
-      'No targets: one point per line as "Name, X, Y" or "X Y"',
+  '目标点为空：每行一个点，格式「点名, X, Y」或「X Y」': 'No targets: one point per line as "Name, X, Y" or "X Y"',
   '目标点坐标列表': 'Target coordinate list',
   '目标点坐标文本': 'Target coordinate text',
   '目标点批量清单': 'Batch target list',
-  '表格逐格录入（新增行自动生成 P1/P2/P3… 点名），也可右上切换文本粘贴':
-      'Enter in table (new rows auto-name P1/P2/P3…) or switch to Text to paste',
+  '表格逐格录入（新增行自动生成 P1/P2/P3… 点名），也可右上切换文本粘贴': 'Enter in table (new rows auto-name P1/P2/P3…) or switch to Text to paste',
   '计算放样表': 'Compute stakeout table',
   '输入格式提示': 'Input format hint',
   '两点坐标反算略图：': 'Two-point inverse sketch:',
@@ -441,14 +508,10 @@ const toolEnglishMessages = <String, String>{
   '前方交会计算成功': 'Forward intersection calculated',
   '距离交会计算成功': 'Distance intersection calculated',
   '坐标正算（极坐标放样）': 'Forward coordinates (Polar setting out)',
-  '填写 A、B 两点后显示图形（点可直接拖动）':
-      'Enter points A and B to show plot (points are draggable)',
-  '填写 A、B 坐标与 α、β 后显示交会图形':
-      'Enter A, B coordinates and α, β to show intersection plot',
-  '填测站、后视、目标后显示放样图形（可拖动）':
-      'Enter station, backsight, and target to show plot (draggable)',
-  '填起点与方位角/距离后显示推算点位（可拖动）':
-      'Enter start point and azimuth/distance to show plot (draggable)',
+  '填写 A、B 两点后显示图形（点可直接拖动）': 'Enter points A and B to show plot (points are draggable)',
+  '填写 A、B 坐标与 α、β 后显示交会图形': 'Enter A, B coordinates and α, β to show intersection plot',
+  '填测站、后视、目标后显示放样图形（可拖动）': 'Enter station, backsight, and target to show plot (draggable)',
+  '填起点与方位角/距离后显示推算点位（可拖动）': 'Enter start point and azimuth/distance to show plot (draggable)',
   'AP 距离': 'Distance AP',
   'BP 距离': 'Distance BP',
   'α（A 点）': 'α (at A)',
@@ -458,22 +521,17 @@ const toolEnglishMessages = <String, String>{
   '交会角 γ': 'Intersection angle γ',
   '交会角 γ 图形强度': 'Intersection angle γ strength',
   '交会输入提示': 'Intersection input hint',
-  '前方交会按教材表格逐格计算；交会角 γ 宜在 30°–150°':
-      'Forward intersection by textbook table; γ should be 30°–150°',
+  '前方交会按教材表格逐格计算；交会角 γ 宜在 30°–150°': 'Forward intersection by textbook table; γ should be 30°–150°',
   '宜在 30°–150°': 'Recommended 30°–150°',
   '推荐 30°–150°': 'Recommended 30°–150°',
   '（宜在 30°–150°）': '(recommended 30°–150°)',
   'γ 超界，见下方提示': 'γ out of range, see note below',
-  'P 点沿视线方向的误差会被放大，建议换图形强度更好的已知点，':
-      'Error along the line of sight is amplified; choose stronger known points,',
-  '同样会放大横向误差，建议调整已知点。':
-      'also amplifies transverse error; consider adjusting known points.',
+  'P 点沿视线方向的误差会被放大，建议换图形强度更好的已知点，': 'Error along the line of sight is amplified; choose stronger known points,',
+  '同样会放大横向误差，建议调整已知点。': 'also amplifies transverse error; consider adjusting known points.',
   '或改用距离交会。': 'or use distance intersection.',
-  '角度无效：交会角 γ = 180° − α − β 须大于 0.5°，且 α、β 不能取 90°':
-      'Invalid angles: γ = 180° − α − β must exceed 0.5°, and α, β cannot be 90°',
+  '角度无效：交会角 γ = 180° − α − β 须大于 0.5°，且 α、β 不能取 90°': 'Invalid angles: γ = 180° − α − β must exceed 0.5°, and α, β cannot be 90°',
   '请填写 A、B 两点的 X/Y 坐标': 'Enter X/Y coordinates for both A and B',
-  '距离交会有两解，按方位角选择正确一侧':
-      'Distance intersection yields two solutions; select the correct side by azimuth',
+  '距离交会有两解，按方位角选择正确一侧': 'Distance intersection yields two solutions; select the correct side by azimuth',
   '距离交会解': 'Distance intersection solutions',
   '可能的点位': 'Possible locations',
   '无解': 'No solution',
@@ -488,8 +546,7 @@ const toolEnglishMessages = <String, String>{
   '计算 P 点': 'Calculate point P',
 
   // Traverse, Leveling, Four-order leveling, Precision
-  '附合导线：按方位角条件检核，无内角和/外角和判定':
-      'Connecting traverse: checked by azimuth condition (no interior/exterior sum rule)',
+  '附合导线：按方位角条件检核，无内角和/外角和判定': 'Connecting traverse: checked by azimuth condition (no interior/exterior sum rule)',
   '90 30 15 或 90.30.15': '90 30 15 or 90.30.15',
   '90.5 或 90 30 00': '90.5 or 90 30 00',
   'fβ（限差）': 'fβ (limit)',
@@ -498,20 +555,15 @@ const toolEnglishMessages = <String, String>{
   '四等 ±20√L': '4th-order ±20√L',
   '山地 ±25√L': 'Mountain ±25√L',
   '图根 ±40√L': 'Control ±40√L',
-  '三等 ±12√L · 四等 ±20√L · 图根 ±40√L（mm）':
-      'Order III ±12√L · Order IV ±20√L · Control ±40√L (mm)',
-  '上下丝求视距、K+黑−红检核、高差中数；超限行标红并给出原因':
-      'Stadia from upper/lower hairs, K+black−red check, mean ΔH; violations highlighted in red',
+  '三等 ±12√L · 四等 ±20√L · 图根 ±40√L（mm）': 'Order III ±12√L · Order IV ±20√L · Control ±40√L (mm)',
+  '上下丝求视距、K+黑−红检核、高差中数；超限行标红并给出原因': 'Stadia from upper/lower hairs, K+black−red check, mean ΔH; violations highlighted in red',
   '中误差 m': 'RMS error m',
-  '中误差 m = √(Σvv/(n−1))；相对中误差 = 观测值/中误差 取倒数（1/N）。':
-      'm = √(Σvv/(n−1)); relative error = 1 / (mean / m).',
+  '中误差 m = √(Σvv/(n−1))；相对中误差 = 观测值/中误差 取倒数（1/N）。': 'm = √(Σvv/(n−1)); relative error = 1 / (mean / m).',
   '全长相对闭合差': 'Relative linear misclosure',
   '相对闭合差': 'Relative misclosure',
   '相对中误差': 'Relative RMS error',
-  '列与教材一致；末点没有后续边，右侧几列留空':
-      'Columns match textbook; trailing columns are blank for the final point',
-  '单位千米（km），用于配赋权与 √L 限差':
-      'In kilometres (km), used for weights and √L tolerance',
+  '列与教材一致；末点没有后续边，右侧几列留空': 'Columns match textbook; trailing columns are blank for the final point',
+  '单位千米（km），用于配赋权与 √L 限差': 'In kilometres (km), used for weights and √L tolerance',
   '参数不合法，无法平差': 'Invalid parameters; cannot adjust',
   '各测段长度（每行一个，km）': 'Segment lengths (one per line, km)',
   '四等双面尺记录': '4th-order double-face log',
@@ -520,12 +572,9 @@ const toolEnglishMessages = <String, String>{
   '等级水准': 'Order levelling',
   '等级水准平差': 'Order levelling adjustment',
   '水准平差': 'Levelling adjustment',
-  '填写残差 v 则直接按 v 计算；填写重复观测值时先求算术平均值再计算残差 v。':
-      'Enter residuals v directly, or enter repeated observations to compute the mean and residuals.',
-  '复制导线成果 CSV（点号/X/Y/边长/方位角/ΔX/ΔY）':
-      'Copy traverse CSV (Point/X/Y/Length/Azimuth/ΔX/ΔY)',
-  '复制水准成果 CSV（段号/距离/观测高差/改正数/改正后高差/高程）':
-      'Copy levelling CSV (Seg/Dist/Obs ΔH/Corr/Adj ΔH/Elev)',
+  '填写残差 v 则直接按 v 计算；填写重复观测值时先求算术平均值再计算残差 v。': 'Enter residuals v directly, or enter repeated observations to compute the mean and residuals.',
+  '复制导线成果 CSV（点号/X/Y/边长/方位角/ΔX/ΔY）': 'Copy traverse CSV (Point/X/Y/Length/Azimuth/ΔX/ΔY)',
+  '复制水准成果 CSV（段号/距离/观测高差/改正数/改正后高差/高程）': 'Copy levelling CSV (Seg/Dist/Obs ΔH/Corr/Adj ΔH/Elev)',
   '导线平差计算成功': 'Traverse adjustment complete',
   '水准平差计算成功': 'Levelling adjustment complete',
   '精度评定计算成功': 'Accuracy assessment complete',
@@ -540,22 +589,15 @@ const toolEnglishMessages = <String, String>{
   '水准闭合差超限': 'Levelling misclosure exceeds limit',
   '平均值': 'Mean',
   '平差计算': 'Adjust',
-  '强制按多边形内角和理论值 Σβ理 = (n − 2)·180° 检核':
-      'Check against polygon interior sum Σβ = (n − 2)·180°',
-  '强制按多边形外角和理论值 Σβ理 = (n + 2)·180° 检核':
-      'Check against polygon exterior sum Σβ = (n + 2)·180°',
-  '自动：在多边形内角和与外角和理论值之间择近判定':
-      'Auto: choose closer sum between interior and exterior polygon angles',
-  '按 v = 观测值 − 平均值，中误差 m = √(Σvv/(n−1))':
-      'v = observation − mean; m = √(Σvv/(n−1))',
+  '强制按多边形内角和理论值 Σβ理 = (n − 2)·180° 检核': 'Check against polygon interior sum Σβ = (n − 2)·180°',
+  '强制按多边形外角和理论值 Σβ理 = (n + 2)·180° 检核': 'Check against polygon exterior sum Σβ = (n + 2)·180°',
+  '自动：在多边形内角和与外角和理论值之间择近判定': 'Auto: choose closer sum between interior and exterior polygon angles',
+  '按 v = 观测值 − 平均值，中误差 m = √(Σvv/(n−1))': 'v = observation − mean; m = √(Σvv/(n−1))',
   '按坐标分量': 'By ΔX / ΔY',
-  '按坐标分量：vx = −fx·|Δx|/Σ|Δx|，vy 同理':
-      'By component: vx = −fx·|Δx|/Σ|Δx|, vy similarly',
+  '按坐标分量：vx = −fx·|Δx|/Σ|Δx|，vy 同理': 'By component: vx = −fx·|Δx|/Σ|Δx|, vy similarly',
   '按边长：v = −f·D/ΣD': 'By length: v = −f·D/ΣD',
-  '推算公式：α前 = α后 + β左 + 180°（结果超 360° 减 360°）':
-      'α_next = α_prev + β_left + 180° (mod 360°)',
-  '推算公式：α前 = α后 − β右 + 180°（结果小于 0° 加 360°）':
-      'α_next = α_prev − β_right + 180° (mod 360°)',
+  '推算公式：α前 = α后 + β左 + 180°（结果超 360° 减 360°）': 'α_next = α_prev + β_left + 180° (mod 360°)',
+  '推算公式：α前 = α后 − β右 + 180°（结果小于 0° 加 360°）': 'α_next = α_prev − β_right + 180° (mod 360°)',
   '改正后 Δx/Δy': 'Adjusted Δx/Δy',
   '改正后角': 'Adjusted angle',
   '改正数 vΔx/vΔy': 'Corr vΔx/vΔy',
@@ -563,12 +605,10 @@ const toolEnglishMessages = <String, String>{
   '边长(m)': 'Length (m)',
   '改正后高差(m)': 'Adj. ΔH (m)',
   '改正后高差与高程': 'Adjusted ΔH & elevations',
-  '改正数 vΔx/vΔy = 改正后增量 − 原增量；改正后列即平差后坐标增量。':
-      'vΔx/vΔy = adjusted increment − raw increment.',
+  '改正数 vΔx/vΔy = 改正后增量 − 原增量；改正后列即平差后坐标增量。': 'vΔx/vΔy = adjusted increment − raw increment.',
   '改正数(mm)': 'Corr (mm)',
   '改正数已按 mm 输出，末行为终点合计': 'Corrections in mm; final row shows route totals',
-  '改正数按测段距离成比例分配（mm）。':
-      'Corrections distributed proportionally to segment distances (mm).',
+  '改正数按测段距离成比例分配（mm）。': 'Corrections distributed proportionally to segment distances (mm).',
   '数字 1, 2, 3…': 'Numbers 1, 2, 3…',
   '方位角(度分秒)': 'Azimuth (DMS)',
   '最大残差': 'Max residual',
@@ -576,14 +616,10 @@ const toolEnglishMessages = <String, String>{
   '残差 v 列表': 'Residual v list',
   '残差序列': 'Residual series',
   '段号': 'Seg',
-  '每行一个值，可填残差，也可填观测值（自动去均值）':
-      'One value per line: residuals or repeated observations (auto-centered)',
-  '每行一角，支持空格(90 30 15)、小数点(90.30.15)或 90.3015':
-      'One angle per line: 90 30 15, 90.30.15, or 90.3015',
-  '每行对应一个测段；高差正升负降，测段长单位 km（用于配赋与 √L 限差）':
-      'One segment per line; +ΔH rises, −ΔH falls; length in km',
-  '每行或逗号分隔一条高差（正为上升，负为下降）':
-      'One ΔH per line or comma-separated (+ rises, − falls)',
+  '每行一个值，可填残差，也可填观测值（自动去均值）': 'One value per line: residuals or repeated observations (auto-centered)',
+  '每行一角，支持空格(90 30 15)、小数点(90.30.15)或 90.3015': 'One angle per line: 90 30 15, 90.30.15, or 90.3015',
+  '每行对应一个测段；高差正升负降，测段长单位 km（用于配赋与 √L 限差）': 'One segment per line; +ΔH rises, −ΔH falls; length in km',
+  '每行或逗号分隔一条高差（正为上升，负为下降）': 'One ΔH per line or comma-separated (+ rises, − falls)',
   '测段观测': 'Segment obs.',
   '测段观测表（高差 + 距离）': 'Segment observations (ΔH + dist)',
   '添加残差': 'Add residual',
@@ -594,12 +630,9 @@ const toolEnglishMessages = <String, String>{
   '观测个数 n': 'Observations n',
   '观测高差(m)': 'Obs. ΔH (m)',
   '观测高差总和': 'Sum of obs. ΔH',
-  '角度闭合差按角数平均改正，坐标闭合差按边长或增量比例配赋。':
-      'Angular misclosure distributed equally; coordinate misclosure by length or ΔX/ΔY.',
-  '设置已知起终点高程与规范限差系数':
-      'Set known start/end elevations and tolerance coefficient',
-  '设置起点高程与规范限差系数（闭合路线终点同起点）':
-      'Set start elevation and tolerance coefficient (closed loop returns to start)',
+  '角度闭合差按角数平均改正，坐标闭合差按边长或增量比例配赋。': 'Angular misclosure distributed equally; coordinate misclosure by length or ΔX/ΔY.',
+  '设置已知起终点高程与规范限差系数': 'Set known start/end elevations and tolerance coefficient',
+  '设置起点高程与规范限差系数（闭合路线终点同起点）': 'Set start elevation and tolerance coefficient (closed loop returns to start)',
   '评定结果': 'Assessment',
   '请填写起点坐标': 'Enter starting coordinates',
   '请填写起点高程': 'Enter starting elevation',
@@ -612,26 +645,19 @@ const toolEnglishMessages = <String, String>{
   '输入起算起点与终点坐标、起算边与终边方位角': 'Enter start/end coordinates and start/end azimuths',
   '长度 L (km)': 'Length L (km)',
   '闭合导线边数 = 转折角数': 'Closed traverse: sides = turn angles',
-  '闭合导线：边数 = 转折角数；支持 90 30 15、90.30.15 或 90.3015':
-      'Closed traverse: sides = angles; supports 90 30 15, 90.30.15, or 90.3015',
-  '闭合差分配：v = −f·D/ΣD（按边长成比例）':
-      'Distribution: v = −f·D/ΣD (proportional to side length)',
-  '闭合差分配：vx = −fx·|Δx|/Σ|Δx|、vy = −fy·|Δy|/Σ|Δy|（按坐标增量成比例）':
-      'Distribution: vx = −fx·|Δx|/Σ|Δx|, vy = −fy·|Δy|/Σ|Δy|',
-  '闭合差按测段距离成比例分配，限差按 ±系数·√L 评定':
-      'Misclosure distributed by segment distance; tolerance ±k·√L',
+  '闭合导线：边数 = 转折角数；支持 90 30 15、90.30.15 或 90.3015': 'Closed traverse: sides = angles; supports 90 30 15, 90.30.15, or 90.3015',
+  '闭合差分配：v = −f·D/ΣD（按边长成比例）': 'Distribution: v = −f·D/ΣD (proportional to side length)',
+  '闭合差分配：vx = −fx·|Δx|/Σ|Δx|、vy = −fy·|Δy|/Σ|Δy|（按坐标增量成比例）': 'Distribution: vx = −fx·|Δx|/Σ|Δx|, vy = −fy·|Δy|/Σ|Δy|',
+  '闭合差按测段距离成比例分配，限差按 ±系数·√L 评定': 'Misclosure distributed by segment distance; tolerance ±k·√L',
   '闭合差评定': 'Misclosure check',
   '附合导线边数 = 转折角数 + 1': 'Connecting traverse: sides = turn angles + 1',
   '附合导线需填写终点坐标': 'Connecting traverse requires end coordinates',
-  '附合导线：边数 = 转折角数 + 1（末行转折角自动置灰）':
-      'Connecting traverse: sides = angles + 1 (last angle disabled)',
+  '附合导线：边数 = 转折角数 + 1（末行转折角自动置灰）': 'Connecting traverse: sides = angles + 1 (last angle disabled)',
   '附合路线需填写终点高程': 'Connecting route requires end elevation',
-  '限差按 ±系数·√L(km) 评定，闭合差按各测段距离成比例分配（mm）。':
-      'Tolerance ±k·√L (km); corrections distributed by segment distance (mm).',
+  '限差按 ±系数·√L(km) 评定，闭合差按各测段距离成比例分配（mm）。': 'Tolerance ±k·√L (km); corrections distributed by segment distance (mm).',
   '限差系数': 'Tolerance coeff.',
   '高差与测段长度按顺序一一对应': 'Height differences match segment lengths in order',
-  '高程 = 起点高程 + Σ(观测高差 + 改正数)；末行为终点合计。':
-      'Elevation = start + Σ(obs ΔH + corr); final row shows totals.',
+  '高程 = 起点高程 + Σ(观测高差 + 改正数)；末行为终点合计。': 'Elevation = start + Σ(obs ΔH + corr); final row shows totals.',
   '高程(m)': 'Elev (m)',
   '终止方位角': 'End azimuth',
 
@@ -649,10 +675,8 @@ const toolEnglishMessages = <String, String>{
   '前点点名': 'Foresight ID',
   '起点点号': 'Start point ID',
   '同尺4687': 'Same staff 4687',
-  '四等检核 |K+黑−红| ≤ 3 mm、|视距差| ≤ 3 m、|Σd| ≤ 10 m，±7 m 预警。':
-      '4th-order checks: |K+black−red| ≤ 3 mm, |d| ≤ 3 m, |Σd| ≤ 10 m (±7 m warning).',
-  '填满一站 8 个读数后显示路线成果':
-      'Complete all 8 readings of a station to show route results',
+  '四等检核 |K+黑−红| ≤ 3 mm、|视距差| ≤ 3 m、|Σd| ≤ 10 m，±7 m 预警。': '4th-order checks: |K+black−red| ≤ 3 mm, |d| ≤ 3 m, |Σd| ≤ 10 m (±7 m warning).',
+  '填满一站 8 个读数后显示路线成果': 'Complete all 8 readings of a station to show route results',
   '存在超限': 'Violation',
   '导出标准手簿 Excel': 'Export field book Excel',
   '导出标准手簿图片': 'Export field book image',
@@ -667,16 +691,13 @@ const toolEnglishMessages = <String, String>{
   '尺常数 K': 'Staff constant K',
   '已标记': 'Flagged',
   '已载入四等水准规范算例': 'Loaded 4th-order levelling textbook example',
-  '当前手簿读数将被替换为 4 站教材算例':
-      'Current field book readings will be replaced with the 4-station example',
+  '当前手簿读数将被替换为 4 站教材算例': 'Current field book readings will be replaced with the 4-station example',
   '手簿 mm · 高程 m': 'Book mm · Elev m',
-  '手簿 → 闭合差 → 限差 → 配平 → 各点高程':
-      'Field book → misclosure → tolerance → adjustment → elevations',
+  '手簿 → 闭合差 → 限差 → 配平 → 各点高程': 'Field book → misclosure → tolerance → adjustment → elevations',
   '手簿录入': 'Field book entry',
   '批量自定义点名': 'Batch custom point IDs',
   '改正后高差(mm)': 'Adj. ΔH (mm)',
-  '有测站检核超限（行下已标红），路线成果仅供参考':
-      'Station check violations present (marked red); route results for reference only',
+  '有测站检核超限（行下已标红），路线成果仅供参考': 'Station check violations present (marked red); route results for reference only',
   '未填完': 'Incomplete',
   '本站改正数(mm)': 'Station corr (mm)',
   '水准路线': 'Levelling route',
@@ -715,17 +736,12 @@ const toolEnglishMessages = <String, String>{
   '双面尺观测（读数 mm）': 'Double-face obs (mm)',
   '后上丝 后下丝 前上丝 前下丝 后黑 后红 前黑 前红': 'BS-U BS-L FS-U FS-L BS-B BS-R FS-B FS-R',
   '四等水准计算并检核成功': '4th-order levelling checked',
-  '常用同尺 4687/4787，或后 4787/前 4687（红黑面常数差 100）':
-      'Common constants: 4687/4787, or BS 4787 / FS 4687 (diff 100)',
+  '常用同尺 4687/4787，或后 4787/前 4687（红黑面常数差 100）': 'Common constants: 4687/4787, or BS 4787 / FS 4687 (diff 100)',
   '录入格式提示': 'Input format hint',
-  '按四等双面尺规范：每站需填后/前上丝、下丝、黑面与红面共 8 个毫米读数。':
-      'Enter 8 mm readings per station: BS/FS upper, lower, black, and red.',
-  '每站填 8 个毫米读数，点号可留空自动按 TP 递增或选填（如 TP1 / BM1->TP1）':
-      '8 mm readings per station; optional point ID (auto TP1, TP2… or BM1->TP1)',
-  '每行 8 个读数（mm），可在行首加点号如 TP1 1571 ...':
-      '8 readings (mm) per line; optional prefix ID e.g. TP1 1571 …',
-  '每行一站：后上丝 后下丝 前上丝 前下丝 后黑 后红 前黑 前红（行首可写点名如 TP1）':
-      'One station per line: BS-U BS-L FS-U FS-L BS-B BS-R FS-B FS-R (optional ID prefix)',
+  '按四等双面尺规范：每站需填后/前上丝、下丝、黑面与红面共 8 个毫米读数。': 'Enter 8 mm readings per station: BS/FS upper, lower, black, and red.',
+  '每站填 8 个毫米读数，点号可留空自动按 TP 递增或选填（如 TP1 / BM1->TP1）': '8 mm readings per station; optional point ID (auto TP1, TP2… or BM1->TP1)',
+  '每行 8 个读数（mm），可在行首加点号如 TP1 1571 ...': '8 readings (mm) per line; optional prefix ID e.g. TP1 1571 …',
+  '每行一站：后上丝 后下丝 前上丝 前下丝 后黑 后红 前黑 前红（行首可写点名如 TP1）': 'One station per line: BS-U BS-L FS-U FS-L BS-B BS-R FS-B FS-R (optional ID prefix)',
   '观测数据（每行一站）': 'Observations (one station per line)',
   '点号(选填)': 'Point ID (opt.)',
   '红后/红前': 'Red BS/FS',
@@ -736,8 +752,7 @@ const toolEnglishMessages = <String, String>{
   '超限详情': 'Violation details',
   '路线合计': 'Route total',
   '限值 ±10 m': 'Limit ±10 m',
-  '限差：|K+黑−红| ≤ 3 mm、|d| ≤ 5 m、|Σd| ≤ 10 m':
-      'Limits: |K+black−red| ≤ 3 mm, |d| ≤ 5 m, |Σd| ≤ 10 m',
+  '限差：|K+黑−红| ≤ 3 mm、|d| ≤ 5 m、|Σd| ≤ 10 m': 'Limits: |K+black−red| ≤ 3 mm, |d| ≤ 5 m, |Σd| ≤ 10 m',
   '高差中数合计': 'Sum of mean ΔH',
 
   // Curves (dual-notation ZY (PC) / QZ (MC) / YZ (PT) & ZH (TS) / HY (SC) / YH (CS) / HZ (ST))
@@ -745,14 +760,10 @@ const toolEnglishMessages = <String, String>{
   'BVC 高程': 'BVC elev.',
   'EVC 里程': 'EVC chainage',
   'EVC 高程': 'EVC elev.',
-  'H = H_BVC + i₁·x + ω·x²/(2L)，范围外按切线延长':
-      'H = H_BVC + i₁·x + ω·x²/(2L); extended along tangent outside curve',
-  'H = H_BVC + i₁·x + ω·x²/(2L)；超出曲线范围按切线延长。':
-      'H = H_BVC + i₁·x + ω·x²/(2L); extended along tangent outside curve.',
-  'L = R·|ω|，T = L/2，E = T²/(2R)；ω = i₂ − i₁（以小数坡度计）。':
-      'L = R·|ω|, T = L/2, E = T²/(2R); ω = i₂ − i₁ (decimal grade).',
-  'L = R·|ω|，T = L/2，E = T²/(2R)；坡度以 % 输入':
-      'L = R·|ω|, T = L/2, E = T²/(2R); grades entered in %',
+  'H = H_BVC + i₁·x + ω·x²/(2L)，范围外按切线延长': 'H = H_BVC + i₁·x + ω·x²/(2L); extended along tangent outside curve',
+  'H = H_BVC + i₁·x + ω·x²/(2L)；超出曲线范围按切线延长。': 'H = H_BVC + i₁·x + ω·x²/(2L); extended along tangent outside curve.',
+  'L = R·|ω|，T = L/2，E = T²/(2R)；ω = i₂ − i₁（以小数坡度计）。': 'L = R·|ω|, T = L/2, E = T²/(2R); ω = i₂ − i₁ (decimal grade).',
+  'L = R·|ω|，T = L/2，E = T²/(2R)；坡度以 % 输入': 'L = R·|ω|, T = L/2, E = T²/(2R); grades entered in %',
   'ZY 直圆点': 'ZY (PC) Point of Curvature',
   'QZ 曲中点': 'QZ (MC) Midpoint of Curve',
   'YZ 圆直点': 'YZ (PT) Point of Tangency',
@@ -770,15 +781,11 @@ const toolEnglishMessages = <String, String>{
   '中央纵距 M': 'Mid-ordinate M',
   '主点': 'Key points',
   '主点里程': 'Key stations',
-  '主点里程：ZY = JD − T，QZ = ZY + L/2，YZ = ZY + L。':
-      'Key stations: ZY (PC) = PI − T, QZ (MC) = ZY + L/2, YZ (PT) = ZY + L.',
+  '主点里程：ZY = JD − T，QZ = ZY + L/2，YZ = ZY + L。': 'Key stations: ZY (PC) = PI − T, QZ (MC) = ZY + L/2, YZ (PT) = ZY + L.',
   '交点里程': 'PI chainage',
-  '以 ZH(ZY) 为原点、切线为 x 轴，用支距法放出曲线中线点':
-      'Origin at ZH (TS) / ZY (PC), tangent as x-axis for tangent-offset stakeout',
-  '以 ZH(ZY) 为原点、切线为 x 轴；x 沿切线，y 垂直于切线。':
-      'Origin at ZH (TS) / ZY (PC); x along tangent, y perpendicular to tangent.',
-  '以 ZY 为原点、切线为 x 轴，输入距 ZY 的曲线长':
-      'Origin at ZY (PC), tangent as x-axis; enter arc length from ZY (PC)',
+  '以 ZH(ZY) 为原点、切线为 x 轴，用支距法放出曲线中线点': 'Origin at ZH (TS) / ZY (PC), tangent as x-axis for tangent-offset stakeout',
+  '以 ZH(ZY) 为原点、切线为 x 轴；x 沿切线，y 垂直于切线。': 'Origin at ZH (TS) / ZY (PC); x along tangent, y perpendicular to tangent.',
+  '以 ZY 为原点、切线为 x 轴，输入距 ZY 的曲线长': 'Origin at ZY (PC), tangent as x-axis; enter arc length from ZY (PC)',
   '任意桩号设计高程': 'Design elev. at station',
   '内移值 p': 'Shift p',
   '凸形竖曲线': 'Crest vertical curve',
@@ -799,8 +806,7 @@ const toolEnglishMessages = <String, String>{
   '圆曲线要素及主点桩号计算表': 'Circular curve elements & key stations',
   '圆曲线要素计算成功': 'Circular curve calculated',
   '圆曲线长 Ly': 'Circular arc Ly',
-  '圆曲线长为负时说明转角小于两倍缓和曲线角，应按凸形/复曲线另行处理。':
-      'Negative circular arc means deflection < 2β₀; adjust R or ls.',
+  '圆曲线长为负时说明转角小于两倍缓和曲线角，应按凸形/复曲线另行处理。': 'Negative circular arc means deflection < 2β₀; adjust R or ls.',
   '圆曲线长为负：转角小于两倍缓和曲线角，': 'Negative circular arc: deflection < 2β₀,',
   '应按「凸形/复曲线」另行处理（增大 R 或减小 ls）。': 'increase R or reduce ls.',
   '坡度差 ω': 'Grade change ω',
@@ -812,10 +818,8 @@ const toolEnglishMessages = <String, String>{
   '待求点': 'Target point',
   '所在段落': 'Segment',
   '放样支距': 'Stakeout offsets',
-  '无缓和曲线时 ls 填 0；输入距起点曲线长 l 即刻求解支距':
-      'Set ls = 0 for circular curve; enter curve length l from start',
-  '无缓和曲线：x = R·sinφ，y = R·(1 − cosφ)，φ = l/R。':
-      'Circular: x = R·sinφ, y = R·(1 − cosφ), φ = l/R.',
+  '无缓和曲线时 ls 填 0；输入距起点曲线长 l 即刻求解支距': 'Set ls = 0 for circular curve; enter curve length l from start',
+  '无缓和曲线：x = R·sinφ，y = R·(1 − cosφ)，φ = l/R。': 'Circular: x = R·sinφ, y = R·(1 − cosφ), φ = l/R.',
   '曲线几何提示': 'Curve geometry hint',
   '曲线参数': 'Curve parameters',
   '曲线要素': 'Curve elements',
@@ -835,21 +839,17 @@ const toolEnglishMessages = <String, String>{
   '缓和曲线要素计算成功': 'Transition curve calculated',
   '缓和曲线角 β₀': 'Spiral angle β₀',
   '缓和曲线长 ls（无缓和填 0）': 'Spiral length ls (0 if none)',
-  '缓和段：x = l − l⁵/(40R²ls²)，y = l³/(6R·ls) − l⁷/(336R³ls³)。':
-      'Spiral: x = l − l⁵/(40R²ls²), y = l³/(6R·ls) − l⁷/(336R³ls³).',
+  '缓和段：x = l − l⁵/(40R²ls²)，y = l³/(6R·ls) − l⁷/(336R³ls³)。': 'Spiral: x = l − l⁵/(40R²ls²), y = l³/(6R·ls) − l⁷/(336R³ls³).',
   '缓和角 β₀': 'Spiral angle β₀',
   '自 ZH 切线方向起算': 'Measured from ZH (TS) tangent',
   '计算要素': 'Compute elements',
   '设计参数': 'Design parameters',
-  '越缓和段后以 HY 为圆心按圆弧外推（φ = (l − ls)/R，β₀ = ls/(2R)）。':
-      'Beyond spiral, extrapolate along circular arc from HY (SC) (φ = (l − ls)/R, β₀ = ls/(2R)).',
+  '越缓和段后以 HY 为圆心按圆弧外推（φ = (l − ls)/R，β₀ = ls/(2R)）。': 'Beyond spiral, extrapolate along circular arc from HY (SC) (φ = (l − ls)/R, β₀ = ls/(2R)).',
   '距 ZH/ZY 曲线长 l': 'Arc length l from ZH/ZY',
   '距 ZH/ZY 的曲线长': 'Arc length from ZH/ZY',
-  '输入前后坡度（%）与竖曲线半径、变坡点里程高程':
-      'Enter grades (%), vertical radius R, and PVI chainage/elevation',
+  '输入前后坡度（%）与竖曲线半径、变坡点里程高程': 'Enter grades (%), vertical radius R, and PVI chainage/elevation',
   '输入转角 α、半径 R 与交点 JD 里程': 'Enter deflection α, radius R, and PI chainage',
-  '输入转角 α、圆曲线半径 R、缓和段长 ls 与交点里程':
-      'Enter deflection α, radius R, spiral ls, and PI chainage',
+  '输入转角 α、圆曲线半径 R、缓和段长 ls 与交点里程': 'Enter deflection α, radius R, spiral ls, and PI chainage',
 
   // Earthwork, Area, TIN (ha instead of 亩)
   '0 行': '0 rows',
@@ -858,47 +858,35 @@ const toolEnglishMessages = <String, String>{
   '计算面积': 'Compute area',
   '亩': 'ha',
   '面积（亩）': 'Area (ha)',
-  'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ（平均断面法，适用于道路土方）。':
-      'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ (average end-area method).',
-  '公式：2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)（鞋带公式，首尾自动闭合）。':
-      '2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ) (shoelace formula, auto-closed).',
+  'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ（平均断面法，适用于道路土方）。': 'V = Σ (Aᵢ + Aᵢ₊₁)/2 · Lᵢ (average end-area method).',
+  '公式：2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)（鞋带公式，首尾自动闭合）。': '2S = Σ(xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ) (shoelace formula, auto-closed).',
   '前断面面积': 'End area A2',
   '后断面面积': 'Start area A1',
   '单位 m（标准导出），按录入顺序': 'Units in m (standard export), in entry order',
   '各断面面积（每行一个）': 'Section areas (one per line)',
   '合计': 'Total',
   '四角施工高度': 'Corner cut/fill heights',
-  '四角施工高度取 core 回填值；格数多时表格内部滚动':
-      'Corner heights from core solver; table scrolls for large grids',
-  '四角棱柱法：V = Σ 四角施工高度之和/4 × 格网面积；跨挖填零线的格按三角形/梯形细分。':
-      '4-corner prism method; cells crossing zero-line are subdivided into triangles/trapezoids.',
-  '四角棱柱法；跨挖填零线的格子按三角形/梯形细分，正值挖、负值填':
-      '4-corner prism method; zero-line cells subdivided; + cut, − fill',
+  '四角施工高度取 core 回填值；格数多时表格内部滚动': 'Corner heights from core solver; table scrolls for large grids',
+  '四角棱柱法：V = Σ 四角施工高度之和/4 × 格网面积；跨挖填零线的格按三角形/梯形细分。': '4-corner prism method; cells crossing zero-line are subdivided into triangles/trapezoids.',
+  '四角棱柱法；跨挖填零线的格子按三角形/梯形细分，正值挖、负值填': '4-corner prism method; zero-line cells subdivided; + cut, − fill',
   '土方计算': 'Earthwork',
   '土方计算（平均断面法）': 'Earthwork (Average end area)',
   '土方计算（方格网法）': 'Earthwork (Grid method)',
   '土方输入提示': 'Earthwork input hint',
   '土方量': 'Earthwork volume',
   '坐标列表': 'Coordinate list',
-  '复制平均断面法 CSV（段号/前后断面面积/间距/段方量 + 总计）':
-      'Copy average end-area CSV (Seg/A1/A2/Spacing/Vol + Total)',
-  '复制方格网逐格明细 CSV（行/列/四角高度/跨零线/挖方/填方）':
-      'Copy grid cell CSV (Row/Col/Corners/Zero-line/Cut/Fill)',
+  '复制平均断面法 CSV（段号/前后断面面积/间距/段方量 + 总计）': 'Copy average end-area CSV (Seg/A1/A2/Spacing/Vol + Total)',
+  '复制方格网逐格明细 CSV（行/列/四角高度/跨零线/挖方/填方）': 'Copy grid cell CSV (Row/Col/Corners/Zero-line/Cut/Fill)',
   '复制边长方位角 CSV（边/边长/方位角）': 'Copy side/azimuth CSV (Side/Length/Azimuth)',
   '复制顶点坐标 CSV（点号/X/Y）': 'Copy vertex CSV (Point/X/Y)',
   '平均断面法（道路）与方格网法（场地）': 'Average end-area (road) and grid method (site)',
   '总土方量': 'Total volume',
-  '按坐标解析法（鞋带公式）计算多边形面积与周长':
-      'Compute polygon area and perimeter using shoelace formula',
-  '按角点网格填高差（正值挖方、负值填方），也可切换文本粘贴矩阵':
-      'Enter corner cut/fill heights (+ cut, − fill) or switch to Text to paste matrix',
-  '按里程顺序填写；末行断面向下一断面间距自动置灰':
-      'Enter in chainage order; last spacing cell is disabled',
-  '按里程顺序录入（断面积比间距多 1 个）':
-      'Enter in chainage order (one more area than spacings)',
+  '按坐标解析法（鞋带公式）计算多边形面积与周长': 'Compute polygon area and perimeter using shoelace formula',
+  '按角点网格填高差（正值挖方、负值填方），也可切换文本粘贴矩阵': 'Enter corner cut/fill heights (+ cut, − fill) or switch to Text to paste matrix',
+  '按里程顺序填写；末行断面向下一断面间距自动置灰': 'Enter in chainage order; last spacing cell is disabled',
+  '按里程顺序录入（断面积比间距多 1 个）': 'Enter in chainage order (one more area than spacings)',
   '按顶点顺序逐边反算，末边回到首点': 'Inverse along vertex order, closing last side to start',
-  '按顺/逆时针填入顶点，首尾自动闭合（新增行自动递增点名）':
-      'Enter vertices in order; auto-closes (new rows auto-increment IDs)',
+  '按顺/逆时针填入顶点，首尾自动闭合（新增行自动递增点名）': 'Enter vertices in order; auto-closes (new rows auto-increment IDs)',
   '支持换行或逗号分隔': 'Newline or comma separated',
   '断面成果': 'Section results',
   '断面数据': 'Section data',
@@ -914,23 +902,17 @@ const toolEnglishMessages = <String, String>{
   '格网边长': 'Grid cell size',
   '正值记挖方、负值记填方。': 'Positive = cut, negative = fill.',
   '段方量': 'Segment vol.',
-  '每排格点填一排单元格（正挖负填，支持 + 行 / + 列增减方格）':
-      'One row per grid line (+ cut, − fill; use + Row / + Col to resize)',
-  '每行一个点：点名, X, Y（点名可省略）；无需重复首点闭合':
-      'One point per line: Point, X, Y (ID optional); no need to repeat start',
-  '每行列数需一致（正挖负填，空格分隔列）':
-      'Each row must have the same column count (+ cut, − fill, space-separated)',
+  '每排格点填一排单元格（正挖负填，支持 + 行 / + 列增减方格）': 'One row per grid line (+ cut, − fill; use + Row / + Col to resize)',
+  '每行一个点：点名, X, Y（点名可省略）；无需重复首点闭合': 'One point per line: Point, X, Y (ID optional); no need to repeat start',
+  '每行列数需一致（正挖负填，空格分隔列）': 'Each row must have the same column count (+ cut, − fill, space-separated)',
   '添加断面': 'Add section',
   '添加顶点': 'Add vertex',
   '相邻断面间距（每行一个）': 'Section spacings (one per line)',
-  '至少需要 3 个点，每行格式「点名, X, Y」或「X Y」':
-      'At least 3 points required: "Point, X, Y" or "X Y"',
-  '请填写格网边长与至少 2×2 的高程矩阵':
-      'Enter grid cell size and at least a 2×2 elevation matrix',
+  '至少需要 3 个点，每行格式「点名, X, Y」或「X Y」': 'At least 3 points required: "Point, X, Y" or "X Y"',
+  '请填写格网边长与至少 2×2 的高程矩阵': 'Enter grid cell size and at least a 2×2 elevation matrix',
   '跨零线': 'Zero-line',
   '路线长度': 'Route length',
-  '输入至少 3 个顶点后显示多边形（顶点可拖动）':
-      'Enter at least 3 vertices to show polygon (draggable)',
+  '输入至少 3 个顶点后显示多边形（顶点可拖动）': 'Enter at least 3 vertices to show polygon (draggable)',
   '边': 'Side',
   '边长与方位角': 'Sides & azimuths',
   '逐格明细': 'Cell details',
@@ -949,10 +931,8 @@ const toolEnglishMessages = <String, String>{
   '平面面积': 'Plan area',
   '挖方量': 'Cut volume',
   '水平设计面 · 三角网棱柱体法': 'Horizontal design plane · TIN prism method',
-  '请检查点坐标、设计高程与三角形点序号':
-      'Check point coordinates, design elevation, and triangle indices',
-  '点击任意方格可查看四角施工高度与跨零线细分详情':
-      'Tap any cell to inspect corner heights and zero-line subdivision',
+  '请检查点坐标、设计高程与三角形点序号': 'Check point coordinates, design elevation, and triangle indices',
+  '点击任意方格可查看四角施工高度与跨零线细分详情': 'Tap any cell to inspect corner heights and zero-line subdivision',
   '坡度切线': 'Grade tangent',
   '填方 (−)': 'Fill (−)',
   '挖方 (+)': 'Cut (+)',
@@ -962,90 +942,68 @@ const toolEnglishMessages = <String, String>{
   // Projection & Coordinate conversion
   '3° 带': '3° zone',
   '6° 带': '6° zone',
-  '3° 带 L0 = 3 × 带号，6° 带 L0 = 6 × 带号 − 3。':
-      '3° zone: L0 = 3 × zone; 6° zone: L0 = 6 × zone − 3.',
-  '3° 带 L0 = 3 × 带号；6° 带 L0 = 6 × 带号 − 3':
-      '3° zone: L0 = 3 × zone; 6° zone: L0 = 6 × zone − 3',
-  'B、L 支持十进制度（如 39.9 / 116.4）或切换「度分秒分格」（空格/小数点跳格），H 为大地高（m）。':
-      'B, L accept decimal degrees (e.g. 39.9 / 116.4) or DMS cells; H is ellipsoidal height (m).',
+  '3° 带 L0 = 3 × 带号，6° 带 L0 = 6 × 带号 − 3。': '3° zone: L0 = 3 × zone; 6° zone: L0 = 6 × zone − 3.',
+  '3° 带 L0 = 3 × 带号；6° 带 L0 = 6 × 带号 − 3': '3° zone: L0 = 3 × zone; 6° zone: L0 = 6 × zone − 3',
+  'B、L 支持十进制度（如 39.9 / 116.4）或切换「度分秒分格」（空格/小数点跳格），H 为大地高（m）。': 'B, L accept decimal degrees (e.g. 39.9 / 116.4) or DMS cells; H is ellipsoidal height (m).',
   'B（纬度）': 'B (Latitude)',
   'H（大地高）': 'H (Ellipsoidal height)',
   'L（经度）': 'L (Longitude)',
   'X′（正算结果）': 'X′ (Forward)',
   'Y′（正算结果）': 'Y′ (Forward)',
   'Z′（正算结果）': 'Z′ (Forward)',
-  'X、Y、Z 为椭球中心为原点的空间直角坐标（m）；反算给出 B、L 与大地高 H。':
-      'X, Y, Z are geocentric ECEF coordinates (m); inverse gives B, L, and H.',
+  'X、Y、Z 为椭球中心为原点的空间直角坐标（m）；反算给出 B、L 与大地高 H。': 'X, Y, Z are geocentric ECEF coordinates (m); inverse gives B, L, and H.',
   'x（北坐标）': 'x (Northing)',
   'y（东坐标）': 'y (Easting)',
   'y（东坐标，可含带号）': 'y (Easting, with optional zone)',
   'y（含假东）': 'y (with false easting)',
-  'ΔX / ΔY / ΔZ = 参数回代值 − 已知值；残差列为三维点位残差。':
-      'ΔX / ΔY / ΔZ = fitted − known; residual is 3D point residual.',
-  'ΔX / ΔY = 参数回代值 − 已知值；残差列为平面点位残差。':
-      'ΔX / ΔY = fitted − known; residual is 2D point residual.',
-  'ΔX/ΔY = 参数回代值 − 已知值；残差列取 core 的标量残差':
-      'ΔX/ΔY = fitted − known; residual from core solver',
-  'ΔX/ΔY/ΔZ = 参数回代值 − 已知值；残差列取 core 的点位残差':
-      'ΔX/ΔY/ΔZ = fitted − known; 3D residual from core solver',
+  'ΔX / ΔY / ΔZ = 参数回代值 − 已知值；残差列为三维点位残差。': 'ΔX / ΔY / ΔZ = fitted − known; residual is 3D point residual.',
+  'ΔX / ΔY = 参数回代值 − 已知值；残差列为平面点位残差。': 'ΔX / ΔY = fitted − known; residual is 2D point residual.',
+  'ΔX/ΔY = 参数回代值 − 已知值；残差列取 core 的标量残差': 'ΔX/ΔY = fitted − known; residual from core solver',
+  'ΔX/ΔY/ΔZ = 参数回代值 − 已知值；残差列取 core 的点位残差': 'ΔX/ΔY/ΔZ = fitted − known; 3D residual from core solver',
   'θ 为逆时针旋转角、k 为尺度。': 'θ is counter-clockwise rotation, k is scale.',
   '七参数残差矢量图': '7P residual vector plot',
   '七参数逐点残差': '7P point residuals',
-  '七参数：布尔莎模型，平移 m + 旋转 ″ + 尺度 ppm；残差为参数回代值与已知值之差。':
-      'Bursa-Wolf 7-parameter: translation (m), rotation (″), scale (ppm).',
-  '两边都是空间直角坐标（m）：左边源坐标系，右边目标坐标系。':
-      'Both sides are ECEF (m): source on left, target on right.',
+  '七参数：布尔莎模型，平移 m + 旋转 ″ + 尺度 ppm；残差为参数回代值与已知值之差。': 'Bursa-Wolf 7-parameter: translation (m), rotation (″), scale (ppm).',
+  '两边都是空间直角坐标（m）：左边源坐标系，右边目标坐标系。': 'Both sides are ECEF (m): source on left, target on right.',
   '中央子午线 L0': 'Central meridian L0',
-  '中央子午线可手填，也可打开开关按带号推算：':
-      'Enter central meridian manually or enable zone-based calculation:',
+  '中央子午线可手填，也可打开开关按带号推算：': 'Enter central meridian manually or enable zone-based calculation:',
   '中误差 rms': 'RMS error',
-  '假东沿用「高斯正算」里填的值（默认 500000）。':
-      'False easting follows Gauss forward setting (default 500000).',
+  '假东沿用「高斯正算」里填的值（默认 500000）。': 'False easting follows Gauss forward setting (default 500000).',
   '假东（y 常数）': 'False easting',
   '公共点': 'Common points',
   '公共点不足 2 个或点位重合，无法拟合': 'Need at least 2 distinct common points to fit',
   '公共点不足 2 个，无法拟合': 'Need at least 2 common points to fit',
-  '公共点不足 3 个或点位退化，无法解算七参数':
-      'Need at least 3 non-collinear points for 7-parameter fit',
+  '公共点不足 3 个或点位退化，无法解算七参数': 'Need at least 3 non-collinear points for 7-parameter fit',
   '公共点不足 3 个，无法解算七参数': 'Need at least 3 common points for 7P fit',
   '公共点数': 'Common points',
   '公共点数据': 'Common point data',
   '公共点数据（至少 3 个）': 'Common points (min 3)',
-  '公共点（每行 点名, B, L, H, X, Y, Z）':
-      'Common points (Point, B, L, H, X, Y, Z per line)',
+  '公共点（每行 点名, B, L, H, X, Y, Z）': 'Common points (Point, B, L, H, X, Y, Z per line)',
   '公共点（每行 点名, X, Y, X′, Y′）': 'Common points (Point, X, Y, X′, Y′ per line)',
-  '公共点（每行 点名, X, Y, Z, X′, Y′, Z′）':
-      'Common points (Point, X, Y, Z, X′, Y′, Z′ per line)',
+  '公共点（每行 点名, X, Y, Z, X′, Y′, Z′）': 'Common points (Point, X, Y, Z, X′, Y′, Z′ per line)',
   '公共点（至少 2 组）': 'Common points (min 2)',
   '公共点（至少 3 个）': 'Common points (min 3)',
   '关掉则公共点两列都是 X, Y, Z': 'Disable to enter X, Y, Z on both sides',
-  '十进制度（默认，如 39.9）；亦支持直填 39 54 00 或 39.54.00':
-      'Decimal degrees (e.g. 39.9), or 39 54 00 / 39.54.00',
-  '即时用上面拟合出的参数把 (X, Y) 换算成 (X′, Y′)，不用再按按钮':
-      'Automatically transforms (X, Y) to (X′, Y′) using fitted parameters',
+  '十进制度（默认，如 39.9）；亦支持直填 39 54 00 或 39.54.00': 'Decimal degrees (e.g. 39.9), or 39 54 00 / 39.54.00',
+  '即时用上面拟合出的参数把 (X, Y) 换算成 (X′, Y′)，不用再按按钮': 'Automatically transforms (X, Y) to (X′, Y′) using fitted parameters',
   '去掉假东后的 y': 'y without false easting',
   '参数超出投影范围，请检查输入': 'Parameters out of projection range',
-  '参数超出换算范围，请检查 B、L、H（|B| ≤ 90°、|L| ≤ 180°）':
-      'Out of range: check B, L, H (|B| ≤ 90°, |L| ≤ 180°)',
+  '参数超出换算范围，请检查 B、L、H（|B| ≤ 90°、|L| ≤ 180°）': 'Out of range: check B, L, H (|B| ≤ 90°, |L| ≤ 180°)',
   '参数输入提示': 'Parameter input hint',
   '反算': 'Inverse',
-  '反算参数超出投影范围，请检查 x、y 与中央子午线':
-      'Inverse parameters out of range; check x, y, and central meridian',
+  '反算参数超出投影范围，请检查 x、y 与中央子午线': 'Inverse parameters out of range; check x, y, and central meridian',
   '可填 0（仅要平面坐标时）': 'Enter 0 if only 2D coordinates are needed',
   '各公共点回代残差接近 0，矢量方向示意图': 'All residuals near zero; vector direction sketch',
   '四参数残差矢量图': '4P residual vector plot',
   '四参数逐点残差': '4P point residuals',
-  '四参数：X′ = dx + k·(X·cosθ − Y·sinθ)（平面相似变换，k 与 θ 为尺度与旋转）。':
-      '4-parameter 2D Helmert: X′ = dx + k·(X·cosθ − Y·sinθ).',
-  '国内 3° 带常用 500000，避免 y 为负':
-      'Standard 500,000 m false easting keeps y positive',
+  '四参数：X′ = dx + k·(X·cosθ − Y·sinθ)（平面相似变换，k 与 θ 为尺度与旋转）。': '4-parameter 2D Helmert: X′ = dx + k·(X·cosθ − Y·sinθ).',
+  '国内 3° 带常用 500000，避免 y 为负': 'Standard 500,000 m false easting keeps y positive',
   '坐标转换 · 七参数': 'Conversion · 7-parameter',
   '坐标转换 · 四参数': 'Conversion · 4-parameter',
   '坐标转换 · 大地↔空间直角': 'Conversion · BLH ↔ ECEF',
   '坐标转换 · 高斯反算': 'Conversion · Gauss inverse',
   '坐标转换 · 高斯正算': 'Conversion · Gauss forward',
-  '复制七参数逐点残差 CSV（点名/ΔX/ΔY/ΔZ/残差）':
-      'Copy 7P residuals CSV (Point/ΔX/ΔY/ΔZ/Residual)',
+  '复制七参数逐点残差 CSV（点名/ΔX/ΔY/ΔZ/残差）': 'Copy 7P residuals CSV (Point/ΔX/ΔY/ΔZ/Residual)',
   '复制四参数逐点残差 CSV（点名/ΔX/ΔY/残差）': 'Copy 4P residuals CSV (Point/ΔX/ΔY/Residual)',
   '大地 → 空间直角': 'BLH → ECEF',
   '大地↔空间直角': 'BLH ↔ ECEF',
@@ -1058,13 +1016,11 @@ const toolEnglishMessages = <String, String>{
   '尺度': 'Scale',
   '尺度 k': 'Scale k',
   '尺度差': 'Scale diff',
-  '左边是源坐标系的大地坐标（十进制度 + 大地高），右边是目标坐标系的空间直角坐标（m）。':
-      'Left: source geodetic (deg + H); Right: target ECEF (m).',
+  '左边是源坐标系的大地坐标（十进制度 + 大地高），右边是目标坐标系的空间直角坐标（m）。': 'Left: source geodetic (deg + H); Right: target ECEF (m).',
   '布尔莎七参数拟合成功': 'Bursa-Wolf 7P fit complete',
   '平面四参数拟合成功': '2D 4P fit complete',
   '带宽': 'Zone width',
-  '带宽决定分带与中央子午线：3° 带每带 3° 经差。':
-      'Zone width sets central meridian spacing (3° or 6°).',
+  '带宽决定分带与中央子午线：3° 带每带 3° 经差。': 'Zone width sets central meridian spacing (3° or 6°).',
   '平移 dx': 'Shift dx',
   '平移 dy': 'Shift dy',
   '平移 dz': 'Shift dz',
@@ -1074,8 +1030,7 @@ const toolEnglishMessages = <String, String>{
   '应用点 L': 'Apply point L',
   '应用点 X': 'Apply point X',
   '应用点 Y': 'Apply point Y',
-  '度分秒分格：按 空格 或 小数点 自动跳格，支持粘贴 39.5400':
-      'DMS cells: Space or . to advance; supports pasting 39.5400',
+  '度分秒分格：按 空格 或 小数点 自动跳格，支持粘贴 39.5400': 'DMS cells: Space or . to advance; supports pasting 39.5400',
   '成果 B（十进制度）': 'Result B (deg)',
   '成果 B（度分秒）': 'Result B (DMS)',
   '成果 H': 'Result H',
@@ -1087,13 +1042,10 @@ const toolEnglishMessages = <String, String>{
   '投影成果': 'Projection results',
   '拟合七参数': 'Fit 7-parameter',
   '拟合四参数': 'Fit 4-parameter',
-  '按公共点对应填写源坐标 X/Y 与目标坐标 X′/Y′（新增行自动递增点名）':
-      'Enter source X/Y and target X′/Y′ per common point',
+  '按公共点对应填写源坐标 X/Y 与目标坐标 X′/Y′（新增行自动递增点名）': 'Enter source X/Y and target X′/Y′ per common point',
   '按带号推算中央子午线': 'Derive central meridian from zone',
-  '按拟合出的七参数把源 (X, Y, Z) 换算到目标 (X′, Y′, Z′)，即时显示':
-      'Transforms source (X, Y, Z) to target (X′, Y′, Z′) live',
-  '按拟合出的七参数把源坐标 (B, L, H) 换算到目标坐标系的空间直角坐标，即时显示':
-      'Transforms source (B, L, H) to target ECEF live',
+  '按拟合出的七参数把源 (X, Y, Z) 换算到目标 (X′, Y′, Z′)，即时显示': 'Transforms source (X, Y, Z) to target (X′, Y′, Z′) live',
+  '按拟合出的七参数把源坐标 (B, L, H) 换算到目标坐标系的空间直角坐标，即时显示': 'Transforms source (B, L, H) to target ECEF live',
   '换算成大地坐标': 'Convert to BLH',
   '换算成空间直角': 'Convert to ECEF',
   '换算成果': 'Conversion results',
@@ -1106,12 +1058,9 @@ const toolEnglishMessages = <String, String>{
   '正算': 'Forward',
   '残差 (m)': 'Residual (m)',
   '残差矢量分布图': 'Residual vector plot',
-  '每行：点名 / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)':
-      'Per line: Point / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)',
-  '每行：点名 / X / Y / Z / X′ / Y′ / Z′':
-      'Per line: Point / X / Y / Z / X′ / Y′ / Z′',
-  '每行：点名, B(°), L(°), H(m), X(m), Y(m), Z(m)':
-      'Per line: Point, B(°), L(°), H(m), X(m), Y(m), Z(m)',
+  '每行：点名 / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)': 'Per line: Point / B(°) / L(°) / H(m) / X(m) / Y(m) / Z(m)',
+  '每行：点名 / X / Y / Z / X′ / Y′ / Z′': 'Per line: Point / X / Y / Z / X′ / Y′ / Z′',
+  '每行：点名, B(°), L(°), H(m), X(m), Y(m), Z(m)': 'Per line: Point, B(°), L(°), H(m), X(m), Y(m), Z(m)',
   '每行：点名, X, Y, X′, Y′（至少 2 组）': 'Per line: Point, X, Y, X′, Y′ (min 2)',
   '每行：点名, X, Y, Z, X′, Y′, Z′': 'Per line: Point, X, Y, Z, X′, Y′, Z′',
   '添加公共点': 'Add common point',
@@ -1129,41 +1078,31 @@ const toolEnglishMessages = <String, String>{
   '经度 L（度分秒）': 'Longitude L (DMS)',
   '经纬度 / 角度格式': 'Lat/Lon angle format',
   '自然坐标 y': 'Natural y',
-  '至少 2 个点（建议 3 个以上并均匀分布）。拟合模型：':
-      'At least 2 points (3+ well-distributed recommended). Model:',
+  '至少 2 个点（建议 3 个以上并均匀分布）。拟合模型：': 'At least 2 points (3+ well-distributed recommended). Model:',
   '西安80（IAG-75）': "Xi'an 80 (IAG-75)",
   '北京54（Krassovsky 1940）': 'Beijing 54 (Krassovsky 1940)',
-  '角秒差仅影响厘米级以内，规范要求与测区坐标系一致':
-      'Arcsecond differences are sub-cm; match your project datum',
+  '角秒差仅影响厘米级以内，规范要求与测区坐标系一致': 'Arcsecond differences are sub-cm; match your project datum',
   '请填写 X、Y、Z（m）': 'Enter X, Y, Z (m)',
   '请填写中央子午线 L0': 'Enter central meridian L0',
   '请填写带号': 'Enter zone number',
   '请填写平面坐标 x、y（m）': 'Enter plane coordinates x, y (m)',
-  '请填写有效的纬度 B 与经度 L（支持十进制度或度分秒）':
-      'Enter valid latitude B and longitude L (decimal or DMS)',
+  '请填写有效的纬度 B 与经度 L（支持十进制度或度分秒）': 'Enter valid latitude B and longitude L (decimal or DMS)',
   '转换参数': 'Transformation parameters',
   '转换参数（布尔莎七参数）': 'Transformation parameters (Bursa-Wolf 7P)',
   '输出来源用 B, L, H（自动转空间直角）': 'Source input as B, L, H (auto-converted to ECEF)',
   '逐点残差': 'Point residuals',
-  '高斯-克吕格正反算（3°/6° 带）与四参数平面相似变换':
-      'Gauss–Krüger projection (3°/6° zones) & 2D 4-parameter fit',
+  '高斯-克吕格正反算（3°/6° 带）与四参数平面相似变换': 'Gauss–Krüger projection (3°/6° zones) & 2D 4-parameter fit',
   '高斯反算计算成功': 'Gauss inverse calculated',
   '高斯正算计算成功': 'Gauss forward calculated',
   '高斯平面坐标': 'Gauss plane coordinates',
-  '高斯投影：x 含假北偏，y 含带号与假东偏；3° 带中央子午线 = 3n，6° 带 = 6n − 3。':
-      'Gauss projection: y includes zone + false easting; L0 = 3n (3°) or 6n − 3 (6°).',
-  '默认按十进制度录入（如 39.9 / 116.4），亦支持直填 39 54 00、39.54.00 或切换「度分秒分格」。':
-      'Default decimal degrees (e.g. 39.9 / 116.4); also supports 39 54 00, 39.54.00, or DMS cells.',
+  '高斯投影：x 含假北偏，y 含带号与假东偏；3° 带中央子午线 = 3n，6° 带 = 6n − 3。': 'Gauss projection: y includes zone + false easting; L0 = 3n (3°) or 6n − 3 (6°).',
+  '默认按十进制度录入（如 39.9 / 116.4），亦支持直填 39 54 00、39.54.00 或切换「度分秒分格」。': 'Default decimal degrees (e.g. 39.9 / 116.4); also supports 39 54 00, 39.54.00, or DMS cells.',
 
   // Convert & Quadrant tools
-  'R = 0 落在象限边界上（如南东 R=0 即正南），象限以方位角为准。':
-      'R = 0 lies on a cardinal boundary; quadrant follows the underlying azimuth.',
-  'R = 自北端/南端起量的锐角；α = 自北起顺时针量取的方位角。':
-      'R = acute angle from N/S; α = clockwise azimuth from North.',
-  'R 为自北端或南端起量到该直线的锐角（0°–90°）':
-      'R is the acute angle (0°–90°) from North or South',
-  'R 为自标准方向北端或南端起量到该直线的锐角（0°–90°）。':
-      'R is the acute angle (0°–90°) from North or South.',
+  'R = 0 落在象限边界上（如南东 R=0 即正南），象限以方位角为准。': 'R = 0 lies on a cardinal boundary; quadrant follows the underlying azimuth.',
+  'R = 自北端/南端起量的锐角；α = 自北起顺时针量取的方位角。': 'R = acute angle from N/S; α = clockwise azimuth from North.',
+  'R 为自北端或南端起量到该直线的锐角（0°–90°）': 'R is the acute angle (0°–90°) from North or South',
+  'R 为自标准方向北端或南端起量到该直线的锐角（0°–90°）。': 'R is the acute angle (0°–90°) from North or South.',
   'Ⅰ 北东': 'I (N…E)',
   'Ⅱ 南东': 'II (S…E)',
   'Ⅲ 南西': 'III (S…W)',
@@ -1177,8 +1116,7 @@ const toolEnglishMessages = <String, String>{
   '四象限关系（§4.4）': 'Four-quadrant relations',
   '换算结果': 'Conversion result',
   '教材写法': 'Notation',
-  '方位角 α 自北方向顺时针量取，范围 [0°, 360°)。':
-      'Azimuth α is measured clockwise from North in [0°, 360°).',
+  '方位角 α 自北方向顺时针量取，范围 [0°, 360°)。': 'Azimuth α is measured clockwise from North in [0°, 360°).',
   '方位角 → 象限角': 'Azimuth → Quadrant bearing',
   '象限角 → 方位角': 'Quadrant bearing → Azimuth',
   '方位角范围': 'Azimuth range',
@@ -1193,8 +1131,7 @@ const toolEnglishMessages = <String, String>{
   '输入方位角后显示方向线': 'Enter azimuth to show direction ray',
   '输入象限角': 'Enter quadrant bearing',
   '锐角': 'Acute angle',
-  'R = α / 180°−α / α−180° / 360°−α，四象限双向即时换算':
-      'R = α / 180°−α / α−180° / 360°−α, live 4-quadrant conversion',
+  'R = α / 180°−α / α−180° / 360°−α，四象限双向即时换算': 'R = α / 180°−α / α−180° / 360°−α, live 4-quadrant conversion',
   '分组': 'Category',
   '千分数': 'Per mille (‰)',
   '压缩格式 GG.MMSS': 'Compact GG.MMSS',
@@ -1203,12 +1140,10 @@ const toolEnglishMessages = <String, String>{
   '坡度换算': 'Slope conversion',
   '坡度角': 'Slope angle',
   '坡度角 α = atan(i)，i 为百分比坡度': 'Slope angle α = atan(i), i in %',
-  '坡度角 α = atan(i)，i 为百分比坡度；千分数 = 百分比 × 10。':
-      'α = atan(i); per mille = % × 10.',
+  '坡度角 α = atan(i)，i 为百分比坡度；千分数 = 百分比 × 10。': 'α = atan(i); per mille = % × 10.',
   '密位按 6000 制：1 密位 = 0.06°。': '6000-mil system: 1 mil = 0.06°.',
   '密位（6000 制）': 'Mils (6000)',
-  '支持分格输入度分秒（空格/小数点跳格）或十进制度，同步换算弧度与密位':
-      'Enter DMS cells or decimal degrees; converts to radians and mils',
+  '支持分格输入度分秒（空格/小数点跳格）或十进制度，同步换算弧度与密位': 'Enter DMS cells or decimal degrees; converts to radians and mils',
   '正余弦': 'sin / cos',
   '每 100m 升降': 'Rise/run per 100 m',
   '百分比坡度': 'Slope (%)',
@@ -1218,12 +1153,9 @@ const toolEnglishMessages = <String, String>{
   '输入值': 'Input value',
   '输入角度': 'Input angle',
   '长度换算': 'Length conversion',
-  '长度换算以米为中间量：1 km = 1000 m，1 ft = 0.3048 m。':
-      'Length conversion via metres: 1 km = 1000 m, 1 ft = 0.3048 m.',
-  '三角函数按「度」解释，反三角函数返回弧度（用 deg(...) 转度）。':
-      'Trig functions take degrees; inverse trig returns radians (use deg(...) for degrees).',
-  '支持 + − × ÷ ^ 与 sqrt、sin、cos、tan、atan2、abs、ln 等函数；':
-      'Supports + − × ÷ ^ and sqrt, sin, cos, tan, atan2, abs, ln, etc.;',
+  '长度换算以米为中间量：1 km = 1000 m，1 ft = 0.3048 m。': 'Length conversion via metres: 1 km = 1000 m, 1 ft = 0.3048 m.',
+  '三角函数按「度」解释，反三角函数返回弧度（用 deg(...) 转度）。': 'Trig functions take degrees; inverse trig returns radians (use deg(...) for degrees).',
+  '支持 + − × ÷ ^ 与 sqrt、sin、cos、tan、atan2、abs、ln 等函数；': 'Supports + − × ÷ ^ and sqrt, sin, cos, tan, atan2, abs, ln, etc.;',
 
   // Export forms & Excel handbooks
   '三等': 'Order III',
@@ -1238,10 +1170,8 @@ const toolEnglishMessages = <String, String>{
   '检测间歇点\n高差的差': 'Break-point\nΔH diff',
   '水准尺读数\n(mm)': 'Staff readings\n(mm)',
   '附合路线': 'Connecting route',
-  '附表：三、四等水准测量主要技术限差（单位：mm）':
-      'Appendix: Order III/IV levelling tolerances (mm)',
-  '二、路线平差检核摘要（完整成果计算表见《成果计算表》工作表）':
-      'II. Route adjustment summary (full results in Results sheet)',
+  '附表：三、四等水准测量主要技术限差（单位：mm）': 'Appendix: Order III/IV levelling tolerances (mm)',
+  '二、路线平差检核摘要（完整成果计算表见《成果计算表》工作表）': 'II. Route adjustment summary (full results in Results sheet)',
   'Σ 合计': 'Σ Total',
   '一、曲线几何要素': 'I. Curve geometric elements',
   '二、主点桩号明细表': 'II. Key station schedule',
@@ -1274,8 +1204,7 @@ const toolEnglishMessages = <String, String>{
   '测段': 'Segment',
   '理想闭合': 'Ideal closure',
   '结论': 'Conclusion',
-  '绘制水准路线：起点、待定点、终点、路线、前进方向':
-      'Levelling route: start, unknown points, end, route, direction',
+  '绘制水准路线：起点、待定点、终点、路线、前进方向': 'Levelling route: start, unknown points, end, route, direction',
   '要素名称': 'Element',
   '观测值\n(m)': 'Obs.\n(m)',
   '观测角\n(° ′ ″)': 'Obs. angle\n(° ′ ″)',
@@ -1312,8 +1241,7 @@ const toolEnglishMessages = <String, String>{
   '工作区点位': 'Workspace points',
   '已保存图形 PNG：{path}': 'Saved plot PNG: {path}',
   '已复制 {label}：{value}': 'Copied {label}: {value}',
-  '已存在同名控制点，请注意区分或修改点名':
-      'Duplicate control point name exists; please distinguish or rename',
+  '已存在同名控制点，请注意区分或修改点名': 'Duplicate control point name exists; please distinguish or rename',
   '已导入 {count} 个控制点': 'Imported {count} control points',
   '已导出 {format}：{path}': 'Exported {format}: {path}',
   '已将 {count} 个控制点投影到 LivePlot': 'Projected {count} control points to LivePlot',
@@ -1322,8 +1250,7 @@ const toolEnglishMessages = <String, String>{
   '投影到 LivePlot': 'Project to LivePlot',
   '按弧度数值填写，支持正负小数': 'Enter radians (signed decimal supported)',
   '搜索点名、分组或备注': 'Search point ID, group, or note',
-  '支持标准 CSV（点名,X,Y,H,分组,备注）、南方 CASS（点名,编码,Y,X,H）或 ASCII DXF。':
-      'Supports standard CSV (Name,X,Y,H,Group,Note), CASS (Name,Code,Y,X,H), or ASCII DXF.',
+  '支持标准 CSV（点名,X,Y,H,分组,备注）、南方 CASS（点名,编码,Y,X,H）或 ASCII DXF。': 'Supports standard CSV (Name,X,Y,H,Group,Note), CASS (Name,Code,Y,X,H), or ASCII DXF.',
   '新增控制点': 'Add control point',
   '未知错误': 'Unknown error',
   '格式：{hint}': 'Format: {hint}',
@@ -1344,10 +1271,8 @@ const toolEnglishMessages = <String, String>{
   'CASS坐标': 'CASS coordinates',
   '起点高程': 'Start elevation',
   '切曲差 q': 'Tangent diff q',
-  'AP、BP 为实测平距，通常有两组解':
-      'AP and BP are observed horizontal distances; usually two solutions exist',
-  '鼠标悬停或点击问号图标展示补充说明，不打断当前测量录入。':
-      'Hover or tap the help icon for notes without interrupting data entry.',
+  'AP、BP 为实测平距，通常有两组解': 'AP and BP are observed horizontal distances; usually two solutions exist',
+  '鼠标悬停或点击问号图标展示补充说明，不打断当前测量录入。': 'Hover or tap the help icon for notes without interrupting data entry.',
 
   // Wave 3 missing shell, settings, nav & tool strings
   '前进': 'Forward',
@@ -1359,20 +1284,15 @@ const toolEnglishMessages = <String, String>{
   '最近': 'Recent',
   '高级外观': 'Advanced appearance',
   '传统 UI 风格与莫奈取色': 'Classic UI styles & Monet dynamic colour',
-  '高斯投影正反算（3°/6°带）、平面四参数与七参数转换':
-      'Gauss–Krüger projection (3°/6° zones), 2D 4-parameter & 3D 7-parameter',
+  '高斯投影正反算（3°/6°带）、平面四参数与七参数转换': 'Gauss–Krüger projection (3°/6° zones), 2D 4-parameter & 3D 7-parameter',
   '从控制点库选择': 'Pick from control point library',
   '边长 D (m)': 'Length D (m)',
-  '闭合导线：转折角数 = 边数，支持 90 30 15、90.30.15 或 90.3015':
-      'Closed traverse: angles = sides; supports 90 30 15, 90.30.15, or 90.3015',
-  '管理本地已知控制点，支持 CSV / CASS / DXF 导入导出与 LivePlot 实时投影':
-      'Manage local control points with CSV / CASS / DXF import/export and LivePlot projection',
+  '闭合导线：转折角数 = 边数，支持 90 30 15、90.30.15 或 90.3015': 'Closed traverse: angles = sides; supports 90 30 15, 90.30.15, or 90.3015',
+  '管理本地已知控制点，支持 CSV / CASS / DXF 导入导出与 LivePlot 实时投影': 'Manage local control points with CSV / CASS / DXF import/export and LivePlot projection',
   '控制点列表': 'Control point list',
   '暂无控制点': 'No control points',
-  '点击右上角“新增控制点”或使用“批量导入”添加控制点':
-      'Tap "Add control point" or "Batch import" at top-right to add points',
-  '断面面积沿线变化图（总方量 {total} m³）':
-      'Cross-section area along alignment (Total {total} m³)',
+  '点击右上角“新增控制点”或使用“批量导入”添加控制点': 'Tap "Add control point" or "Batch import" at top-right to add points',
+  '断面面积沿线变化图（总方量 {total} m³）': 'Cross-section area along alignment (Total {total} m³)',
   '竖曲线纵断面图（{type} · E={ext}m）': 'Vertical curve profile ({type} · E={ext}m)',
   '凸形': 'Crest',
   '凹形': 'Sag',
@@ -1388,8 +1308,7 @@ const toolEnglishMessages = <String, String>{
   '收起侧边栏': 'Collapse sidebar',
   '导出成果': 'Export results',
   '视线高 > 0.2 m（读数 > 200 mm）。': 'Sight height > 0.2 m (reading > 200 mm).',
-  '视线高 > {minSight} m（读数 > {minSightMm} mm）。':
-      'Sight height > {minSight} m (reading > {minSightMm} mm).',
+  '视线高 > {minSight} m（读数 > {minSightMm} mm）。': 'Sight height > {minSight} m (reading > {minSightMm} mm).',
 
   // Zero-CJK cleanup, header quick actions, keep-screen-on & export checks
   '自定义顶栏快捷动作': 'Customize header quick actions',
@@ -1400,8 +1319,7 @@ const toolEnglishMessages = <String, String>{
   '超过限差，请复测': 'Exceeds tolerance, re-measure',
   '合格，按闭合差反号配赋': 'Pass, distribute closure with opposite sign',
   '点位说明（可选）': 'Point note (optional)',
-  '工程控制点管理、搜索、导入与单点坐标选用':
-      'Manage project control points, search, import, and pick coordinates',
+  '工程控制点管理、搜索、导入与单点坐标选用': 'Manage project control points, search, import, and pick coordinates',
   '请先在控制点库中添加或导入控制点': 'Add or import control points in the library first',
 
   // Formula Calculator: Diagram Slots & Block Builder
@@ -1409,24 +1327,20 @@ const toolEnglishMessages = <String, String>{
   '积木拼图': 'Block Builder',
   '自由输入': 'Free Input',
   '斜距改平距': 'Slope to Horiz.',
-  '已知斜距 S 与竖直角 α，求水平距离 D':
-      'Given slope distance S and vertical angle α, find horizontal distance D',
+  '已知斜距 S 与竖直角 α，求水平距离 D': 'Given slope distance S and vertical angle α, find horizontal distance D',
   '斜距 S': 'Slope dist. S',
   '竖直角 α': 'Vertical angle α',
-  '已知平距 D 与方位角 α，求北/东坐标增量':
-      'Given horizontal distance D and azimuth α, find ΔX / ΔY',
+  '已知平距 D 与方位角 α，求北/东坐标增量': 'Given horizontal distance D and azimuth α, find ΔX / ΔY',
   '方位角 α': 'Azimuth α',
   '高差与坡度': 'Height & Slope',
-  '已知斜距 S 与竖直角 α，求高差 Δh 与坡度 i':
-      'Given slope distance S and vertical angle α, find Δh and slope i',
+  '已知斜距 S 与竖直角 α，求高差 Δh 与坡度 i': 'Given slope distance S and vertical angle α, find Δh and slope i',
   '余弦定理求边': 'Law of Cosines (Side)',
   '已知两边 a、b 及夹角 C，求第三边 c': 'Given sides a, b and included angle C, find side c',
   '边长 a': 'Side a',
   '边长 b': 'Side b',
   '夹角 C': 'Angle C',
   '余弦定理求角': 'Law of Cosines (Angle)',
-  '已知三边 a、b、c，求边 c 所对内角 C':
-      'Given three sides a, b, c, find angle C opposite side c',
+  '已知三边 a、b、c，求边 c 所对内角 C': 'Given three sides a, b, c, find angle C opposite side c',
   '邻边 a': 'Adjacent side a',
   '邻边 b': 'Adjacent side b',
   '对边 c': 'Opposite side c',
@@ -1450,8 +1364,7 @@ const toolEnglishMessages = <String, String>{
   '积木表达式': 'Block Expression',
   '退格': 'Backspace',
   '清空': 'Clear',
-  '点击积木块可删除，点击函数括号可聚焦内部继续拼接':
-      'Tap a block to remove it; tap a function parenthesis to focus inside',
+  '点击积木块可删除，点击函数括号可聚焦内部继续拼接': 'Tap a block to remove it; tap a function parenthesis to focus inside',
   '从下方点击积木块开始拼装公式': 'Tap blocks below to assemble a formula',
   '变量赋值': 'Variable Values',
   '变量与常数': 'Variables & Constants',
@@ -1460,8 +1373,7 @@ const toolEnglishMessages = <String, String>{
 
   // Android SAF document import & unified DXF/CSV/DAT/TXT import
   '已导入 {count} 个点': 'Imported {count} points',
-  '无法导入，请检查 DXF / CSV / DAT / TXT 文件格式':
-      'Unable to import; please check the DXF / CSV / DAT / TXT file format',
+  '无法导入，请检查 DXF / CSV / DAT / TXT 文件格式': 'Unable to import; please check the DXF / CSV / DAT / TXT file format',
 
   // Wave 3: DXF export, Smart Import, Draft Snapshots, Resection handoff, GNSS NMEA
   'DXF 图件': 'DXF Drawing',
@@ -1486,8 +1398,7 @@ const toolEnglishMessages = <String, String>{
   '恢复此快照': 'Restore snapshot',
   '删除快照': 'Delete snapshot',
   '未命名快照': 'Untitled snapshot',
-  '输入自定义快照名称（如：平差前、复测版）':
-      'Enter custom snapshot label (e.g. Before adjustment)',
+  '输入自定义快照名称（如：平差前、复测版）': 'Enter custom snapshot label (e.g. Before adjustment)',
   '暂无已保存的版本快照': 'No saved version snapshots',
   '与当前草稿一致': 'Matches current draft',
   '变更字段（{count} 项）：': 'Changed fields ({count}):',
@@ -1503,8 +1414,7 @@ const toolEnglishMessages = <String, String>{
   '坐标按 CGCS2000 3°带投影': 'Coordinates use the CGCS2000 3° Gauss–Krüger zone',
   '从剪贴板读取 NMEA': 'Read NMEA from clipboard',
   '连接已配对的 GNSS 接收机': 'Connect a paired GNSS receiver',
-  '请在系统设置中开启蓝牙、配对接收机并授权':
-      'Enable Bluetooth, pair the receiver in system settings, and grant access',
+  '请在系统设置中开启蓝牙、配对接收机并授权': 'Enable Bluetooth, pair the receiver in system settings, and grant access',
   'GNSS 已连接，取得定位后可再次采点': 'Receiver connected. Sample again once it has a fix.',
   '无法连接 GNSS 接收机': 'Could not connect to the GNSS receiver',
   'GNSS 模拟': 'GNSS Sim',
@@ -1513,25 +1423,20 @@ const toolEnglishMessages = <String, String>{
   '文件读取失败：{error}': 'Failed to read file: {error}',
   '未检测到 GNSS 定位信号或设备未连接': 'No GNSS fix detected or receiver disconnected',
   'GNSS 定位尚未固定或数据无效': 'GNSS fix unavailable or invalid NMEA sentence',
-  '已填入 GNSS 坐标（X={x}, Y={y}, H={h}）':
-      'Filled GNSS coordinates (X={x}, Y={y}, H={h})',
+  '已填入 GNSS 坐标（X={x}, Y={y}, H={h}）': 'Filled GNSS coordinates (X={x}, Y={y}, H={h})',
   '已填入 GNSS 高程（H={h} m）': 'Filled GNSS elevation (H={h} m)',
   '支持 DXF、CSV、DAT、TXT 坐标文件': 'Supports DXF, CSV, DAT, and TXT coordinate files',
-  '剪贴板为空，请先复制坐标或 DXF 文本':
-      'Clipboard is empty; copy coordinates or DXF text first',
+  '剪贴板为空，请先复制坐标或 DXF 文本': 'Clipboard is empty; copy coordinates or DXF text first',
   '已导入 {count} 个坐标点': 'Imported {count} coordinate points',
-  '来源：{source} · 共识别 {count} 个点':
-      'Source: {source} · {count} points recognized',
+  '来源：{source} · 共识别 {count} 个点': 'Source: {source} · {count} points recognized',
   '已解析 DXF 实体：{count} 个': 'Parsed DXF entities: {count}',
-  '仅预览前 100 个点，确认后将全部导入':
-      'Showing first 100 points; all points will be imported on confirmation',
+  '仅预览前 100 个点，确认后将全部导入': 'Showing first 100 points; all points will be imported on confirmation',
   '高程计算器': 'Leveling calculator',
   '计算历史': 'Calculation history',
   '清空历史': 'Clear history',
   '转点 H_B → H_A': 'Carry H_B → H_A',
   '高程测量计算器': 'Elevation Calculator',
-  '水准高程连续推算与三角高程（含球气差改正）':
-      'Continuous leveling height & trigonometric elevation',
+  '水准高程连续推算与三角高程（含球气差改正）': 'Continuous leveling height & trigonometric elevation',
   '水准高程': 'Leveling',
   '三角高程': 'Trigonometric',
   '已知高程 H_A': 'Known Elevation H_A',
@@ -1558,23 +1463,18 @@ const toolEnglishMessages = <String, String>{
   '初算高差 h₀': 'Raw Diff. h₀',
   '球气差改正 f': 'Curv. & Refr. f',
   '请填写已知起点高程': 'Enter known start elevation',
-  '每站请填写后视与前视读数，或直接填写高差':
-      'Enter BS & FS readings or direct height diff per station',
-  '请填写已知高程、距离与竖直角/天顶距':
-      'Enter start elevation, distance, and vertical/zenith angle',
+  '每站请填写后视与前视读数，或直接填写高差': 'Enter BS & FS readings or direct height diff per station',
+  '请填写已知高程、距离与竖直角/天顶距': 'Enter start elevation, distance, and vertical/zenith angle',
   '距离不能为负且地球半径必须大于 0': 'Distance must be >= 0 and Earth radius > 0',
   '输入提示': 'Input Hint',
   '输入参数后自动计算': 'Enter parameters to calculate automatically',
   '填入示例': 'Load Sample',
   '地形与仪器': 'Terrain & Inst.',
   '山地 ±15√L': 'Mountain ±15√L',
-  '来源：{source} · 识别 {stations} 站手簿 / {points} 个高程点':
-      'Source: {source} · {stations} stations / {points} elevations',
-  '观测手簿原始读数（上/下丝、黑/红面）':
-      'Handbook raw readings (stadia & black/red)',
+  '来源：{source} · 识别 {stations} 站手簿 / {points} 个高程点': 'Source: {source} · {stations} stations / {points} elevations',
+  '观测手簿原始读数（上/下丝、黑/红面）': 'Handbook raw readings (stadia & black/red)',
   '起算点与高程（{point}）': 'Benchmark & elevation ({point})',
-  '路线参数（等级/路线类型/分配方式/尺常数 K）':
-      'Route params (grade/type/distribution/K)',
+  '路线参数（等级/路线类型/分配方式/尺常数 K）': 'Route params (grade/type/distribution/K)',
   '各点成果高程写入控制点库': 'Save point elevations to Control Points',
   '附加字段（视距/改正数/备注）': 'Extra fields (stadia/corrections/notes)',
   '导入高程 Z / H': 'Import elevation Z / H',
@@ -1590,8 +1490,7 @@ const toolEnglishMessages = <String, String>{
   '确认导入（已选 {count} 项）': 'Confirm Import ({count} selected)',
   '已导入水准手簿数据（{count} 项）': 'Imported leveling handbook ({count} items)',
   '水准高程计算失败，请检查输入数值': 'Leveling elevation calculation failed; check inputs',
-  '三角高程计算失败，请检查竖直角或距离':
-      'Trigonometric elevation failed; check vertical angle or distance',
+  '三角高程计算失败，请检查竖直角或距离': 'Trigonometric elevation failed; check vertical angle or distance',
   '水准成果': 'Leveling Results',
   '三等水准测量': 'Third-order levelling',
   '填入 {slot}': 'Fill {slot}',
@@ -1620,20 +1519,16 @@ const toolEnglishMessages = <String, String>{
   '第1次高差': '1st ΔH',
   '第2次高差': '2nd ΔH',
   '读数差检核': 'Reading diff check',
-  '填满一站 6 个读数后显示路线成果':
-      'Fill 6 readings for at least 1 station to view route results',
-  '观测手簿（电子直读，读数 mm，单面尺 K=0）':
-      'Field book (Electronic direct, mm, single staff K=0)',
+  '填满一站 6 个读数后显示路线成果': 'Fill 6 readings for at least 1 station to view route results',
+  '观测手簿（电子直读，读数 mm，单面尺 K=0）': 'Field book (Electronic direct, mm, single staff K=0)',
   '测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、两次读数差 ≤ {constant} mm、高差之差 ≤ {hdiff} mm。':
       'Station tolerances: |d| ≤ {distance} m, |Σd| ≤ {cumulative} m, reading diff ≤ {constant} mm, ΔH diff ≤ {hdiff} mm.',
-  '观测手簿原始读数（直读距、两次读数）':
-      'Handbook raw readings (direct distance & twice readings)',
+  '观测手簿原始读数（直读距、两次读数）': 'Handbook raw readings (direct distance & twice readings)',
   '后1/后2': 'BS 1/2',
   '前1/前2': 'FS 1/2',
   '屏幕帧率': 'Display Refresh Rate',
   '工程计算器': 'Engineering Calculator',
-  '科学 / 水准高程 · 三角高程 · 测量公式与变量':
-      'Scientific / Levelling · Trig Elevation · Surveying Formulas',
+  '科学 / 水准高程 · 三角高程 · 测量公式与变量': 'Scientific / Levelling · Trig Elevation · Surveying Formulas',
   '科学 / 水准': 'Sci / Level',
   '测量公式': 'Formulas',
   '观测': 'Mode',
@@ -1643,10 +1538,8 @@ const toolEnglishMessages = <String, String>{
   '收起参数': 'Collapse',
   '限差': 'Limits',
   '读数差': 'Reading diff',
-  '检测到两次读数差小于 50 mm，疑似电子水准仪直读数据':
-      'Reading diffs < 50 mm detected; looks like digital level data',
-  '检测到读数差约 4687/4787 mm，疑似光学双面尺数据':
-      'Reading diffs ~4687/4787 mm detected; looks like optical dual-face data',
+  '检测到两次读数差小于 50 mm，疑似电子水准仪直读数据': 'Reading diffs < 50 mm detected; looks like digital level data',
+  '检测到读数差约 4687/4787 mm，疑似光学双面尺数据': 'Reading diffs ~4687/4787 mm detected; looks like optical dual-face data',
   '切换至电子水准仪': 'Switch to Digital Level',
   '切换至光学双面尺': 'Switch to Optical Staff',
   '首页工作台': 'Home',
@@ -1737,20 +1630,16 @@ const toolEnglishMessages = <String, String>{
   'CGCS2000 · 6°带': 'CGCS2000 · 6° Zone',
   '地方独立坐标系': 'Local Grid',
   '南方 CASS 数据转换': 'South CASS Data Converter',
-  '点号,编码,东Y,北X,高程H 双向转换与防颠倒校验':
-      'Point,Code,East Y,North X,Elev H bidirectional CASS .dat converter',
+  '点号,编码,东Y,北X,高程H 双向转换与防颠倒校验': 'Point,Code,East Y,North X,Elev H bidirectional CASS .dat converter',
   '转换校验与点位分布': 'Conversion Preview & Point Plot',
-  '输入或粘贴 CASS dat / 北东坐标后显示点位图与转换文本':
-      'Paste CASS .dat or North/East coordinates to preview plot & output',
+  '输入或粘贴 CASS dat / 北东坐标后显示点位图与转换文本': 'Paste CASS .dat or North/East coordinates to preview plot & output',
   '有效点数': 'Valid Points',
   '输出格式': 'Target Format',
   '北X, 东Y, H': 'North X, East Y, H',
   '最低高程': 'Min Elev',
   '最高高程': 'Max Elev',
-  '转换结果（测量常规：点名, 北X, 东Y, H）':
-      'Converted (Standard: Name, North X, East Y, H)',
-  '转换结果（南方 CASS：点号,编码,东Y,北X,H）':
-      'Converted (South CASS: Name,Code,East Y,North X,H)',
+  '转换结果（测量常规：点名, 北X, 东Y, H）': 'Converted (Standard: Name, North X, East Y, H)',
+  '转换结果（南方 CASS：点号,编码,东Y,北X,H）': 'Converted (South CASS: Name,Code,East Y,North X,H)',
   '已复制转换结果': 'Copied converted text',
   '复制文本': 'Copy Text',
   '地物编码': 'Feature Code',
@@ -1771,14 +1660,11 @@ const toolEnglishMessages = <String, String>{
   '控制点库当前为空': 'Control point library is empty',
   '已写入控制点库（{count} 点）': 'Saved {count} points to library',
   '已导出 CASS dat：{path}': 'Exported CASS .dat: {path}',
-  '南方 CASS 标准 dat 列序为：点号,地物编码,东坐标Y,北坐标X,高程H；测量平面直角坐标系北为 X、东为 Y。':
-      'South CASS .dat order: ID,Code,EastY,NorthX,ElevH; surveying grid uses X=North, Y=East.',
+  '南方 CASS 标准 dat 列序为：点号,地物编码,东坐标Y,北坐标X,高程H；测量平面直角坐标系北为 X、东为 Y。': 'South CASS .dat order: ID,Code,EastY,NorthX,ElevH; surveying grid uses X=North, Y=East.',
   '曲线桩号反算': 'Alignment Chainage Inverse',
-  '由实测 X/Y 反算里程桩号 K+xxx 与左右偏距（左负右正）':
-      'Compute station K+xxx and signed offset (L− / R+) from measured X/Y',
+  '由实测 X/Y 反算里程桩号 K+xxx 与左右偏距（左负右正）': 'Compute station K+xxx and signed offset (L− / R+) from measured X/Y',
   '桩号与偏距反算成果': 'Chainage & Offset Results',
-  '填写线元起算参数与实测点 X/Y 后实时反算桩号与偏距':
-      'Enter alignment parameters and measured X/Y points to compute chainage & offset',
+  '填写线元起算参数与实测点 X/Y 后实时反算桩号与偏距': 'Enter alignment parameters and measured X/Y points to compute chainage & offset',
   '首点桩号': 'First Station',
   '首点偏距': 'First Offset',
   '反算点数': 'Points',
@@ -1808,15 +1694,12 @@ const toolEnglishMessages = <String, String>{
   '左偏': 'Left Turn',
   '实测点坐标列表': 'Measured Points',
   '点名, 北X, 东Y': 'ID, NorthX, EastY',
-  '按 GB 50026 线路测量约定：面向里程递增方向，偏距左负右正，垂足为中线法向投影点。':
-      'Per GB 50026: facing increasing chainage, offset is negative left and positive right.',
+  '按 GB 50026 线路测量约定：面向里程递增方向，偏距左负右正，垂足为中线法向投影点。': 'Per GB 50026: facing increasing chainage, offset is negative left and positive right.',
   '沉降变形监测': 'Settlement & Deformation',
   '沉降变形监测成果表': 'Settlement Monitoring Report',
-  '本期沉降 Δh · 累计沉降 ΣΔh · 日速率 mm/d · 双控阈值预警':
-      'Period Δh · Cumulative ΣΔh · Daily rate mm/d · Dual-threshold alert',
+  '本期沉降 Δh · 累计沉降 ΣΔh · 日速率 mm/d · 双控阈值预警': 'Period Δh · Cumulative ΣΔh · Daily rate mm/d · Dual-threshold alert',
   '变形监测评定与沉降曲线': 'Deformation Assessment & Settlement Plot',
-  '录入监测点三期高程与间隔天数后自动生成累计沉降曲线与预警表':
-      'Enter benchmark elevations and interval days to plot cumulative settlement & alerts',
+  '录入监测点三期高程与间隔天数后自动生成累计沉降曲线与预警表': 'Enter benchmark elevations and interval days to plot cumulative settlement & alerts',
   '各监测点累计沉降分布图 (mm)': 'Cumulative Settlement Profile (mm)',
   '极值累计变化': 'Peak Cumulative',
   '最大日速率': 'Max Daily Rate',
@@ -1837,17 +1720,13 @@ const toolEnglishMessages = <String, String>{
   '累计报警阈值': 'Cum. Alarm Limit',
   '日速率报警阈值': 'Rate Alarm Limit',
   '监测点三期高程台账': 'Monitoring Elevations',
-  '点名, 初始高程H0(m), 上期高程(m), 本期高程(m)':
-      'ID, Initial H0(m), Prev H(m), Curr H(m)',
-  '按 GB 50026 / JGJ 8 建筑变形测量规范：负值代表下沉，正值代表隆起；达到双控限值 70% 为黄色预警，达到 100% 为红色报警。':
-      'Per GB 50026 / JGJ 8: negative = settlement, positive = heave; 70% = warning, 100% = alarm.',
+  '点名, 初始高程H0(m), 上期高程(m), 本期高程(m)': 'ID, Initial H0(m), Prev H(m), Curr H(m)',
+  '按 GB 50026 / JGJ 8 建筑变形测量规范：负值代表下沉，正值代表隆起；达到双控限值 70% 为黄色预警，达到 100% 为红色报警。': 'Per GB 50026 / JGJ 8: negative = settlement, positive = heave; 70% = warning, 100% = alarm.',
   '测回法方向手簿': 'Direction Method Field Book',
   '测回法水平方向观测手簿': 'Horizontal Direction Field Book',
-  '盘左盘右 2C 互差 · 半测回归零差 · 多测回方向较差与均值平差':
-      'Face L/R 2C check · Half-set closure · Multi-set spread & mean adjustment',
+  '盘左盘右 2C 互差 · 半测回归零差 · 多测回方向较差与均值平差': 'Face L/R 2C check · Half-set closure · Multi-set spread & mean adjustment',
   '方向观测检核与平差成果': 'Direction Check & Adjusted Means',
-  '录入各测回目标盘左与盘右读数后实时检核 2C、归零差与测回差':
-      'Enter Face-Left and Face-Right readings per set to check 2C, closure & set spread',
+  '录入各测回目标盘左与盘右读数后实时检核 2C、归零差与测回差': 'Enter Face-Left and Face-Right readings per set to check 2C, closure & set spread',
   '一测回内 2C 互差检核': 'Intra-set 2C Spread Check',
   '检核总评': 'Overall Check',
   '最大 2C 互差': 'Max 2C Spread',
@@ -1865,8 +1744,7 @@ const toolEnglishMessages = <String, String>{
   '归零': 'Closure',
   '全站仪精度等级': 'Instrument Class',
   '测回盘左盘右方向手簿': 'Direction Readings (Face L / R)',
-  '测回号, 目标点, 盘左读数, 盘右读数（末行重测零方向检核归零差）':
-      'Set#, Target, FaceLeft, FaceRight (re-observe zero target last for closure)',
+  '测回号, 目标点, 盘左读数, 盘右读数（末行重测零方向检核归零差）': 'Set#, Target, FaceLeft, FaceRight (re-observe zero target last for closure)',
   // Full-Viewport Capsule / Flat Calculator & Converters (Section 6)
   '基础': 'Basic',
   '科学': 'Scientific',
@@ -1883,12 +1761,9 @@ const toolEnglishMessages = <String, String>{
   '水准单站高程计算': 'Leveling Station Elevation',
   '工程计算器记录': 'Calculator History',
   '水准单站与转点高程': 'Leveling Station & TP',
-  '已知高程 H_A + 后视 a / 前视 b 一键顺推转点':
-      'Known H_A + BS a / FS b with 1-tap TP carry',
-  '斜距/平距、竖直角/天顶距与球气差改正':
-      'Slope/horiz dist, vertical/zenith angle & curv./refr.',
-  '自由表达式代入与工程测量内置公式库':
-      'Custom expressions & surveying formula library',
+  '已知高程 H_A + 后视 a / 前视 b 一键顺推转点': 'Known H_A + BS a / FS b with 1-tap TP carry',
+  '斜距/平距、竖直角/天顶距与球气差改正': 'Slope/horiz dist, vertical/zenith angle & curv./refr.',
+  '自由表达式代入与工程测量内置公式库': 'Custom expressions & surveying formula library',
   '长度': 'Length',
   '体积与土方': 'Volume & Earthwork',
   '角度与坡度': 'Angle & Slope',
@@ -1896,13 +1771,11 @@ const toolEnglishMessages = <String, String>{
   '二八十十六进制互转': 'BIN / OCT / DEC / HEX',
   'm² · 亩 · 公顷 · km²': 'm² · Mu · ha · km²',
   'm³ · 万m³ · cm³ · L': 'm³ · 10k m³ · cm³ · L',
-  '度分秒 DMS · 十进制度 · 弧度 · 密位 · 坡度':
-      'DMS · Deg · Rad · Mil · Slope',
+  '度分秒 DMS · 十进制度 · 弧度 · 密位 · 坡度': 'DMS · Deg · Rad · Mil · Slope',
   '后视读数 a': 'Backsight a',
   '前视读数 b': 'Foresight b',
   '前视高程 H_B': 'Foresight H_B',
-  '填写已知高程与后视/前视读数后即时输出视线高与前视高程':
-      'Enter H_A, backsight a & foresight b to calculate HI and H_B',
+  '填写已知高程与后视/前视读数后即时输出视线高与前视高程': 'Enter H_A, backsight a & foresight b to calculate HI and H_B',
   '转点顺推（H_B → H_A）': 'Carry TP (H_B → H_A)',
   '米 (m)': 'Meter (m)',
   '厘米 (cm)': 'Centimeter (cm)',
@@ -1925,20 +1798,16 @@ const toolEnglishMessages = <String, String>{
   '弧度': 'Radians',
   '输入角度或坡度值后实时互转': 'Enter an angle or slope to convert',
   '输入整数': 'Enter integer',
-  '输入整数后即时转换二、八、十、十六进制':
-      'Enter an integer to convert BIN/OCT/DEC/HEX',
+  '输入整数后即时转换二、八、十、十六进制': 'Enter an integer to convert BIN/OCT/DEC/HEX',
   '切换计算模式': 'Switch calculator mode',
-  '草稿参数不完整，请核对路线类型、左右角和平差参数。':
-      'Incomplete draft. Check the traverse type, angle direction and adjustment settings.',
+  '草稿参数不完整，请核对路线类型、左右角和平差参数。': 'Incomplete draft. Check the traverse type, angle direction and adjustment settings.',
   '确认参数并计算': 'Confirm and calculate',
   '转换': 'Convert',
   // Input rationalization: CoordinatePairInput, RecentResultBus, TouchKeypadAccessoryBar, CollapsibleSpecDrawer, MissingFieldSpec
   '点号联想': 'Point Lookup',
   '搜索最近点或控制点': 'Search recent or control points',
-  '暂无可联想点，可先计算或存入控制点库':
-      'No suggested points yet; compute a point or save to control store',
-  'X/Y 量级疑似颠倒（北坐标常为 7 位）':
-      'X/Y magnitudes look swapped (Northing is typically 7 digits)',
+  '暂无可联想点，可先计算或存入控制点库': 'No suggested points yet; compute a point or save to control store',
+  'X/Y 量级疑似颠倒（北坐标常为 7 位）': 'X/Y magnitudes look swapped (Northing is typically 7 digits)',
   '一键对调': 'Swap X/Y',
   '存入控制点库': 'Save to Points',
   '带入下一工具': 'Carry to Next Tool',
@@ -1966,10 +1835,8 @@ const toolEnglishMessages = <String, String>{
   '控制点 C': 'Control C',
   '平面坐标': 'Plane Coordinates',
   '高程写入控制点库': 'Save Elevations to Points',
-  '已将 {count} 个平差成果点写入控制点库':
-      'Saved {count} adjusted points to control store',
-  '已将 {count} 个高程点写入控制点库':
-      'Saved {count} elevation points to control store',
+  '已将 {count} 个平差成果点写入控制点库': 'Saved {count} adjusted points to control store',
+  '已将 {count} 个高程点写入控制点库': 'Saved {count} elevation points to control store',
   '附合导线需填写终止方位角': 'Connecting traverse requires end azimuth',
   '半径 R': 'Radius R',
   // Standards compliance: GB 50026-2020 direction book & GB/T 18314-2024 GNSS
@@ -1980,15 +1847,12 @@ const toolEnglishMessages = <String, String>{
   '伪距差分': 'DGPS',
   '单点定位': 'Autonomous',
   '无效解': 'No Fix',
-  '已填入 GNSS 高程（H={h} m · 非固定解：{quality}，HDOP={hdop}）':
-      'Filled GNSS elev. (H={h} m · Non-RTK: {quality}, HDOP={hdop})',
-  '已填入 GNSS 坐标（非固定解：{quality}，HDOP={hdop}，仅供草测参考）':
-      'Filled GNSS coords (Non-RTK: {quality}, HDOP={hdop}, rough ref only)',
+  '已填入 GNSS 高程（H={h} m · 非固定解：{quality}，HDOP={hdop}）': 'Filled GNSS elev. (H={h} m · Non-RTK: {quality}, HDOP={hdop})',
+  '已填入 GNSS 坐标（非固定解：{quality}，HDOP={hdop}，仅供草测参考）': 'Filled GNSS coords (Non-RTK: {quality}, HDOP={hdop}, rough ref only)',
   // UX overhaul Stage A: Export header modal & inline Home all-tools section
   '工程表头设置': 'Export Header Metadata',
   '工程表头设置（可选）': 'Export Header (Optional)',
-  '导出时将自动写入表头，平时自动记住上次填写内容':
-      'Written to exported sheets automatically and remembered across sessions',
+  '导出时将自动写入表头，平时自动记住上次填写内容': 'Written to exported sheets automatically and remembered across sessions',
   '坐标系与高程基准': 'Coordinate & Vertical Datum',
   '立即导出': 'Export Now',
   '保存表头': 'Save Header',
@@ -2057,16 +1921,13 @@ const toolEnglishMessages = <String, String>{
   '勾选并拖动排序 1–3 个常用动作固定到顶栏': 'Select & reorder 1–3 quick actions to pin',
   '至少保留 1 个快捷动作': 'Keep at least 1 quick action',
   '最多固定 3 个快捷动作': 'Up to 3 quick actions can be pinned',
-  '勾选并拖动排序 1–3 个页内快捷动作（导入与导出已在窗口顶栏）':
-      'Select & reorder 1–3 page actions (Import & Export stay in title bar)',
+  '勾选并拖动排序 1–3 个页内快捷动作（导入与导出已在窗口顶栏）': 'Select & reorder 1–3 page actions (Import & Export stay in title bar)',
   // Android liquid glass, tablet portrait nav, sidebar auto-collapse & LivePlot sync
   '选择工具后自动收起侧边栏': 'Auto-collapse sidebar on tool select',
-  '平板与宽屏开启后点选工具自动收起侧栏，关闭时保持展开方便连切':
-      'Collapse sidebar after picking a tool on wide/tablet screens; keep open when off',
-  '手机与平板竖屏时以底部悬浮胶囊栏替代侧栏导航':
-      'Replace sidebar with a floating glass pill bar in phone & tablet portrait',
-  '开启后顶栏胶囊、底部导航栏与弹窗启用实时磨砂折射质感':
-      'Enable frosted glass blur on top capsules, bottom bar & sheets',
+  '平板与宽屏开启后点选工具自动收起侧栏，关闭时保持展开方便连切': 'Collapse sidebar after picking a tool on wide/tablet screens; keep open when off',
+  '手机与平板竖屏时以底部悬浮胶囊栏替代侧栏导航': 'Replace sidebar with a floating glass pill bar in phone & tablet portrait',
+  '开启采用 Apple 液态玻璃规范与苹果图标，关闭采用 Google Material 3 设计语言': 'Apple Liquid Glass HIG & SF Symbols when on; Google Material 3 when off',
+  '原生满帧': 'Native Full Hz',
   '闭合水准环': 'Closed Leveling Loop',
   '双面尺手簿': 'Dual-Face Leveling',
   '视线高程': 'Sight Elevation',
@@ -2076,13 +1937,63 @@ const toolEnglishMessages = <String, String>{
   '计算器': 'Calculator',
   '返回首页': 'Back to Home',
   '原生最高刷': 'Max Native Hz',
-  '锁定屏幕支持的最高原生刷新率（120/144Hz），关闭则交由系统动态调度':
-      'Lock to the display max native refresh rate (120/144Hz), or follow OS dynamic rate',
+  '锁定屏幕支持的最高原生刷新率（120/144/165Hz），关闭则交由系统动态调度': 'Lock to the display max native refresh rate (120/144/165Hz), or follow OS dynamic rate',
   '实测帧率监测': 'Live FPS Monitor',
-  '在屏幕顶部显示实时渲染 FPS 与单帧耗时':
-      'Show live rendered FPS and frame time at the top of the screen',
-  '滑动页面后显示实测 FPS 与单帧耗时':
-      'Scroll to measure live rendered FPS and frame time',
-  '实测 {fps} FPS · 构建 {build}ms / 光栅 {raster}ms':
-      'Live {fps} FPS · Build {build}ms / Raster {raster}ms',
+  '在屏幕顶部显示实时渲染 FPS 与单帧耗时': 'Show live rendered FPS and frame time at the top of the screen',
+  '滑动页面后显示实测 FPS 与单帧耗时': 'Scroll to measure live rendered FPS and frame time',
+  '实测 {fps} FPS · 构建 {build}ms / 光栅 {raster}ms': 'Live {fps} FPS · Build {build}ms / Raster {raster}ms',
+  '卡片': 'Cards',
+  '第{n}{unit}': '#{n}',
+  '点': 'Pt',
+  '项': 'Item',
+  '南方 CASS dat 点位卡片': 'CASS .dat Point Cards',
+  '测量北X东Y坐标卡片': 'Survey North X / East Y Cards',
+  '添加点位': 'Add Point',
+  '实测点坐标卡片': 'Measured Point Cards',
+  '添加实测点': 'Add Measured Point',
+  '监测点三期高程卡片': 'Settlement 3-Epoch Elevation Cards',
+  '添加监测点': 'Add Monitor Point',
+  '初始高程 H0 (m)': 'Initial H0 (m)',
+  '测回盘左盘右方向卡片': 'FL/FR Direction Book Cards',
+  '添加目标观测': 'Add Target Obs',
+  '测回号': 'Set #',
+  // Visual style appearance customization (Android & Windows)
+  '视觉风格': 'Visual Style',
+  '颜色模式': 'Color Mode',
+  '使用浅色或深色模式，或跟随系统设置': 'Use light, dark, or follow system appearance',
+  '主题': 'Theme',
+  '先选择一个预设，再调整其颜色和字体': 'Pick a preset first, then fine-tune colors and font',
+  '从剪贴板导入主题 JSON': 'Import theme JSON from clipboard',
+  '复制主题配置 JSON': 'Copy theme JSON',
+  '剪贴板中暂无主题配置': 'No theme config found in clipboard',
+  '已导入视觉主题配置': 'Imported visual theme config',
+  '主题 JSON 格式无效': 'Invalid theme JSON format',
+  '已复制当前主题配置': 'Copied current theme config',
+  '强调色': 'Accent Color',
+  '设置高亮显示和选中控件的颜色': 'Set highlight and selected control color',
+  '背景': 'Background',
+  '设置应用内容的背景颜色': 'Set application content background color',
+  '前景': 'Foreground',
+  '选择主要文本颜色': 'Choose primary text color',
+  '字体': 'Font',
+  '系统': 'System',
+  '设置菜单和控件的字体': 'Set font for menus and controls',
+  '石墨专业': 'Graphite Pro',
+  '纯黑 OLED': 'Pure Black OLED',
+  '深海测绘': 'Ocean Survey',
+  '林地翠绿': 'Forest Field',
+  '暖石琥珀': 'Warm Amber',
+  '思源黑体': 'Noto Sans SC',
+  '等宽工程体': 'Monospace',
+  '印刷衬线体': 'Serif',
+  '苹果蓝': 'Apple Blue',
+  '钴蓝': 'Cobalt Blue',
+  '青碧': 'Sky Cyan',
+  '翡翠绿': 'Emerald',
+  '琥珀橙': 'Amber',
+  '珊瑚红': 'Coral Red',
+  '靛紫': 'Indigo',
+  '选择常用色板或输入 6 位十六进制色值（如 #181818）': 'Pick a swatch or enter a 6-digit hex color (e.g. #181818)',
+  '自定义 HEX 色值': 'Custom HEX color',
+  '请输入 6 位十六进制色值': 'Enter a valid 6-digit hex color',
 };

@@ -20,11 +20,7 @@ enum CalcAngleMode {
   const CalcAngleMode(this.label);
   final String label;
 
-  CalcAngleMode get next => switch (this) {
-        CalcAngleMode.deg => CalcAngleMode.dms,
-        CalcAngleMode.dms => CalcAngleMode.rad,
-        CalcAngleMode.rad => CalcAngleMode.deg,
-      };
+  CalcAngleMode get next => switch (this) { CalcAngleMode.deg => CalcAngleMode.dms, CalcAngleMode.dms => CalcAngleMode.rad, CalcAngleMode.rad => CalcAngleMode.deg };
 }
 
 /// 工程测量科学计算器表达式求值器。
@@ -41,11 +37,7 @@ class _SciEvaluator {
   final double? _ans;
   int _pos = 0;
 
-  static double evaluate(
-    String raw, {
-    required CalcAngleMode mode,
-    double? ans,
-  }) {
+  static double evaluate(String raw, {required CalcAngleMode mode, double? ans}) {
     final normalized = _normalize(raw);
     if (normalized.isEmpty) return 0;
     final eval = _SciEvaluator(normalized, mode, ans);
@@ -61,14 +53,7 @@ class _SciEvaluator {
   }
 
   static String _normalize(String raw) {
-    final s = raw
-        .trim()
-        .replaceAll('×', '*')
-        .replaceAll('÷', '/')
-        .replaceAll('−', '-')
-        .replaceAll('（', '(')
-        .replaceAll('）', ')')
-        .replaceAll('√(', 'sqrt(');
+    final s = raw.trim().replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-').replaceAll('（', '(').replaceAll('）', ')').replaceAll('√(', 'sqrt(');
     // 自动补全未闭合的右括号
     var open = 0;
     for (var i = 0; i < s.length; i++) {
@@ -131,8 +116,7 @@ class _SciEvaluator {
     }
   }
 
-  bool _startsImplicitFactor(String c) =>
-      c == '(' || c == 'π' || c == '√' || _isIdentStart(c);
+  bool _startsImplicitFactor(String c) => c == '(' || c == 'π' || c == '√' || _isIdentStart(c);
 
   double _parseUnary() {
     final c = _peek();
@@ -280,11 +264,9 @@ class _SciEvaluator {
           }
           deg += nextNum / 60.0;
           _skipWs();
-          if (_pos < _src.length &&
-              (_isDigit(_src[_pos]) || _src[_pos] == '.')) {
+          if (_pos < _src.length && (_isDigit(_src[_pos]) || _src[_pos] == '.')) {
             final sec = _readUnsignedNumber();
-            if (_pos < _src.length &&
-                (_src[_pos] == '"' || _src[_pos] == '″')) {
+            if (_pos < _src.length && (_src[_pos] == '"' || _src[_pos] == '″')) {
               _pos++;
             }
             deg += sec / 3600.0;
@@ -439,9 +421,7 @@ class ElevationPad {
   static String number(double v) {
     if (!v.isFinite) return '';
     if (v.abs() < 1e-14) return '0';
-    return double.parse(v.toStringAsPrecision(14))
-        .toString()
-        .replaceFirst(RegExp(r'\.0$'), '');
+    return double.parse(v.toStringAsPrecision(14)).toString().replaceFirst(RegExp(r'\.0$'), '');
   }
 
   static String formatDms(double deg) {
@@ -460,9 +440,7 @@ class ElevationPad {
       m -= 60;
       d += 1;
     }
-    final sStr = (sRounded - sRounded.roundToDouble()).abs() < 1e-9
-        ? sRounded.round().toString().padLeft(2, '0')
-        : sRounded.toStringAsFixed(2).padLeft(5, '0');
+    final sStr = (sRounded - sRounded.roundToDouble()).abs() < 1e-9 ? sRounded.round().toString().padLeft(2, '0') : sRounded.toStringAsFixed(2).padLeft(5, '0');
     final mStr = m.toString().padLeft(2, '0');
     final isZero = d == 0 && m == 0 && sRounded == 0;
     return '${(neg && !isZero) ? '-' : ''}$d°$mStr′$sStr″';
@@ -473,14 +451,12 @@ class ElevationPad {
     if (s.isEmpty) return false;
     final hasDirectTrig = RegExp(r'(?<![a-z])(sin|cos|tan)\s*\(').hasMatch(s);
     if (hasDirectTrig) return false;
-    final hasInverseTrig =
-        RegExp(r'(?<![a-z])a(sin|cos|tan)\s*\(').hasMatch(s);
+    final hasInverseTrig = RegExp(r'(?<![a-z])a(sin|cos|tan)\s*\(').hasMatch(s);
     if (hasInverseTrig) return true;
     return s.contains('°');
   }
 
-  static bool isElevationEntry(ElevationEntry entry) =>
-      entry.expression.startsWith('H_A ');
+  static bool isElevationEntry(ElevationEntry entry) => entry.expression.startsWith('H_A ');
 
   double? get start => double.tryParse(inputs[0]);
   double? get back => double.tryParse(inputs[1]);
@@ -564,11 +540,7 @@ class ElevationPad {
 
   Iterable<ElevationEntry> get records sync* {
     final value = end;
-    if (slot != null &&
-        value != null &&
-        value.isFinite &&
-        dismissedStation != station &&
-        history.firstOrNull?.expression != station) {
+    if (slot != null && value != null && value.isFinite && dismissedStation != station && history.firstOrNull?.expression != station) {
       yield (expression: station, value: value);
     }
     yield* history;
@@ -593,9 +565,7 @@ class ElevationPad {
   }
 
   void toggleDegDms() {
-    setAngleMode(
-      angleMode == CalcAngleMode.deg ? CalcAngleMode.dms : CalcAngleMode.deg,
-    );
+    setAngleMode(angleMode == CalcAngleMode.deg ? CalcAngleMode.dms : CalcAngleMode.deg);
   }
 
   void select(int index) {
@@ -902,7 +872,7 @@ class ElevationPad {
             '10^(',
             'ln(',
             'e^(',
-            'Ans',
+            'Ans'
           ];
           var matched = false;
           for (final t in tokens) {
@@ -970,21 +940,7 @@ class ElevationPad {
           }
         }
         return;
-      case 'sin' ||
-            'cos' ||
-            'tan' ||
-            'asin' ||
-            'acos' ||
-            'atan' ||
-            'sinh' ||
-            'cosh' ||
-            'tanh' ||
-            'asinh' ||
-            'acosh' ||
-            'atanh' ||
-            'cbrt' ||
-            'log' ||
-            'ln':
+      case 'sin' || 'cos' || 'tan' || 'asin' || 'acos' || 'atan' || 'sinh' || 'cosh' || 'tanh' || 'asinh' || 'acosh' || 'atanh' || 'cbrt' || 'log' || 'ln':
         _exitSlotForSci();
         dmsFormatted = false;
         if (finished) {
@@ -1227,11 +1183,7 @@ class ElevationPad {
         if (slot != null) {
           if (expr.trim().isNotEmpty) {
             try {
-              final evaluated = _SciEvaluator.evaluate(
-                expr,
-                mode: angleMode,
-                ans: lastAnswer,
-              );
+              final evaluated = _SciEvaluator.evaluate(expr, mode: angleMode, ans: lastAnswer);
               expr = number(evaluated);
               _syncSlot();
             } on FormulaException {
@@ -1253,11 +1205,7 @@ class ElevationPad {
         final rawFormula = expr.trim();
         if (rawFormula.isEmpty) return;
         try {
-          final result = _SciEvaluator.evaluate(
-            rawFormula,
-            mode: angleMode,
-            ans: lastAnswer,
-          );
+          final result = _SciEvaluator.evaluate(rawFormula, mode: angleMode, ans: lastAnswer);
           final formatted = number(result);
           final item = (expression: rawFormula, value: result);
           if (history.firstOrNull != item) {
@@ -1269,8 +1217,7 @@ class ElevationPad {
           lastAnswer = result;
           finished = true;
           elevationDisplay = false;
-          dmsFormatted = angleMode == CalcAngleMode.dms &&
-              _shouldAutoFormatDms(rawFormula);
+          dmsFormatted = angleMode == CalcAngleMode.dms && _shouldAutoFormatDms(rawFormula);
         } on FormulaException {
           invalid = true;
         }
@@ -1308,8 +1255,8 @@ class ElevationPad {
         'memory': memory,
         'lastAnswer': lastAnswer,
         'history': [
-          for (final h in history) [h.expression, h.value],
-        ],
+          for (final h in history) [h.expression, h.value]
+        ]
       });
 
   static ElevationPad restore(String raw) {
@@ -1335,23 +1282,16 @@ class ElevationPad {
       p.finished = m['finished'] == true;
       final i = m['slot'];
       p.slot = i is int && i >= 0 && i < 3 ? i : null;
-      p.elevationDisplay = m.containsKey('elevationDisplay')
-          ? m['elevationDisplay'] == true
-          : (p.slot != null || p.previous.startsWith('H_A '));
+      p.elevationDisplay = m.containsKey('elevationDisplay') ? m['elevationDisplay'] == true : (p.slot != null || p.previous.startsWith('H_A '));
       final ls = m['lastSlot'];
       p.lastSlot = ls is int && ls >= 0 && ls < 3 ? ls : (p.slot ?? 0);
       final modeName = m['angleMode'] as String?;
-      p.angleMode = CalcAngleMode.values
-              .where((e) => e.name == modeName)
-              .firstOrNull ??
-          CalcAngleMode.deg;
+      p.angleMode = CalcAngleMode.values.where((e) => e.name == modeName).firstOrNull ?? CalcAngleMode.deg;
       p.memory = (m['memory'] as num?)?.toDouble();
       p.lastAnswer = (m['lastAnswer'] as num?)?.toDouble();
       if (m['history'] is List) {
         for (final h in m['history'] as List) {
-          p.history.add(
-            (expression: h[0] as String, value: (h[1] as num).toDouble()),
-          );
+          p.history.add((expression: h[0] as String, value: (h[1] as num).toDouble()));
         }
       }
       return p;
@@ -1362,12 +1302,7 @@ class ElevationPad {
 }
 
 class ElevationKeypad extends StatefulWidget {
-  const ElevationKeypad({
-    super.key,
-    required this.pad,
-    required this.onChanged,
-    required this.digits,
-  });
+  const ElevationKeypad({super.key, required this.pad, required this.onChanged, required this.digits});
 
   final ElevationPad pad;
   final VoidCallback onChanged;
@@ -1394,10 +1329,7 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
   }
 
   KeyEventResult keyboard(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent ||
-        HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isAltPressed ||
-        HardwareKeyboard.instance.isMetaPressed) {
+    if (event is KeyUpEvent || HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isAltPressed || HardwareKeyboard.instance.isMetaPressed) {
       return KeyEventResult.ignored;
     }
     final k = event.logicalKey;
@@ -1437,16 +1369,12 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
       LogicalKeyboardKey.numpadDivide: '/',
       LogicalKeyboardKey.numpadMultiply: '*',
       LogicalKeyboardKey.numpadDecimal: '.',
-      LogicalKeyboardKey.numpadEqual: '=',
+      LogicalKeyboardKey.numpadEqual: '='
     };
     final rawChar = event.character;
-    final key = (rawChar != null && rawChar.isNotEmpty)
-        ? rawChar
-        : numpadMap[k] ??
-            (k.keyLabel.length == 1 ? k.keyLabel.toLowerCase() : '');
+    final key = (rawChar != null && rawChar.isNotEmpty) ? rawChar : numpadMap[k] ?? (k.keyLabel.length == 1 ? k.keyLabel.toLowerCase() : '');
 
-    if (key.isEmpty ||
-        !RegExp(r'^[0-9a-zA-Z.+*/^()= °′″\x27"×÷−π√\-]$').hasMatch(key)) {
+    if (key.isEmpty || !RegExp(r'^[0-9a-zA-Z.+*/^()= °′″\x27"×÷−π√\-]$').hasMatch(key)) {
       return KeyEventResult.ignored;
     }
     update(() => pad.typeChar(key));
@@ -1455,87 +1383,52 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
 
   String format(double? value) => value?.toStringAsFixed(widget.digits) ?? '—';
 
-  String _formatHistoryValue(ElevationEntry h) =>
-      ElevationPad.isElevationEntry(h)
-          ? '${format(h.value)} m'
-          : ElevationPad.number(h.value);
+  String _formatHistoryValue(ElevationEntry h) => ElevationPad.isElevationEntry(h) ? '${format(h.value)} m' : ElevationPad.number(h.value);
 
-  Widget history(BuildContext context, {bool sheet = false}) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget history(BuildContext context, {bool sheet = false}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text(context.tr('计算历史'))),
           IconButton(
-            tooltip: context.tr('清空历史'),
-            onPressed: pad.records.isEmpty
-                ? null
-                : () {
-                    update(pad.clearHistory);
-                    if (sheet) Navigator.pop(context);
-                  },
-            icon: const Icon(Icons.delete_outline),
-          ),
+              tooltip: context.tr('清空历史'),
+              onPressed: pad.records.isEmpty
+                  ? null
+                  : () {
+                      update(pad.clearHistory);
+                      if (sheet) Navigator.pop(context);
+                    },
+              icon: const Icon(Icons.delete_outline))
         ]),
         if (pad.records.isEmpty) const Text('—'),
         for (final h in pad.records)
           ListTile(
-            dense: true,
-            title: Text(
-              h.expression,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(_formatHistoryValue(h)),
-            onTap: () {
-              update(() => pad.recallHistory(h));
-              if (sheet) Navigator.pop(context);
-            },
-          ),
+              dense: true,
+              title: Text(h.expression, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(_formatHistoryValue(h)),
+              onTap: () {
+                update(() => pad.recallHistory(h));
+                if (sheet) Navigator.pop(context);
+              })
       ]);
 
-  Widget _padButton(
-    BuildContext context, {
-    required String keyId,
-    required String label,
-    required VoidCallback onPressed,
-    Color? background,
-    Color? foreground,
-    double height = 44,
-    double fontSize = 14,
-  }) {
+  Widget _padButton(BuildContext context,
+      {required String keyId, required String label, required VoidCallback onPressed, Color? background, Color? foreground, double height = 44, double fontSize = 14}) {
     final colors = Theme.of(context).colorScheme;
     return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: SpringPress(
-          scaleDown: 0.96,
-          duration: const Duration(milliseconds: 70),
-          child: FilledButton.tonal(
-            key: ValueKey('pad-$keyId'),
-            style: FilledButton.styleFrom(
-              minimumSize: Size(0, height),
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              backgroundColor: background ?? colors.surfaceContainerHigh,
-              foregroundColor: foreground ?? colors.onSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            onPressed: onPressed,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+        child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: SpringPress(
+                scaleDown: 0.96,
+                duration: const Duration(milliseconds: 70),
+                child: FilledButton.tonal(
+                    key: ValueKey('pad-$keyId'),
+                    style: FilledButton.styleFrom(
+                        minimumSize: Size(0, height),
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        backgroundColor: background ?? colors.surfaceContainerHigh,
+                        foregroundColor: foreground ?? colors.onSurface,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    onPressed: onPressed,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w500)))))));
   }
 
   @override
@@ -1546,161 +1439,79 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth >= 680;
           final colors = Theme.of(context).colorScheme;
-          final values = [
-            ...pad.inputs,
-            format(pad.sight),
-            format(pad.diff),
-            format(pad.end),
-          ];
-          final titles = [
-            '已知高程 H_A',
-            '后视 a',
-            '前视 b',
-            '视线高 H_i',
-            '高差 h',
-            '待定点高程 H_B',
-          ];
+          final values = [...pad.inputs, format(pad.sight), format(pad.diff), format(pad.end)];
+          final titles = ['已知高程 H_A', '后视 a', '前视 b', '视线高 H_i', '高差 h', '待定点高程 H_B'];
           const shortSlots = ['H_A', 'a', 'b'];
           final displayStr = pad.invalid
               ? context.tr('请输入有效数值')
               : pad.elevationDisplay
                   ? '${pad.display} m'
                   : pad.display;
-          final canFillSlot = pad.slot == null &&
-              pad.currentNumericValue != null &&
-              (pad.expr.trim().isNotEmpty || pad.finished);
+          final canFillSlot = pad.slot == null && pad.currentNumericValue != null && (pad.expr.trim().isNotEmpty || pad.finished);
 
           final panel = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // 顶部紧凑高程变量条
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (var i = 0; i < 6; i++)
-                    ActionChip(
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (var i = 0; i < 6; i++)
+                  ActionChip(
                       key: ValueKey('elev-slot-$i'),
                       visualDensity: VisualDensity.compact,
-                      backgroundColor:
-                          pad.slot == i || (i >= 3 && values[i] != '—')
-                              ? colors.secondaryContainer
-                              : null,
+                      backgroundColor: pad.slot == i || (i >= 3 && values[i] != '—') ? colors.secondaryContainer : null,
                       label: Text('${context.tr(titles[i])}  ${values[i]}'),
                       onPressed: i < 3
                           ? () => update(() => pad.select(i))
                           : values[i] == '—'
                               ? null
-                              : () => update(
-                                    () => pad.recall(
-                                      [pad.sight, pad.diff, pad.end][i - 3]!,
-                                      elevation: true,
-                                    ),
-                                  ),
-                    ),
-                ],
-              ),
+                              : () => update(() => pad.recall([pad.sight, pad.diff, pad.end][i - 3]!, elevation: true)))
+              ]),
               const SizedBox(height: 4),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  TextButton.icon(
+              Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                TextButton.icon(
                     key: const ValueKey('elev-fill-slot'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: canFillSlot
-                        ? () => update(() => pad.fillSlot())
-                        : null,
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    onPressed: canFillSlot ? () => update(() => pad.fillSlot()) : null,
                     icon: const Icon(Icons.input_rounded, size: 15),
-                    label: Text(
-                      context.tr(
-                        '填入 {slot}',
-                        {'slot': shortSlots[pad.lastSlot]},
-                      ),
-                    ),
-                  ),
-                  TextButton(
+                    label: Text(context.tr('填入 {slot}', {'slot': shortSlots[pad.lastSlot]}))),
+                TextButton(
                     key: const ValueKey('elev-carry-btn'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                     onPressed: pad.end == null ? null : () => update(pad.carry),
-                    child: Text(context.tr('转点 H_B → H_A')),
-                  ),
-                ],
-              ),
+                    child: Text(context.tr('转点 H_B → H_A')))
+              ]),
               const SizedBox(height: 4),
               // 显示屏：上方完整表达式，主数字区结果（纯科学计算不拼 m）
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: 0.6),
-                  ),
-                ),
+                    color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(12), border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6))),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Container(
+                    Row(children: [
+                      Container(
                           key: const ValueKey('elev-angle-badge'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            pad.angleMode.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: colors.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            pad.expression,
-                            key: const ValueKey('elev-expression'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colors.onSurfaceVariant,
-                              fontFamily: 'JetBrainsMono',
-                            ),
-                          ),
-                        ),
-                        if (!wide)
-                          IconButton(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(6)),
+                          child: Text(pad.angleMode.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSecondaryContainer))),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(pad.expression,
+                              key: const ValueKey('elev-expression'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, fontFamily: 'JetBrainsMono'))),
+                      if (!wide)
+                        IconButton(
                             tooltip: context.tr('计算历史'),
                             visualDensity: VisualDensity.compact,
                             icon: const Icon(Icons.history, size: 20),
                             onPressed: () => showModalBottomSheet<void>(
-                              context: context,
-                              builder: (sheet) => SafeArea(
-                                child: SingleChildScrollView(
-                                  padding: const EdgeInsets.all(16),
-                                  child: history(sheet, sheet: true),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                                context: context,
+                                builder: (sheet) => SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: history(sheet, sheet: true)))))
+                    ]),
                     const SizedBox(height: 4),
                     Align(
                       alignment: Alignment.centerRight,
@@ -1708,20 +1519,11 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
                         fit: BoxFit.scaleDown,
                         child: ValueReveal(
                           // 仅在求值/回填结果落定时轻显，逐位输入数字时保持即时清晰不闪烁。
-                          value: pad.finished
-                              ? (displayStr, pad.previous)
-                              : 'editing',
+                          value: pad.finished ? (displayStr, pad.previous) : 'editing',
                           fromOpacity: 0.68,
                           fromScale: 0.985,
-                          child: Text(
-                            displayStr,
-                            key: const ValueKey('elev-display'),
-                            style: const TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 38,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
+                          child: Text(displayStr,
+                              key: const ValueKey('elev-display'), style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 38, fontFeatures: [FontFeature.tabularFigures()])),
                         ),
                       ),
                     ),
@@ -1730,120 +1532,73 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
               ),
               const SizedBox(height: 8),
               // 科学函数第 1 行：DEG/DMS/RAD、2nd、sin/asin、cos/acos、tan/atan、° ′ ″
-              Row(
-                children: [
-                  _padButton(
-                    context,
+              Row(children: [
+                _padButton(context,
                     keyId: 'angle-mode',
                     label: pad.angleMode.label,
                     background: colors.secondaryContainer,
                     foreground: colors.onSecondaryContainer,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () => update(() => pad.press('angle-mode')),
-                  ),
-                  _padButton(
-                    context,
+                    onPressed: () => update(() => pad.press('angle-mode'))),
+                _padButton(context,
                     keyId: '2nd',
                     label: '2nd',
-                    background: pad.second
-                        ? colors.primaryContainer
-                        : colors.surfaceContainerHighest,
-                    foreground: pad.second
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
+                    background: pad.second ? colors.primaryContainer : colors.surfaceContainerHighest,
+                    foreground: pad.second ? colors.onPrimaryContainer : colors.onSurface,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () => update(() => pad.press('2nd')),
-                  ),
-                  _padButton(
-                    context,
+                    onPressed: () => update(() => pad.press('2nd'))),
+                _padButton(context,
                     keyId: 'sin',
                     label: pad.second ? 'asin' : 'sin',
                     background: colors.surfaceContainerHighest,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () =>
-                        update(() => pad.press(pad.second ? 'asin' : 'sin')),
-                  ),
-                  _padButton(
-                    context,
+                    onPressed: () => update(() => pad.press(pad.second ? 'asin' : 'sin'))),
+                _padButton(context,
                     keyId: 'cos',
                     label: pad.second ? 'acos' : 'cos',
                     background: colors.surfaceContainerHighest,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () =>
-                        update(() => pad.press(pad.second ? 'acos' : 'cos')),
-                  ),
-                  _padButton(
-                    context,
+                    onPressed: () => update(() => pad.press(pad.second ? 'acos' : 'cos'))),
+                _padButton(context,
                     keyId: 'tan',
                     label: pad.second ? 'atan' : 'tan',
                     background: colors.surfaceContainerHighest,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () =>
-                        update(() => pad.press(pad.second ? 'atan' : 'tan')),
-                  ),
-                  _padButton(
-                    context,
+                    onPressed: () => update(() => pad.press(pad.second ? 'atan' : 'tan'))),
+                _padButton(context,
                     keyId: 'dms',
                     label: '° ′ ″',
-                    background: pad.dmsFormatted
-                        ? colors.primaryContainer
-                        : colors.surfaceContainerHighest,
-                    foreground: pad.dmsFormatted
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
+                    background: pad.dmsFormatted ? colors.primaryContainer : colors.surfaceContainerHighest,
+                    foreground: pad.dmsFormatted ? colors.onPrimaryContainer : colors.onSurface,
                     height: 40,
                     fontSize: 12.5,
-                    onPressed: () => update(() => pad.press('dms')),
-                  ),
-                ],
-              ),
+                    onPressed: () => update(() => pad.press('dms')))
+              ]),
               // 科学函数第 2 行：(、)、x²、√x、x^y、π
-              Row(
-                children: [
-                  for (final k in const ['(', ')', 'x²', '√x', 'x^y', 'π'])
-                    _padButton(
-                      context,
-                      keyId: k,
-                      label: k,
-                      background: colors.surfaceContainerHighest,
-                      height: 40,
-                      fontSize: 13,
-                      onPressed: () => update(() => pad.press(k)),
-                    ),
-                ],
-              ),
+              Row(children: [
+                for (final k in const ['(', ')', 'x²', '√x', 'x^y', 'π'])
+                  _padButton(context, keyId: k, label: k, background: colors.surfaceContainerHighest, height: 40, fontSize: 13, onPressed: () => update(() => pad.press(k)))
+              ]),
               // 控制与内存行：MC、MR、M+、Ans、CE、C、⌫
-              Row(
-                children: [
-                  for (final k in const ['MC', 'MR', 'M+', 'Ans', 'CE', 'C', '⌫'])
-                    _padButton(
-                      context,
-                      keyId: k,
-                      label: k,
-                      background: colors.surfaceContainer,
-                      height: 40,
-                      fontSize: 12.5,
-                      onPressed: () => update(() => pad.press(k)),
-                    ),
-                ],
-              ),
+              Row(children: [
+                for (final k in const ['MC', 'MR', 'M+', 'Ans', 'CE', 'C', '⌫'])
+                  _padButton(context, keyId: k, label: k, background: colors.surfaceContainer, height: 40, fontSize: 12.5, onPressed: () => update(() => pad.press(k)))
+              ]),
               // 数字与四则区：7 8 9 ÷、4 5 6 ×、1 2 3 −、± 0 . = +
               for (final row in const [
                 ['7', '8', '9', '/'],
                 ['4', '5', '6', '*'],
                 ['1', '2', '3', '-'],
-                ['±', '0', '.', '=', '+'],
+                ['±', '0', '.', '=', '+']
               ])
-                Row(
-                  children: [
-                    for (final k in row)
-                      _padButton(
-                        context,
+                Row(children: [
+                  for (final k in row)
+                    _padButton(context,
                         keyId: k,
                         label: const {'/': '÷', '*': '×', '-': '−'}[k] ?? k,
                         background: k == '='
@@ -1854,27 +1609,17 @@ class _ElevationKeypadState extends State<ElevationKeypad> {
                         foreground: k == '=' ? colors.onPrimary : colors.onSurface,
                         height: 46,
                         fontSize: 16,
-                        onPressed: () => update(() => pad.press(k)),
-                      ),
-                  ],
-                ),
+                        onPressed: () => update(() => pad.press(k)))
+                ]),
             ],
           );
 
           return wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 2, child: panel),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 560),
-                        child: SingleChildScrollView(child: history(context)),
-                      ),
-                    ),
-                  ],
-                )
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 2, child: panel),
+                  const SizedBox(width: 24),
+                  Expanded(child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 560), child: SingleChildScrollView(child: history(context))))
+                ])
               : panel;
         }),
       );

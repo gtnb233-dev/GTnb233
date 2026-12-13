@@ -25,41 +25,26 @@ import 'pages/tools/resection_page.dart';
 import 'pages/tools/earthwork_tools.dart';
 
 /// 按工具 id 打开对应页面。
-Future<void> openTool(
-  BuildContext context,
-  ToolDef tool, {
-  String? draftId,
-  bool fromSidebar = false,
-  bool replaceExistingTool = false,
-}) async {
+Future<void> openTool(BuildContext context, ToolDef tool, {String? draftId, bool fromSidebar = false, bool replaceExistingTool = false}) async {
   final navigator = Navigator.of(context);
   final settings = SettingsScope.read(context);
-  final requested = draftId ??
-      (tool.id == 'leveling4' &&
-              settings.lastDraftId?.startsWith('leveling4/') == true
-          ? settings.lastDraftId
-          : null);
+  final requested = draftId ?? (tool.id == 'leveling4' && settings.lastDraftId?.startsWith('leveling4/') == true ? settings.lastDraftId : null);
   final resume = requested == tool.id ? null : requested;
   final name = 'tool/${tool.id}';
   final desktop = WindowsNavigationScope.read(context);
   if (desktop != null) {
     // 将频次计数与 SharedPreferences 落盘延后至首帧之后，避免点击瞬间同步触发首页与侧栏重绘。
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(settings.setLastTool(tool.id, draftId: resume));
-  });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(settings.setLastTool(tool.id, draftId: resume));
+    });
     desktop.open(name, resume, (_) => toolPage(tool, draftId: resume));
     return;
   }
-  final observer = navigator.widget.observers
-      .whereType<WorkspaceNavigatorObserver>()
-      .firstOrNull;
+  final observer = navigator.widget.observers.whereType<WorkspaceNavigatorObserver>().firstOrNull;
   final current = observer?.topRoute ?? ModalRoute.of(context);
   if ((observer != null || replaceExistingTool) &&
       (observer?.activeName ?? current?.settings.name) == name &&
-      (observer == null
-              ? current?.settings.arguments
-              : observer.activeArgument) ==
-          resume) {
+      (observer == null ? current?.settings.arguments : observer.activeArgument) == resume) {
     return;
   }
 
@@ -68,9 +53,7 @@ Future<void> openTool(
     unawaited(settings.setLastTool(tool.id, draftId: resume));
   });
   // 遵循「选择工具后自动收起侧边栏」开关（默认关闭，方便连续切换工具）。
-  if (workspaceIsAndroidTablet(context) &&
-      settings.sidebarAutoCollapse &&
-      !settings.sidebarCollapsed) {
+  if (workspaceIsAndroidTablet(context) && settings.sidebarAutoCollapse && !settings.sidebarCollapsed) {
     unawaited(settings.setSidebarCollapsed(true));
   }
   LivePlotScope.maybeRead(context)?.activateRecentForTool(tool.id);
@@ -84,9 +67,7 @@ Future<void> openTool(
       observer.onChanged();
       return;
     }
-    final route = WorkspaceToolRoute((name, resume), buildTool,
-        fromSidebar: fromSidebar,
-        reduceMotion: MediaQuery.disableAnimationsOf(context));
+    final route = WorkspaceToolRoute((name, resume), buildTool, fromSidebar: fromSidebar, reduceMotion: MediaQuery.disableAnimationsOf(context));
     if (navigator.canPop()) {
       await navigator.pushAndRemoveUntil(route, (route) => route.isFirst);
     } else {
@@ -95,56 +76,31 @@ Future<void> openTool(
     return;
   }
   final defer = observer != null && WorkspaceHost.isAndroid(context);
-  await openWorkspacePage(
-    context,
-    name: name,
-    argument: resume,
-    builder: (context) => ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: defer
-          ? DeferredTransitionChild(
-              afterFrame: true,
-              fadeIn: true,
-              placeholder: _ToolTransitionSkeleton(title: tool.title),
-              child: buildTool(context),
-            )
-          : buildTool(context),
-    ),
-    replaceExistingTool: replaceExistingTool,
-  );
+  await openWorkspacePage(context,
+      name: name,
+      argument: resume,
+      builder: (context) => ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: defer
+              ? DeferredTransitionChild(afterFrame: true, fadeIn: true, placeholder: _ToolTransitionSkeleton(title: tool.title), child: buildTool(context))
+              : buildTool(context)),
+      replaceExistingTool: replaceExistingTool);
 }
 
-Future<void> openWorkspacePage(
-  BuildContext context, {
-  required String name,
-  required WidgetBuilder builder,
-  Object? argument,
-  bool replaceExistingTool = false,
-}) async {
+Future<void> openWorkspacePage(BuildContext context, {required String name, required WidgetBuilder builder, Object? argument, bool replaceExistingTool = false}) async {
   final desktop = WindowsNavigationScope.read(context);
   if (desktop != null) {
     desktop.open(name, argument, builder);
     return;
   }
   final navigator = Navigator.of(context);
-  final observer = navigator.widget.observers
-      .whereType<WorkspaceNavigatorObserver>()
-      .firstOrNull;
+  final observer = navigator.widget.observers.whereType<WorkspaceNavigatorObserver>().firstOrNull;
   final shallow = replaceExistingTool || observer != null;
   final current = observer?.topRoute ?? ModalRoute.of(context);
-  if (shallow &&
-      (observer?.activeName ?? current?.settings.name) == name &&
-      (observer == null
-              ? current?.settings.arguments
-              : observer.activeArgument) ==
-          argument) {
+  if (shallow && (observer?.activeName ?? current?.settings.name) == name && (observer == null ? current?.settings.arguments : observer.activeArgument) == argument) {
     return;
   }
-  final route = WorkspacePageRoute<void>(
-    settings: RouteSettings(name: name, arguments: argument),
-    reduceMotion: MediaQuery.disableAnimationsOf(context),
-    builder: builder,
-  );
+  final route = WorkspacePageRoute<void>(settings: RouteSettings(name: name, arguments: argument), reduceMotion: MediaQuery.disableAnimationsOf(context), builder: builder);
   if (shallow && navigator.canPop()) {
     await navigator.pushAndRemoveUntil(route, (route) => route.isFirst);
   } else {
@@ -160,9 +116,7 @@ Widget toolPage(ToolDef tool, {String? draftId}) {
     'polar' => const PolarPage(),
     'stakeout' => const StakeoutPage(),
     'batch_stakeout' => const BatchStakeoutPage(),
-    'intersection' => draftId == 'intersection/resection'
-        ? const ResectionPage()
-        : const IntersectionPage(),
+    'intersection' => draftId == 'intersection/resection' ? const ResectionPage() : const IntersectionPage(),
     'cass_dat' => const CassDatPage(),
     // 控制测量
     'elevation_calc' => const ElevationCalcPage(),
@@ -203,59 +157,22 @@ class _ToolTransitionSkeleton extends StatelessWidget {
     final cardColor = colors.surfaceContainerHighest.withValues(alpha: 0.45);
     final borderColor = colors.outlineVariant.withValues(alpha: 0.45);
     return ColoredBox(
-      color: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      context.tr(title),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Container(
-                height: 112,
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor, width: 0.8),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                height: 168,
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor, width: 0.8),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+        color: theme.scaffoldBackgroundColor,
+        child: SafeArea(
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Container(width: 40, height: 40, decoration: BoxDecoration(color: cardColor, shape: BoxShape.circle)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(context.tr(title), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)))
+                  ]),
+                  const SizedBox(height: 18),
+                  Container(height: 112, decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: borderColor, width: 0.8))),
+                  const SizedBox(height: 12),
+                  Container(height: 168, decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: borderColor, width: 0.8)))
+                ]))));
   }
 }
 
@@ -266,9 +183,6 @@ class _MissingToolPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(tool.title)),
-      body: Center(child: Text('工具「${tool.id}」尚未实现')),
-    );
+    return Scaffold(appBar: AppBar(title: Text(tool.title)), body: Center(child: Text('工具「${tool.id}」尚未实现')));
   }
 }

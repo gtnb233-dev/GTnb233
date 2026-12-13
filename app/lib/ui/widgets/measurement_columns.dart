@@ -28,18 +28,12 @@ int measurementPrecision(Iterable<String> values) {
   return precision;
 }
 
-double measurementDecimalInset(
-  BuildContext context,
-  String value,
-  int precision,
-  double fontSize,
-) {
+double measurementDecimalInset(BuildContext context, String value, int precision, double fontSize) {
   if (precision == 0) return 0;
   final match = _plainDecimal.firstMatch(value.trim());
   if (match == null) return 0;
   final fractional = match.group(1);
   // JetBrains Mono fixes the advance of each digit and decimal point at .6 em.
-  final emptySlots =
-      fractional == null ? precision + 1 : precision - fractional.length;
+  final emptySlots = fractional == null ? precision + 1 : precision - fractional.length;
   return emptySlots * MediaQuery.textScalerOf(context).scale(fontSize) * .6;
 }

@@ -6,24 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 已保存的草稿版本快照（用于「平差前 / 复测版」对比与一键回退）。
 class DraftSnapshot {
-  const DraftSnapshot({
-    required this.id,
-    required this.label,
-    required this.createdAt,
-    required this.fields,
-  });
+  const DraftSnapshot({required this.id, required this.label, required this.createdAt, required this.fields});
 
   final String id;
   final String label;
   final DateTime createdAt;
   final Map<String, String> fields;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'label': label,
-        'createdAt': createdAt.toIso8601String(),
-        'fields': fields,
-      };
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': id, 'label': label, 'createdAt': createdAt.toIso8601String(), 'fields': fields};
 
   static DraftSnapshot? fromJson(dynamic raw) {
     if (raw is! Map) return null;
@@ -32,21 +22,14 @@ class DraftSnapshot {
     final createdRaw = raw['createdAt']?.toString();
     final createdAt = createdRaw == null ? null : DateTime.tryParse(createdRaw);
     final fieldsRaw = raw['fields'];
-    if (id == null ||
-        id.isEmpty ||
-        label == null ||
-        createdAt == null ||
-        fieldsRaw is! Map) {
+    if (id == null || id.isEmpty || label == null || createdAt == null || fieldsRaw is! Map) {
       return null;
     }
     return DraftSnapshot(
-      id: id,
-      label: label,
-      createdAt: createdAt,
-      fields: Map<String, String>.unmodifiable(<String, String>{
-        for (final e in fieldsRaw.entries) e.key.toString(): e.value.toString(),
-      }),
-    );
+        id: id,
+        label: label,
+        createdAt: createdAt,
+        fields: Map<String, String>.unmodifiable(<String, String>{for (final e in fieldsRaw.entries) e.key.toString(): e.value.toString()}));
   }
 }
 
@@ -65,8 +48,11 @@ class DraftStore extends ChangeNotifier {
   static const String _snapshotPrefix = 'draft_snapshots.';
   static const String _namePrefix = 'draft_name.';
   static const String _pinPrefix = 'draft_pinned.';
+  static const String _archivePrefix = 'draft_archived.';
 
   final Map<String, Map<String, String>> _cache = {};
+  final Map<String, Map<String, String>> _archived = {};
+  final Map<String, DateTime> _archivedAt = {};
   final Map<String, DateTime> _savedAt = {};
   final Map<String, String> _projects = {};
   final Map<String, String> _names = {};
@@ -90,9 +76,7 @@ class DraftStore extends ChangeNotifier {
         try {
           final map = json.decode(raw);
           if (map is Map) {
-            _cache[pageId] = {
-              for (final e in map.entries) e.key.toString(): e.value.toString(),
-            };
+            _cache[pageId] = {for (final e in map.entries) e.key.toString(): e.value.toString()};
           }
         } catch (_) {
           // 坏数据直接忽略，不要因为一条脏草稿让整页打不开。
@@ -128,6 +112,21 @@ class DraftStore extends ChangeNotifier {
         } catch (_) {
           // 忽略损坏的快照列表。
         }
+      } else if (key.startsWith(_archivePrefix)) {
+        final pageId = key.substring(_archivePrefix.length);
+        final raw = p.getString(key);
+        if (raw == null) continue;
+        try {
+          final decoded = json.decode(raw);
+          if (decoded is Map) {
+            final fieldsRaw = decoded['fields'];
+            if (fieldsRaw is Map) {
+              _archived[pageId] = {for (final e in fieldsRaw.entries) e.key.toString(): e.value.toString()};
+            }
+            final at = DateTime.tryParse(decoded['archivedAt']?.toString() ?? '');
+            if (at != null) _archivedAt[pageId] = at;
+          }
+        } catch (_) {}
       }
     }
     _loaded = true;
@@ -135,8 +134,7 @@ class DraftStore extends ChangeNotifier {
   }
 
   /// 读取某页草稿（没有则空表）。
-  Map<String, String> read(String pageId) =>
-      Map.unmodifiable(_cache[pageId] ?? const <String, String>{});
+  Map<String, String> read(String pageId) => Map.unmodifiable(_cache[pageId] ?? const <String, String>{});
 
   String? value(String pageId, String field) => _cache[pageId]?[field];
 
@@ -145,8 +143,7 @@ class DraftStore extends ChangeNotifier {
   int restoreRevision(String pageId) => _restoreRevisions[pageId] ?? 0;
 
   /// 读取某页已保存的版本快照列表（按时间倒序）。
-  List<DraftSnapshot> snapshotsOf(String pageId) =>
-      List.unmodifiable(_snapshots[pageId] ?? const <DraftSnapshot>[]);
+  List<DraftSnapshot> snapshotsOf(String pageId) => List.unmodifiable(_snapshots[pageId] ?? const <DraftSnapshot>[]);
 
   /// 保存当前草稿为命名快照并持久化到 SharedPreferences。
   Future<DraftSnapshot> saveSnapshot(String pageId, String label) async {
@@ -154,13 +151,10 @@ class DraftStore extends ChangeNotifier {
     final now = DateTime.now();
     final trimmed = label.trim();
     final snapshot = DraftSnapshot(
-      id: '${now.microsecondsSinceEpoch}',
-      label: trimmed.isEmpty ? 'Snapshot' : trimmed,
-      createdAt: now,
-      fields: Map<String, String>.unmodifiable(
-        Map<String, String>.from(_cache[pageId] ?? const <String, String>{}),
-      ),
-    );
+        id: '${now.microsecondsSinceEpoch}',
+        label: trimmed.isEmpty ? 'Snapshot' : trimmed,
+        createdAt: now,
+        fields: Map<String, String>.unmodifiable(Map<String, String>.from(_cache[pageId] ?? const <String, String>{})));
     final list = _snapshots.putIfAbsent(pageId, () => <DraftSnapshot>[]);
     list.insert(0, snapshot);
     notifyListeners();
@@ -200,11 +194,7 @@ class DraftStore extends ChangeNotifier {
   }
 
   /// 外部流程（如智能导入）直接写入目标页草稿并触发页面立即回填刷新。
-  Future<void> applyExternalFields(
-    String pageId,
-    Map<String, String> fields, {
-    bool replace = false,
-  }) async {
+  Future<void> applyExternalFields(String pageId, Map<String, String> fields, {bool replace = false}) async {
     _timers.remove(pageId)?.cancel();
     if (replace) {
       _cache[pageId] = Map<String, String>.from(fields);
@@ -231,7 +221,7 @@ class DraftStore extends ChangeNotifier {
   List<String> get projects {
     final set = <String>{
       for (final p in _projects.values)
-        if (p.trim().isNotEmpty) p.trim(),
+        if (p.trim().isNotEmpty) p.trim()
     };
     final list = set.toList()..sort();
     return list;
@@ -331,8 +321,7 @@ class DraftStore extends ChangeNotifier {
     await _removeDraft(pageId, includeSnapshots: true);
   }
 
-  Future<void> _removeDraft(String pageId,
-      {bool includeSnapshots = false}) async {
+  Future<void> _removeDraft(String pageId, {bool includeSnapshots = false}) async {
     _timers.remove(pageId)?.cancel();
     _cache.remove(pageId);
     _savedAt.remove(pageId);
@@ -373,9 +362,145 @@ class DraftStore extends ChangeNotifier {
     });
   }
 
+  List<String> get archivedIds {
+    final ids = _archived.keys.toList();
+    ids.sort((a, b) => (_archivedAt[b] ?? DateTime(0)).compareTo(_archivedAt[a] ?? DateTime(0)));
+    return ids;
+  }
+
+  int get archivedCount => _archived.length;
+  DateTime? archivedAt(String pageId) => _archivedAt[pageId];
+  Map<String, String> readArchived(String pageId) => Map.unmodifiable(_archived[pageId] ?? const {});
+
+  /// 将活跃手簿移入已归档区（非破坏性，支持日后一键恢复）。
+  Future<void> archiveDraft(String pageId) async {
+    await flushPage(pageId, notify: false);
+    final data = _cache[pageId];
+    if (data == null || data.isEmpty) return;
+    final now = DateTime.now();
+    _archived[pageId] = Map<String, String>.of(data);
+    _archivedAt[pageId] = now;
+    _cache.remove(pageId);
+    _savedAt.remove(pageId);
+    _pinned.remove(pageId);
+    notifyListeners();
+    final payload = json.encode({'archivedAt': now.toIso8601String(), 'fields': _archived[pageId]});
+    await _enqueue((p) async {
+      await p.setString('$_archivePrefix$pageId', payload);
+      await p.remove('$_prefix$pageId');
+      await p.remove('$_stampPrefix$pageId');
+      await p.remove('$_pinPrefix$pageId');
+    });
+  }
+
+  /// 一键归档全部活跃手簿草稿。
+  Future<int> archiveAll() async {
+    final ids = _cache.keys.where((id) => (_cache[id]?.isNotEmpty ?? false)).toList();
+    for (final id in ids) {
+      await archiveDraft(id);
+    }
+    return ids.length;
+  }
+
+  /// 从已归档区恢复手簿至活跃区。
+  Future<void> restoreArchived(String pageId) async {
+    final data = _archived.remove(pageId);
+    _archivedAt.remove(pageId);
+    if (data == null) return;
+    final now = DateTime.now();
+    _cache[pageId] = Map<String, String>.of(data);
+    _savedAt[pageId] = now;
+    _restoreRevisions[pageId] = (_restoreRevisions[pageId] ?? 0) + 1;
+    notifyListeners();
+    final payload = json.encode(data);
+    await _enqueue((p) async {
+      await p.remove('$_archivePrefix$pageId');
+      await p.setString('$_prefix$pageId', payload);
+      await p.setString('$_stampPrefix$pageId', now.toIso8601String());
+    });
+  }
+
+  /// 彻底删除一条已归档手簿。
+  Future<void> deleteArchived(String pageId) async {
+    if (_archived.remove(pageId) == null) return;
+    _archivedAt.remove(pageId);
+    notifyListeners();
+    await _enqueue((p) => p.remove('$_archivePrefix$pageId'));
+  }
+
+  /// 估算草稿、归档与快照本地存储占用（字节）。
+  ({int activeBytes, int archivedBytes, int snapshotBytes}) estimateStorageBytes() {
+    var active = 0;
+    for (final e in _cache.values) {
+      active += utf8.encode(json.encode(e)).length;
+    }
+    var archived = 0;
+    for (final e in _archived.values) {
+      archived += utf8.encode(json.encode(e)).length;
+    }
+    var snaps = 0;
+    for (final list in _snapshots.values) {
+      snaps += utf8.encode(json.encode(list.map((s) => s.toJson()).toList())).length;
+    }
+    return (activeBytes: active, archivedBytes: archived, snapshotBytes: snaps);
+  }
+
+  /// 导出全量草稿与归档备份 Map（供 `.sgtbackup.json` 工程包使用）。
+  Map<String, dynamic> exportBackupData() => <String, dynamic>{
+        'active': {for (final e in _cache.entries) e.key: Map<String, String>.of(e.value)},
+        'archived': {
+          for (final e in _archived.entries) e.key: {'archivedAt': (_archivedAt[e.key] ?? DateTime.now()).toIso8601String(), 'fields': Map<String, String>.of(e.value)}
+        },
+        'names': Map<String, String>.of(_names),
+        'projects': Map<String, String>.of(_projects)
+      };
+
+  /// 从 `.sgtbackup.json` 恢复全量草稿与归档。
+  Future<int> importBackupData(Map<String, dynamic> data) async {
+    var restored = 0;
+    final activeRaw = data['active'];
+    if (activeRaw is Map) {
+      for (final e in activeRaw.entries) {
+        if (e.value is Map) {
+          final id = e.key.toString();
+          final fields = {for (final f in (e.value as Map).entries) f.key.toString(): f.value.toString()};
+          _cache[id] = fields;
+          _savedAt[id] = DateTime.now();
+          _restoreRevisions[id] = (_restoreRevisions[id] ?? 0) + 1;
+          restored++;
+          final payload = json.encode(fields);
+          await _enqueue((p) async {
+            await p.setString('$_prefix$id', payload);
+            await p.setString('$_stampPrefix$id', DateTime.now().toIso8601String());
+          });
+        }
+      }
+    }
+    final archivedRaw = data['archived'];
+    if (archivedRaw is Map) {
+      for (final e in archivedRaw.entries) {
+        if (e.value is Map) {
+          final id = e.key.toString();
+          final inner = e.value as Map;
+          final fieldsRaw = inner['fields'];
+          if (fieldsRaw is Map) {
+            final fields = {for (final f in fieldsRaw.entries) f.key.toString(): f.value.toString()};
+            final at = DateTime.tryParse(inner['archivedAt']?.toString() ?? '') ?? DateTime.now();
+            _archived[id] = fields;
+            _archivedAt[id] = at;
+            restored++;
+            final payload = json.encode({'archivedAt': at.toIso8601String(), 'fields': fields});
+            await _enqueue((p) => p.setString('$_archivePrefix$id', payload));
+          }
+        }
+      }
+    }
+    notifyListeners();
+    return restored;
+  }
+
   Future<void> _enqueue(Future<void> Function(SharedPreferences) write) {
-    final pending =
-        _writes.then((_) async => write(await SharedPreferences.getInstance()));
+    final pending = _writes.then((_) async => write(await SharedPreferences.getInstance()));
     // Allow later saves to proceed if a particular preferences operation fails.
     _writes = pending.catchError((Object _) {});
     return pending;
@@ -438,11 +563,7 @@ class DraftStore extends ChangeNotifier {
 
 /// 把 [DraftStore] 注入 widget 树。
 class DraftScope extends InheritedNotifier<DraftStore> {
-  const DraftScope({
-    super.key,
-    required DraftStore store,
-    required super.child,
-  }) : super(notifier: store);
+  const DraftScope({super.key, required DraftStore store, required super.child}) : super(notifier: store);
 
   static DraftStore of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<DraftScope>();
@@ -451,8 +572,7 @@ class DraftScope extends InheritedNotifier<DraftStore> {
   }
 
   /// 可选订阅：未挂载 [DraftScope] 时返回 null。
-  static DraftStore? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<DraftScope>()?.notifier;
+  static DraftStore? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<DraftScope>()?.notifier;
 
   /// 不订阅变更（回调 / initState 里用）。
   static DraftStore read(BuildContext context) {
@@ -462,6 +582,5 @@ class DraftScope extends InheritedNotifier<DraftStore> {
   }
 
   /// 可选不订阅读取：未挂载 [DraftScope] 时返回 null。
-  static DraftStore? maybeRead(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<DraftScope>()?.notifier;
+  static DraftStore? maybeRead(BuildContext context) => context.getInheritedWidgetOfExactType<DraftScope>()?.notifier;
 }

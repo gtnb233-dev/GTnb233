@@ -34,10 +34,16 @@ use intersection::{
     FfiForwardIntersectionResult, FfiPoint2Result, DIST_INTERSECT_ERR_COINCIDENT,
     INTERSECT_ERR_INVALID,
 };
-use leveling::{adjust_leveling_route, check_leveling_stations_v2, FfiLevelingRouteSummary};
+use leveling::{
+    adjust_leveling_route, check_leveling_stations_v2, diagnose_leveling_blunder,
+    FfiLevelingBlunder, FfiLevelingRouteSummary,
+};
 use spatial_index::find_nearest_point_2d;
 use tin_earthwork::{compute_tin_volume, TinPoint};
-use traverse::{adjust_traverse, FfiTraverseSummary, TRAVERSE_ERR_INVALID};
+use traverse::{
+    adjust_traverse, diagnose_traverse_blunder, FfiTraverseBlunder, FfiTraverseSummary,
+    TRAVERSE_ERR_INVALID,
+};
 
 /// FFI 返回的 DXF 实体统计结构。
 #[repr(C)]
@@ -65,10 +71,10 @@ pub struct FfiEarthworkResult {
     pub plan_area: f64,
 }
 
-/// 返回当前 Rust FFI 内核的 ABI 版本号（当前为 `8`）。
+/// 返回当前 Rust FFI 内核的 ABI 版本号（当前为 `9`）。
 #[no_mangle]
 pub extern "C" fn survey_rust_abi_version() -> u32 {
-    8
+    9
 }
 
 /// 对交错排列的 `(dx, dy, length)` 导线边长行分配坐标闭合差。
@@ -1201,6 +1207,130 @@ pub unsafe extern "C" fn survey_fit_helmert7(
     .unwrap_or(invalid)
 }
 
+/// ABI v9: 批量极坐标放样直算（单次 FFI 零拷贝计算全部目标点的平距、目标方位角与顺时针拨角）。
+///
+/// `targets_xy`: 长度为 `count * 2`，交错存储 `[x0, y0, x1, y1, ...]`。
+/// `out_triples`: 长度为 `count * 3`，交错输出 `[distance, target_azimuth_deg, horizontal_turn_deg, ...]`。
+/// 返回实际写入点数；参数无效返回 0。
+#[no_mangle]
+pub unsafe extern "C" fn survey_batch_stakeout_bulk(
+    station_x: f64,
+    station_y: f64,
+    backsight_x: f64,
+    backsight_y: f64,
+    targets_xy: *const f64,
+    out_triples: *mut f64,
+    count: u32,
+) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if targets_xy.is_null() || out_triples.is_null() || count == 0 {
+            return 0;
+        }
+        let n = count as usize;
+        let Some(in_len) = n.checked_mul(2) else {
+            return 0;
+        };
+        let Some(out_len) = n.checked_mul(3) else {
+            return 0;
+        };
+        let inp = unsafe { std::slice::from_raw_parts(targets_xy, in_len) };
+        let out = unsafe { std::slice::from_raw_parts_mut(out_triples, out_len) };
+
+        let bdx = backsight_x - station_x;
+        let bdy = backsight_y - station_y;
+        let mut back_az = bdy.atan2(bdx).to_degrees();
+        if back_az < 0.0 {
+            back_az += 360.0;
+        }
+
+        for i in 0..n {
+            let dx = inp[i * 2] - station_x;
+            let dy = inp[i * 2 + 1] - station_y;
+            let dist = dx.hypot(dy);
+            let mut az = dy.atan2(dx).to_degrees();
+            if az < 0.0 {
+                az += 360.0;
+            }
+            let mut turn = (az - back_az) % 360.0;
+            if turn < 0.0 {
+                turn += 360.0;
+            }
+            let base = i * 3;
+            out[base] = dist;
+            out[base + 1] = az;
+            out[base + 2] = turn;
+        }
+        count
+    }))
+    .unwrap_or(0)
+}
+
+/// ABI v9: 水准超限粗差自动定位诊断。
+#[no_mangle]
+pub unsafe extern "C" fn survey_diagnose_leveling_blunder(
+    black_diffs_ptr: *const f64,
+    red_diffs_ptr: *const f64,
+    k_diffs_ptr: *const f64,
+    count: u32,
+    misclosure_mm: f64,
+) -> FfiLevelingBlunder {
+    let empty = FfiLevelingBlunder {
+        kind: 0,
+        station_index: 0,
+        estimated_blunder_mm: 0.0,
+        confidence: 0.0,
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        if black_diffs_ptr.is_null()
+            || red_diffs_ptr.is_null()
+            || k_diffs_ptr.is_null()
+            || count == 0
+        {
+            return empty;
+        }
+        let n = count as usize;
+        let black = unsafe { std::slice::from_raw_parts(black_diffs_ptr, n) };
+        let red = unsafe { std::slice::from_raw_parts(red_diffs_ptr, n) };
+        let kd = unsafe { std::slice::from_raw_parts(k_diffs_ptr, n) };
+        diagnose_leveling_blunder(black, red, kd, misclosure_mm)
+    }))
+    .unwrap_or(empty)
+}
+
+/// ABI v9: 导线超限粗差自动定位诊断。
+#[no_mangle]
+pub unsafe extern "C" fn survey_diagnose_traverse_blunder(
+    azimuths_deg_ptr: *const f64,
+    edge_count: u32,
+    points_xy_ptr: *const f64,
+    point_count: u32,
+    fx: f64,
+    fy: f64,
+    angle_misclosure_sec: f64,
+    left_angles: u32,
+) -> FfiTraverseBlunder {
+    let empty = FfiTraverseBlunder {
+        kind: 0,
+        index: 0,
+        estimated_error: 0.0,
+        residual_m: 0.0,
+        confidence: 0.0,
+    };
+    catch_unwind(AssertUnwindSafe(|| {
+        if azimuths_deg_ptr.is_null() || points_xy_ptr.is_null() || edge_count == 0 {
+            return empty;
+        }
+        let m = edge_count as usize;
+        let Some(pt_len) = (point_count as usize).checked_mul(2) else {
+            return empty;
+        };
+        let azs = unsafe { std::slice::from_raw_parts(azimuths_deg_ptr, m) };
+        let pts = unsafe { std::slice::from_raw_parts(points_xy_ptr, pt_len) };
+        diagnose_traverse_blunder(azs, pts, fx, fy, angle_misclosure_sec, left_angles != 0)
+    }))
+    .unwrap_or(empty)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1217,7 +1347,7 @@ mod tests {
             assert_eq!(survey_spatial_nearest_2d(std::ptr::null(), std::ptr::null(), 0, 0.0, 0.0), -1);
             assert!(survey_dxf_parse_json(std::ptr::null()).is_null());
             survey_string_free(std::ptr::null_mut());
-            assert_eq!(survey_rust_abi_version(), 8);
+            assert_eq!(survey_rust_abi_version(), 9);
             let tr = survey_traverse_adjust(
                 0.0,
                 0.0,
@@ -1272,5 +1402,57 @@ mod tests {
         let res = unsafe { survey_tin_compute_volume(xyz.as_ptr(), 3, tris.as_ptr(), 2, 10.0) };
         assert_eq!(res.plan_area, 0.0);
         assert_eq!(res.net_volume, 0.0);
+    }
+
+    #[test]
+    fn ffi_v9_batch_stakeout_and_blunder_diagnostics() {
+        let targets = [600.0, 600.0, 500.0, 700.0];
+        let mut out = [0.0; 6];
+        let written = unsafe {
+            survey_batch_stakeout_bulk(
+                500.0,
+                500.0,
+                600.0,
+                500.0,
+                targets.as_ptr(),
+                out.as_mut_ptr(),
+                2,
+            )
+        };
+        assert_eq!(written, 2);
+        assert!((out[0] - 20000.0_f64.sqrt()).abs() < 1e-9);
+        assert!((out[2] - 45.0).abs() < 1e-9);
+        assert!((out[3] - 200.0).abs() < 1e-9);
+        assert!((out[5] - 90.0).abs() < 1e-9);
+
+        // Leveling blunder: station 2 (index 1) has -36mm black-face blunder -> mean off by -18mm
+        let black = [300.0, 264.0, -150.0];
+        let red = [400.0, 400.0, -50.0];
+        let kd = [100.0, 100.0, 100.0];
+        let lb = unsafe {
+            survey_diagnose_leveling_blunder(black.as_ptr(), red.as_ptr(), kd.as_ptr(), 3, -18.0)
+        };
+        assert_eq!(lb.kind, 1);
+        assert_eq!(lb.station_index, 1);
+        assert!((lb.estimated_blunder_mm - (-18.0)).abs() < 1e-6);
+
+        // Traverse distance blunder: edge 1 (az=90°) has +0.42m distance error -> fx=0, fy=+0.42
+        let azs = [0.0, 90.0, 180.0, 270.0];
+        let pts = [0.0, 0.0, 100.0, 0.0, 100.0, 100.42, 0.0, 100.42, 0.0, 0.42];
+        let tb = unsafe {
+            survey_diagnose_traverse_blunder(
+                azs.as_ptr(),
+                4,
+                pts.as_ptr(),
+                5,
+                0.0,
+                0.42,
+                0.0,
+                1,
+            )
+        };
+        assert_eq!(tb.kind, 1);
+        assert_eq!(tb.index, 1);
+        assert!((tb.estimated_error - 0.42).abs() < 1e-6);
     }
 }

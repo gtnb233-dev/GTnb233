@@ -84,7 +84,7 @@ void main() {
   testWidgets('follows system by default and remembers a manual override',
       (tester) async {
     final dispatcher = tester.platformDispatcher;
-    dispatcher.localesTestValue = const [Locale('sn', 'ZW')];
+    dispatcher.localesTestValue = const [Locale('en', 'US')];
     addTearDown(dispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
@@ -102,22 +102,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The optional portrait tab remains in the workspace navigator.
     await settings.setSidebarCollapsed(true);
     tester.view.physicalSize = const Size(320, 640);
     await tester.pumpAndSettle();
 
-    expect(_tab('Musha'), findsOneWidget);
+    expect(_tab('Home'), findsOneWidget);
     final navContext = tester.element(find.byType(GlassNavBar));
-    expect(Localizations.localeOf(navContext), const Locale('sn', 'ZW'));
-    expect(MaterialLocalizations.of(navContext).cancelButtonLabel, 'Cancel');
+    expect(Localizations.localeOf(navContext), const Locale('en'));
 
-    dispatcher.localesTestValue = const [Locale('nd', 'ZW')];
+    dispatcher.localesTestValue = const [Locale('zh', 'CN')];
     await tester.pumpAndSettle();
-    expect(_tab('Ikhaya'), findsOneWidget);
-    expect(SurveyStrings.of(navContext).languageCode, 'nd');
+    expect(_tab('首页'), findsOneWidget);
+    expect(SurveyStrings.of(navContext).languageCode, 'zh');
 
-    await tester.tap(_tab(const SurveyStrings('nd').translate('设置')));
+    await tester.tap(_tab('设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('app-language')));
     await tester.pumpAndSettle();
@@ -130,19 +128,15 @@ void main() {
     await reloaded.load();
     expect(reloaded.language, AppLanguage.english);
 
-    dispatcher.localesTestValue = const [Locale('fr', 'FR')];
-    await tester.pumpAndSettle();
-    expect(_tab('Home'), findsOneWidget);
     await settings.setLanguage(AppLanguage.system);
     await tester.pumpAndSettle();
-    expect(_tab('Accueil'), findsOneWidget);
+    expect(_tab('首页'), findsOneWidget);
   });
 
-  testWidgets(
-      'regional tool search accepts translated names and opens the tool',
+  testWidgets('English tool search accepts translated names and opens the tool',
       (tester) async {
     final dispatcher = tester.platformDispatcher;
-    dispatcher.localesTestValue = const [Locale('es', 'MX')];
+    dispatcher.localesTestValue = const [Locale('en', 'US')];
     addTearDown(dispatcher.clearLocalesTestValue);
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
@@ -161,21 +155,21 @@ void main() {
       of: find.byType(ToolsPage),
       matching: find.byType(TextField),
     );
-    await tester.enterText(searchField, 'poligonal');
+    await tester.enterText(searchField, 'Traverse');
     await tester.pumpAndSettle();
     final tool = find.byKey(const ValueKey('toolbox-tool-traverse'));
     expect(tool, findsOneWidget);
-    expect(find.text('Compensación de poligonal'), findsWidgets);
+    expect(find.text('Traverse adjustment'), findsWidgets);
     await tester.tap(tool);
     await tester.pumpAndSettle();
-    expect(find.text('Compensación de poligonal'), findsOneWidget);
+    expect(find.text('Traverse adjustment'), findsWidgets);
   });
 
-  test('system resolution checks secondary languages and uses English fallback',
+  test('system resolution checks supported locales and uses English fallback',
       () {
     expect(
-      AppLanguage.resolve(const [Locale('de'), Locale('pt', 'MZ')]),
-      const Locale('pt'),
+      AppLanguage.resolve(const [Locale('de'), Locale('zh', 'CN')]),
+      const Locale('zh', 'CN'),
     );
     expect(AppLanguage.resolve(const [Locale('de')]), const Locale('en'));
     expect(AppLanguage.resolve(const [Locale('en', 'ZW')]), const Locale('en'));

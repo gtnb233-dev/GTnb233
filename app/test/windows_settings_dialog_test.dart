@@ -130,17 +130,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(env.settings.themeMode, ThemeMode.dark);
 
-    await tester.tap(find.byKey(const ValueKey('windows-settings-scale-up')));
+    final scaleUp = find.byKey(const ValueKey('windows-settings-scale-up'));
+    await tester.ensureVisible(scaleUp);
+    await tester.pumpAndSettle();
+    await tester.tap(scaleUp);
     await tester.pumpAndSettle();
     expect(env.prefs.scale, closeTo(1.1, 0.001));
 
-    await tester.tap(find.byKey(const ValueKey('windows-settings-scale-reset')));
+    final scaleReset =
+        find.byKey(const ValueKey('windows-settings-scale-reset'));
+    await tester.ensureVisible(scaleReset);
+    await tester.pumpAndSettle();
+    await tester.tap(scaleReset);
     await tester.pumpAndSettle();
     expect(env.prefs.scale, closeTo(1.0, 0.001));
 
+    final sidebarReset =
+        find.byKey(const ValueKey('windows-settings-sidebar-width-reset'));
+    await tester.ensureVisible(sidebarReset);
+    await tester.pumpAndSettle();
     expect(find.text('292 dp'), findsOneWidget);
-    await tester.tap(
-        find.byKey(const ValueKey('windows-settings-sidebar-width-reset')));
+    await tester.tap(sidebarReset);
     await tester.pumpAndSettle();
     expect(env.prefs.width, closeTo(252.0, 0.001));
 

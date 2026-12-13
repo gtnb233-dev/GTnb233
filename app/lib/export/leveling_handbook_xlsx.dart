@@ -10,17 +10,16 @@ typedef HandbookNotesTranslator = String Function(String, Map<String, Object>);
 
 /// 三（四）等水准测量观测手簿中的单个测站记录。
 class LevelingHandbookStation {
-  const LevelingHandbookStation({
-    required this.stationIndex,
-    required this.fromPoint,
-    required this.toPoint,
-    required this.observation,
-    required this.result,
-    this.backRodLabel = '',
-    this.frontRodLabel = '',
-    this.remark,
-    this.adjustedElevationM,
-  });
+  const LevelingHandbookStation(
+      {required this.stationIndex,
+      required this.fromPoint,
+      required this.toPoint,
+      required this.observation,
+      required this.result,
+      this.backRodLabel = '',
+      this.frontRodLabel = '',
+      this.remark,
+      this.adjustedElevationM});
 
   final int stationIndex;
   final String fromPoint;
@@ -40,20 +39,7 @@ class LevelingHandbookStation {
 class LevelingHandbookXlsx {
   LevelingHandbookXlsx._();
 
-  static const Map<int, double> _colWidths = <int, double>{
-    0: 8.5,
-    1: 13.0,
-    2: 5.5,
-    3: 8.5,
-    4: 5.5,
-    5: 8.5,
-    6: 10.5,
-    7: 11.0,
-    8: 11.0,
-    9: 12.0,
-    10: 12.0,
-    11: 24.0,
-  };
+  static const Map<int, double> _colWidths = <int, double>{0: 8.5, 1: 13.0, 2: 5.5, 3: 8.5, 4: 5.5, 5: 8.5, 6: 10.5, 7: 11.0, 8: 11.0, 9: 12.0, 10: 12.0, 11: 24.0};
 
   /// 水准读数按 4 位补零（如 0947 / 1536），带小数时保留 1 位。
   static String formatReading(double v) {
@@ -94,22 +80,20 @@ class LevelingHandbookXlsx {
     return '$sign${v.abs().toStringAsFixed(1)}';
   }
 
-  static Uint8List build({
-    required List<LevelingHandbookStation> stations,
-    required double kBack,
-    required double kFront,
-    String title = '三（四）等水准测量观测手簿',
-    LevelingRouteResult? route,
-    String? gradeLabel,
-    bool? closed,
-    bool? byDistance,
-    String backRodLabel = '',
-    String frontRodLabel = '',
-    List<String> extraNotes = const <String>[],
-    DateTime? date,
-  }) =>
-      XlsxWriter.buildWorkbook(
-        buildSheets(
+  static Uint8List build(
+          {required List<LevelingHandbookStation> stations,
+          required double kBack,
+          required double kFront,
+          String title = '三（四）等水准测量观测手簿',
+          LevelingRouteResult? route,
+          String? gradeLabel,
+          bool? closed,
+          bool? byDistance,
+          String backRodLabel = '',
+          String frontRodLabel = '',
+          List<String> extraNotes = const <String>[],
+          DateTime? date}) =>
+      XlsxWriter.buildWorkbook(buildSheets(
           stations: stations,
           kBack: kBack,
           kFront: kFront,
@@ -121,72 +105,41 @@ class LevelingHandbookXlsx {
           backRodLabel: backRodLabel,
           frontRodLabel: frontRodLabel,
           extraNotes: extraNotes,
-          date: date,
-        ),
-      );
+          date: date));
 
   /// 构建完整多工作表「水准测量观测手簿 + 成果计算表」工作簿数据（供 Excel 与工程表图片共用）。
-  static List<XlsxSheetData> buildSheets({
-    required List<LevelingHandbookStation> stations,
-    required double kBack,
-    required double kFront,
-    String title = '三（四）等水准测量观测手簿',
-    LevelingRouteResult? route,
-    String? gradeLabel,
-    bool? closed,
-    bool? byDistance,
-    String backRodLabel = '',
-    String frontRodLabel = '',
-    List<String> extraNotes = const <String>[],
-    DateTime? date,
-    double distanceToleranceM = kDoubleStaffDistanceDiffToleranceM,
-    double cumulativeToleranceM = kDoubleStaffCumulativeToleranceM,
-    double constantToleranceMm = kDoubleStaffConstantToleranceMm,
-    double? sightToleranceM,
-    double? faceToleranceMm,
-    HandbookNotesTranslator? translateNote,
-  }) {
+  static List<XlsxSheetData> buildSheets(
+      {required List<LevelingHandbookStation> stations,
+      required double kBack,
+      required double kFront,
+      String title = '三（四）等水准测量观测手簿',
+      LevelingRouteResult? route,
+      String? gradeLabel,
+      bool? closed,
+      bool? byDistance,
+      String backRodLabel = '',
+      String frontRodLabel = '',
+      List<String> extraNotes = const <String>[],
+      DateTime? date,
+      double distanceToleranceM = kDoubleStaffDistanceDiffToleranceM,
+      double cumulativeToleranceM = kDoubleStaffCumulativeToleranceM,
+      double constantToleranceMm = kDoubleStaffConstantToleranceMm,
+      double? sightToleranceM,
+      double? faceToleranceMm,
+      HandbookNotesTranslator? translateNote}) {
     final cells = <XlsxCell>[];
     final merges = <XlsxMerge>[];
     final rowHeights = <int, double>{};
-    String fmtTol(double v) =>
-        (v - v.roundToDouble()).abs() < 1e-6 ? v.round().toString() : v.toStringAsFixed(1);
+    String fmtTol(double v) => (v - v.roundToDouble()).abs() < 1e-6 ? v.round().toString() : v.toStringAsFixed(1);
     String note(String text, [Map<String, Object> args = const {}]) =>
-        translateNote?.call(text, args) ??
-        text.replaceAllMapped(RegExp(r'\{(\w+)\}'),
-            (match) => args[match[1]]?.toString() ?? match[0]!);
-    final limitsNote = note(
-      '测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、|K+黑−红| ≤ {constant} mm。',
-      {
-        'distance': fmtTol(distanceToleranceM),
-        'cumulative': fmtTol(cumulativeToleranceM),
-        'constant': fmtTol(constantToleranceMm),
-      },
-    );
-    final sightHeightNote = note(
-      '视线高 > {minSight} m（读数 > {minSightMm} mm）。',
-      {
-        'minSight': (kDoubleStaffMinSightHeightMm / 1000.0).toStringAsFixed(1),
-        'minSightMm': kDoubleStaffMinSightHeightMm.toStringAsFixed(0),
-      },
-    );
+        translateNote?.call(text, args) ?? text.replaceAllMapped(RegExp(r'\{(\w+)\}'), (match) => args[match[1]]?.toString() ?? match[0]!);
+    final limitsNote = note('测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、|K+黑−红| ≤ {constant} mm。',
+        {'distance': fmtTol(distanceToleranceM), 'cumulative': fmtTol(cumulativeToleranceM), 'constant': fmtTol(constantToleranceMm)});
+    final sightHeightNote = note('视线高 > {minSight} m（读数 > {minSightMm} mm）。',
+        {'minSight': (kDoubleStaffMinSightHeightMm / 1000.0).toStringAsFixed(1), 'minSightMm': kDoubleStaffMinSightHeightMm.toStringAsFixed(0)});
 
-    void add(
-      int r,
-      int c,
-      String v, {
-      XlsxCellStyle style = XlsxCellStyle.cellCenter,
-      bool forceString = false,
-    }) {
-      cells.add(
-        XlsxCell(
-          row: r,
-          col: c,
-          value: v,
-          style: style,
-          forceString: forceString,
-        ),
-      );
+    void add(int r, int c, String v, {XlsxCellStyle style = XlsxCellStyle.cellCenter, bool forceString = false}) {
+      cells.add(XlsxCell(row: r, col: c, value: v, style: style, forceString: forceString));
     }
 
     void merge(int r1, int c1, int r2, int c2) {
@@ -228,29 +181,20 @@ class LevelingHandbookXlsx {
     add(5, 4, 'Σd(m)', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(5, 4, 5, 5);
 
-    add(2, 6, '方向\n及\n尺号',
-        style: XlsxCellStyle.headerCenter, forceString: true);
+    add(2, 6, '方向\n及\n尺号', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(2, 6, 5, 6);
 
-    add(
-      2,
-      7,
-      '水准尺读数\n(mm)',
-      style: XlsxCellStyle.headerCenter,
-      forceString: true,
-    );
+    add(2, 7, '水准尺读数\n(mm)', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(2, 7, 3, 8);
     add(4, 7, '黑面', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(4, 7, 5, 7);
     add(4, 8, '红面', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(4, 8, 5, 8);
 
-    add(2, 9, 'K+黑-红\n(mm)',
-        style: XlsxCellStyle.headerCenter, forceString: true);
+    add(2, 9, 'K+黑-红\n(mm)', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(2, 9, 5, 9);
 
-    add(2, 10, '高差\n中数\n(m)',
-        style: XlsxCellStyle.headerCenter, forceString: true);
+    add(2, 10, '高差\n中数\n(m)', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(2, 10, 5, 10);
 
     add(2, 11, '备注', style: XlsxCellStyle.headerCenter, forceString: true);
@@ -310,13 +254,7 @@ class LevelingHandbookXlsx {
 
     final kBackTag = backRodLabel.trim().isEmpty ? '后' : backRodLabel.trim();
     final kFrontTag = frontRodLabel.trim().isEmpty ? '前' : frontRodLabel.trim();
-    add(
-      6,
-      11,
-      'K为尺常数:\nK$kBackTag=${kBack.toStringAsFixed(0)}\nK$kFrontTag=${kFront.toStringAsFixed(0)}',
-      style: XlsxCellStyle.cellCenterBlue,
-      forceString: true,
-    );
+    add(6, 11, 'K为尺常数:\nK$kBackTag=${kBack.toStringAsFixed(0)}\nK$kFrontTag=${kFront.toStringAsFixed(0)}', style: XlsxCellStyle.cellCenterBlue, forceString: true);
     merge(6, 11, 9, 11);
 
     // ─── Rows 10+: 每个测站占 4 行 ───
@@ -353,13 +291,7 @@ class LevelingHandbookXlsx {
       add(r0, 0, '${st.stationIndex}', style: XlsxCellStyle.cellCenter);
       merge(r0, 0, r3, 0);
 
-      add(
-        r0,
-        1,
-        '${st.fromPoint}\n-\n${st.toPoint}',
-        style: XlsxCellStyle.cellCenter,
-        forceString: true,
-      );
+      add(r0, 1, '${st.fromPoint}\n-\n${st.toPoint}', style: XlsxCellStyle.cellCenter, forceString: true);
       merge(r0, 1, r3, 1);
 
       // 后视距 & 视距差 d
@@ -379,19 +311,12 @@ class LevelingHandbookXlsx {
       merge(r1, 4, r1, 5);
       add(r2, 4, res.frontDistanceM.toStringAsFixed(1), forceString: true);
       merge(r2, 4, r2, 5);
-      add(
-        r3,
-        4,
-        formatSignedDecimal(res.cumulativeDistanceDiffM, 1),
-        forceString: true,
-      );
+      add(r3, 4, formatSignedDecimal(res.cumulativeDistanceDiffM, 1), forceString: true);
       merge(r3, 4, r3, 5);
 
       // 方向及尺号
-      final bLabel =
-          st.backRodLabel.isNotEmpty ? st.backRodLabel : backRodLabel;
-      final fLabel =
-          st.frontRodLabel.isNotEmpty ? st.frontRodLabel : frontRodLabel;
+      final bLabel = st.backRodLabel.isNotEmpty ? st.backRodLabel : backRodLabel;
+      final fLabel = st.frontRodLabel.isNotEmpty ? st.frontRodLabel : frontRodLabel;
       add(r0, 6, '后$bLabel', forceString: true);
       add(r1, 6, '前$fLabel', forceString: true);
       add(r2, 6, '后-前', forceString: true);
@@ -409,10 +334,8 @@ class LevelingHandbookXlsx {
       add(r3, 8, '');
 
       // K+黑-红 与 (17)
-      add(r0, 9, formatSignedIntOrDec(res.backConstantDiffMm),
-          forceString: true);
-      add(r1, 9, formatSignedIntOrDec(res.frontConstantDiffMm),
-          forceString: true);
+      add(r0, 9, formatSignedIntOrDec(res.backConstantDiffMm), forceString: true);
+      add(r1, 9, formatSignedIntOrDec(res.frontConstantDiffMm), forceString: true);
       add(r2, 9, formatSignedIntOrDec(item17), forceString: true);
       add(r3, 9, '');
 
@@ -425,18 +348,10 @@ class LevelingHandbookXlsx {
       // 备注栏
       final noteLines = <String>[
         res.ok ? '合格' : '超限：${res.issueText}',
-        if (st.adjustedElevationM != null)
-          'H(${st.toPoint})=${st.adjustedElevationM!.toStringAsFixed(3)}m',
-        if (st.remark != null && st.remark!.trim().isNotEmpty)
-          st.remark!.trim(),
+        if (st.adjustedElevationM != null) 'H(${st.toPoint})=${st.adjustedElevationM!.toStringAsFixed(3)}m',
+        if (st.remark != null && st.remark!.trim().isNotEmpty) st.remark!.trim()
       ];
-      add(
-        r0,
-        11,
-        noteLines.join('\n'),
-        style: res.ok ? XlsxCellStyle.cellCenter : XlsxCellStyle.cellError,
-        forceString: true,
-      );
+      add(r0, 11, noteLines.join('\n'), style: res.ok ? XlsxCellStyle.cellCenter : XlsxCellStyle.cellError, forceString: true);
       merge(r0, 11, r3, 11);
     }
 
@@ -445,89 +360,31 @@ class LevelingHandbookXlsx {
     rowHeights[rSum] = 24;
     add(rSum, 0, '检核合计', style: XlsxCellStyle.cellSummary, forceString: true);
     merge(rSum, 0, rSum, 1);
-    add(
-      rSum,
-      2,
-      'Σ后=${sumBack.toStringAsFixed(1)}m',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
+    add(rSum, 2, 'Σ后=${sumBack.toStringAsFixed(1)}m', style: XlsxCellStyle.cellSummary, forceString: true);
     merge(rSum, 2, rSum, 3);
-    add(
-      rSum,
-      4,
-      'Σ前=${sumFront.toStringAsFixed(1)}m',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
+    add(rSum, 4, 'Σ前=${sumFront.toStringAsFixed(1)}m', style: XlsxCellStyle.cellSummary, forceString: true);
     merge(rSum, 4, rSum, 5);
-    add(
-      rSum,
-      6,
-      'Σd=${formatSignedDecimal(lastCumDiff, 1)}',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
-    add(
-      rSum,
-      7,
-      'Σ黑=${formatSignedIntOrDec(sumBlack)}',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
-    add(
-      rSum,
-      8,
-      'Σ红=${formatSignedIntOrDec(sumRed)}',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
-    add(
-      rSum,
-      9,
-      'Σ(17)=${formatSignedIntOrDec(sum17)}',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
-    add(
-      rSum,
-      10,
-      formatSignedDecimal(sumMeanIntMm / 1000.0, 3),
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
-    add(
-      rSum,
-      11,
-      '总距 ${(sumBack + sumFront).toStringAsFixed(1)} m',
-      style: XlsxCellStyle.cellSummary,
-      forceString: true,
-    );
+    add(rSum, 6, 'Σd=${formatSignedDecimal(lastCumDiff, 1)}', style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 7, 'Σ黑=${formatSignedIntOrDec(sumBlack)}', style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 8, 'Σ红=${formatSignedIntOrDec(sumRed)}', style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 9, 'Σ(17)=${formatSignedIntOrDec(sum17)}', style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 10, formatSignedDecimal(sumMeanIntMm / 1000.0, 3), style: XlsxCellStyle.cellSummary, forceString: true);
+    add(rSum, 11, '总距 ${(sumBack + sumFront).toStringAsFixed(1)} m', style: XlsxCellStyle.cellSummary, forceString: true);
 
     var cursor = rSum + 1;
 
     // ─── 注意事项框（贴合纸质手簿底栏） ───
     rowHeights[cursor] = 68;
-    add(cursor, 0, '注意事项',
-        style: XlsxCellStyle.headerCenter, forceString: true);
+    add(cursor, 0, '注意事项', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 0, cursor, 1);
     final handbookPrecautions = [
       note('起终点选用固定标志，转点使用尺垫，核对两尺常数 K。'),
       limitsNote,
       sightHeightNote,
       if (sightToleranceM != null && faceToleranceMm != null)
-        note('视线长度 ≤ {sight} m。经尺常数改正的红黑面高差之差 ≤ {faces} mm。', {
-          'sight': fmtTol(sightToleranceM),
-          'faces': fmtTol(faceToleranceMm)
-        }),
+        note('视线长度 ≤ {sight} m。经尺常数改正的红黑面高差之差 ≤ {faces} mm。', {'sight': fmtTol(sightToleranceM), 'faces': fmtTol(faceToleranceMm)})
     ].join('\n');
-    add(
-      cursor,
-      2,
-      handbookPrecautions,
-      style: XlsxCellStyle.cellLeftTop,
-      forceString: true,
-    );
+    add(cursor, 2, handbookPrecautions, style: XlsxCellStyle.cellLeftTop, forceString: true);
     merge(cursor, 2, cursor, 11);
     cursor++;
 
@@ -539,15 +396,7 @@ class LevelingHandbookXlsx {
     rowHeights[cursor] = 22;
     add(cursor, 0, '校核', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 0, cursor, 1);
-    add(
-      cursor,
-      2,
-      note(
-          '观测：________    记录：________    计算：________    校核：________    日期：{date}',
-          {'date': dateStr}),
-      style: XlsxCellStyle.cellLeft,
-      forceString: true,
-    );
+    add(cursor, 2, note('观测：________    记录：________    计算：________    校核：________    日期：{date}', {'date': dateStr}), style: XlsxCellStyle.cellLeft, forceString: true);
     merge(cursor, 2, cursor, 11);
     final rFormEnd = cursor;
     cursor += 2;
@@ -555,13 +404,7 @@ class LevelingHandbookXlsx {
     // ─── 路线平差摘要（若已执行路线平差，完整计算表置于第 2 工作表） ───
     if (route != null) {
       rowHeights[cursor] = 24;
-      add(
-        cursor,
-        0,
-        '二、路线平差检核摘要（完整成果计算表见《成果计算表》工作表）',
-        style: XlsxCellStyle.sectionTitle,
-        forceString: true,
-      );
+      add(cursor, 0, '二、路线平差检核摘要（完整成果计算表见《成果计算表》工作表）', style: XlsxCellStyle.sectionTitle, forceString: true);
       merge(cursor, 0, cursor, 11);
       cursor++;
 
@@ -570,73 +413,41 @@ class LevelingHandbookXlsx {
       final distStr = (byDistance ?? true) ? '按距离' : '按站数';
       final gStr = gradeLabel ?? '';
       add(
-        cursor,
-        0,
-        '$gStr $kind（$distStr分配） · Σh=${route.sumDiffMm.toStringAsFixed(1)} mm'
-        ' · fh=${route.misclosureMm.toStringAsFixed(1)} mm'
-        ' · 限差 ±${route.limitMm.toStringAsFixed(1)} mm · ${route.ok ? '合格' : '超限'}',
-        style: route.ok ? XlsxCellStyle.cellSummary : XlsxCellStyle.cellError,
-        forceString: true,
-      );
+          cursor,
+          0,
+          '$gStr $kind（$distStr分配） · Σh=${route.sumDiffMm.toStringAsFixed(1)} mm'
+          ' · fh=${route.misclosureMm.toStringAsFixed(1)} mm'
+          ' · 限差 ±${route.limitMm.toStringAsFixed(1)} mm · ${route.ok ? '合格' : '超限'}',
+          style: route.ok ? XlsxCellStyle.cellSummary : XlsxCellStyle.cellError,
+          forceString: true);
       merge(cursor, 0, cursor, 11);
       cursor += 2;
     }
 
     // ─── 三、四等水准测量主要技术限差表 ───
     rowHeights[cursor] = 22;
-    add(
-      cursor,
-      0,
-      '附表：三、四等水准测量主要技术限差（单位：mm）',
-      style: XlsxCellStyle.sectionTitle,
-      forceString: true,
-    );
+    add(cursor, 0, '附表：三、四等水准测量主要技术限差（单位：mm）', style: XlsxCellStyle.sectionTitle, forceString: true);
     merge(cursor, 0, cursor, 11);
     cursor++;
 
     rowHeights[cursor] = 30;
     add(cursor, 0, '等级', style: XlsxCellStyle.headerCenter, forceString: true);
-    add(cursor, 1, '观测方法',
-        style: XlsxCellStyle.headerCenter, forceString: true);
+    add(cursor, 1, '观测方法', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 1, cursor, 2);
-    add(
-      cursor,
-      3,
-      '基、辅分划(黑红面)\n读数的差',
-      style: XlsxCellStyle.headerCenter,
-      forceString: true,
-    );
+    add(cursor, 3, '基、辅分划(黑红面)\n读数的差', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 3, cursor, 5);
-    add(
-      cursor,
-      6,
-      '基、辅分划(黑红面)\n所测高差的差',
-      style: XlsxCellStyle.headerCenter,
-      forceString: true,
-    );
+    add(cursor, 6, '基、辅分划(黑红面)\n所测高差的差', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 6, cursor, 7);
-    add(
-      cursor,
-      8,
-      '单程双转点法\n左右路线转点差',
-      style: XlsxCellStyle.headerCenter,
-      forceString: true,
-    );
+    add(cursor, 8, '单程双转点法\n左右路线转点差', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 8, cursor, 9);
-    add(
-      cursor,
-      10,
-      '检测间歇点\n高差的差',
-      style: XlsxCellStyle.headerCenter,
-      forceString: true,
-    );
+    add(cursor, 10, '检测间歇点\n高差的差', style: XlsxCellStyle.headerCenter, forceString: true);
     merge(cursor, 10, cursor, 11);
     cursor++;
 
     const tolRows = <(String, String, String, String, String, String)>[
       ('三等', '中丝读数法', '2.0', '3.0', '—', '3.0'),
       ('三等', '光学测微法', '1.0', '1.5', '1.5', '3.0'),
-      ('四等', '中丝读数法', '3.0', '5.0', '4.0', '5.0'),
+      ('四等', '中丝读数法', '3.0', '5.0', '4.0', '5.0')
     ];
     for (var i = 0; i < tolRows.length; i++) {
       final (g, m, c1, c2, c3, c4) = tolRows[i];
@@ -666,7 +477,7 @@ class LevelingHandbookXlsx {
       note('高差中数(m) = [(黑后 − 黑前) + (红后 − 红前 − (K后 − K前))] ÷ 2 ÷ 1000。'),
       limitsNote,
       sightHeightNote,
-      ...extraNotes,
+      ...extraNotes
     ];
     for (final n in notes) {
       rowHeights[cursor] = n.length > 120 ? 40 : 20;
@@ -675,74 +486,38 @@ class LevelingHandbookXlsx {
       cursor++;
     }
 
-    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(
-      cells: cells,
-      merges: merges,
-      colWidths: _colWidths,
-      rowHeights: rowHeights,
-    );
+    final resolvedRowHeights = XlsxRowHeightEstimator.resolve(cells: cells, merges: merges, colWidths: _colWidths, rowHeights: rowHeights);
 
     final sheets = <XlsxSheetData>[
       XlsxSheetData(
-        sheetName: '观测手簿',
-        cells: cells,
-        merges: merges,
-        colWidths: _colWidths,
-        rowHeights: resolvedRowHeights,
-        landscape: true,
-        fitToWidth: 1,
-        fitToHeight: 1,
-        tableOuterStartRow: 2,
-        tableOuterEndRow: rFormEnd,
-        tableOuterEndCol: 11,
-      ),
+          sheetName: '观测手簿',
+          cells: cells,
+          merges: merges,
+          colWidths: _colWidths,
+          rowHeights: resolvedRowHeights,
+          landscape: true,
+          fitToWidth: 1,
+          fitToHeight: 1,
+          tableOuterStartRow: 2,
+          tableOuterEndRow: rFormEnd,
+          tableOuterEndCol: 11)
     ];
 
     if (route != null) {
       final segCount = math.max(0, route.pointNames.length - 1);
-      final segmentLengthsM = List<double>.generate(
-        segCount,
-        (i) => i < stations.length
-            ? stations[i].result.backDistanceM +
-                stations[i].result.frontDistanceM
-            : 0.0,
-      );
+      final segmentLengthsM = List<double>.generate(segCount, (i) => i < stations.length ? stations[i].result.backDistanceM + stations[i].result.frontDistanceM : 0.0);
       final observedDiffsM = List<double>.generate(
-        segCount,
-        (i) => i < stations.length
-            ? stations[i].result.meanDiffM
-            : ((i < route.correctedDiffsMm.length
-                        ? route.correctedDiffsMm[i]
-                        : 0.0) -
-                    (i < route.correctionsMm.length
-                        ? route.correctionsMm[i]
-                        : 0.0)) /
-                1000.0,
-      );
-      final correctionsMm = List<double>.generate(
-        segCount,
-        (i) => i < route.correctionsMm.length ? route.correctionsMm[i] : 0.0,
-      );
-      final adjustedDiffsM = List<double>.generate(
-        segCount,
-        (i) =>
-            (i < route.correctedDiffsMm.length
-                ? route.correctedDiffsMm[i]
-                : 0.0) /
-            1000.0,
-      );
+          segCount,
+          (i) => i < stations.length
+              ? stations[i].result.meanDiffM
+              : ((i < route.correctedDiffsMm.length ? route.correctedDiffsMm[i] : 0.0) - (i < route.correctionsMm.length ? route.correctionsMm[i] : 0.0)) / 1000.0);
+      final correctionsMm = List<double>.generate(segCount, (i) => i < route.correctionsMm.length ? route.correctionsMm[i] : 0.0);
+      final adjustedDiffsM = List<double>.generate(segCount, (i) => (i < route.correctedDiffsMm.length ? route.correctedDiffsMm[i] : 0.0) / 1000.0);
       final isClosed = closed ?? route.isClosed;
-      final theoreticalDiffM = isClosed
-          ? 0.0
-          : (route.heightsM.length >= 2
-              ? route.heightsM.last - route.heightsM.first
-              : 0.0);
-      final gLabel = gradeLabel == null || gradeLabel.trim().isEmpty
-          ? '四等'
-          : gradeLabel.trim();
+      final theoreticalDiffM = isClosed ? 0.0 : (route.heightsM.length >= 2 ? route.heightsM.last - route.heightsM.first : 0.0);
+      final gLabel = gradeLabel == null || gradeLabel.trim().isEmpty ? '四等' : gradeLabel.trim();
 
-      sheets.add(
-        SurveyForms.buildLevelingResultSheet(
+      sheets.add(SurveyForms.buildLevelingResultSheet(
           title: '$gLabel水准测量成果计算表',
           sheetName: '成果计算表',
           pointNames: route.pointNames,
@@ -759,9 +534,7 @@ class LevelingHandbookXlsx {
           closed: isClosed,
           gradeLabel: gLabel,
           byDistance: byDistance ?? true,
-          date: date,
-        ),
-      );
+          date: date));
     }
 
     return sheets;

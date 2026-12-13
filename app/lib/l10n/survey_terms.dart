@@ -1,221 +1,101 @@
-import 'form_terms.dart';
-
-/// Compact labels shared by the tools, charts, and printable survey forms.
-const surveyTerms = <String, (String, String, String, String)>{
-  ...surveyFormTerms,
-  '后尺 {back}，前尺 {front}。|K+黑−红| ≤ 3 mm，|d| ≤ {limit} m，|Σd| ≤ 10 m（±7 m 预警），视线高 > 0.2 m。': (
-    'BS {back}, FS {front}. |K+B−R| ≤ 3 mm, |d| ≤ {limit} m, |Σd| ≤ 10 m (warning at ±7 m), sight height > 0.2 m.',
-    'Arrière {back}, avant {front}. |K+N−R| ≤ 3 mm, |d| ≤ {limit} m, |Σd| ≤ 10 m (alerte à ±7 m), hauteur de visée > 0,2 m.',
-    'Ré {back}, vante {front}. |K+preta−vermelha| ≤ 3 mm, |d| ≤ {limit} m, |Σd| ≤ 10 m (aviso a ±7 m), altura de visada > 0,2 m.',
-    'Atrás {back}, adelante {front}. |K+negra−roja| ≤ 3 mm, |d| ≤ {limit} m, |Σd| ≤ 10 m (aviso a ±7 m), altura de visual > 0,2 m.',
-  ),
-  '单站视距差限差': ('Station sight-distance difference limit', 'Écart de portée maximal par station', 'Limite de diferença de visadas por estação', 'Límite de diferencia de visuales por estación'),
-  '更多操作': ('More actions', 'Plus d’actions', 'Mais ações', 'Más acciones'),
-  '页面工具栏': (
-    'Page toolbar',
-    'Barre d’outils',
-    'Barra de ferramentas',
-    'Barra de herramientas'
-  ),
-  '前方交会 · 30°–150°': (
-    'Forward intersection · 30°–150°',
-    'Intersection · 30°–150°',
-    'Interseção à frente · 30°–150°',
-    'Intersección directa · 30°–150°'
-  ),
-  '双面尺 · 逐站检核': (
-    'Dual-face · station checks',
-    'Deux faces · contrôles de station',
-    'Duas faces · verificações',
-    'Doble cara · control por estación'
-  ),
-  '打开离线教程': (
-    'Open offline guide',
-    'Ouvrir le guide hors ligne',
-    'Abrir o guia offline',
-    'Abrir la guía sin conexión'
-  ),
-  '长按公式可复制': (
-    'Long-press a formula to copy it',
-    'Appuyer longuement sur la formule pour la copier',
-    'Mantenha a fórmula premida para a copiar',
-    'Mantén pulsada la fórmula para copiarla'
-  ),
-  '公式已复制': (
-    'Formula copied',
-    'Formule copiée',
-    'Fórmula copiada',
-    'Fórmula copiada'
-  ),
-  '四等水准教程': (
-    'Fourth-order levelling guide',
-    'Guide du nivellement de quatrième ordre',
-    'Guia de nivelamento de quarta ordem',
-    'Guía de nivelación de cuarto orden'
-  ),
-  '教程 · {tool}': (
-    'Guide · {tool}',
-    'Guide · {tool}',
-    'Guia · {tool}',
-    'Guía · {tool}'
-  ),
-  '公式': ('Formulas', 'Formules', 'Fórmulas', 'Fórmulas'),
-  '怎么用': ('Procedure', 'Procédure', 'Procedimento', 'Procedimiento'),
-  '算例': (
-    'Worked example',
-    'Exemple de calcul',
-    'Exemplo de cálculo',
-    'Ejemplo de cálculo'
-  ),
-  '注意': ('Notes', 'Remarques', 'Notas', 'Notas'),
-  // English, French, Portuguese, Spanish.
-  '观测手簿': (
-    'Field book',
-    'Carnet de terrain',
-    'Caderneta de campo',
-    'Libreta de campo'
-  ),
-  '三（四）等水准测量观测手簿': (
-    'Order 3/4 levelling field book',
-    'Carnet de nivellement d’ordre 3/4',
-    'Caderneta de nivelamento de 3.ª/4.ª ordem',
-    'Libreta de nivelación de 3.er/4.º orden'
-  ),
-  '成果计算表': ('Results', 'Résultats', 'Resultados', 'Resultados'),
-  '曲线计算表': (
-    'Curve calculations',
-    'Calculs de courbe',
-    'Cálculo de curvas',
-    'Cálculo de curvas'
-  ),
-  '交会坐标计算表': (
-    'Intersection coordinates',
-    'Coordonnées d’intersection',
-    'Coordenadas de interseção',
-    'Coordenadas de intersección'
-  ),
-  '备注': ('Notes', 'Remarques', 'Observações', 'Observaciones'),
-  '点号': ('Point ID', 'N° du point', 'N.º do ponto', 'N.º de punto'),
-  '测站\n编号': (
-    'Station\nID',
-    'N° de\nstation',
-    'N.º da\nestação',
-    'N.º de\nestación'
-  ),
-  '方向\n及\n尺号': (
-    'Sight /\nstaff ID',
-    'Visée /\nmire',
-    'Visada /\nmira',
-    'Visual /\nmira'
-  ),
-  '后\n尺': ('Back\nstaff', 'Mire\narrière', 'Mira\nde ré', 'Mira\natrás'),
-  '前\n尺': ('Fore\nstaff', 'Mire\navant', 'Mira\nde vante', 'Mira\nadelante'),
-  '后视距': (
-    'BS distance',
-    'Portée arrière',
-    'Distância de ré',
-    'Distancia atrás'
-  ),
-  '前视距': (
-    'FS distance',
-    'Portée avant',
-    'Distância de vante',
-    'Distancia adelante'
-  ),
-  '上丝': ('Upper', 'Supérieur', 'Superior', 'Superior'),
-  '下丝': ('Lower', 'Inférieur', 'Inferior', 'Inferior'),
-  '黑面': ('Black face', 'Face noire', 'Face preta', 'Cara negra'),
-  '红面': ('Red face', 'Face rouge', 'Face vermelha', 'Cara roja'),
-  '高差\n中数\n(m)': (
-    'Mean ΔH\n(m)',
-    'ΔH moyen\n(m)',
-    'ΔH médio\n(m)',
-    'ΔH medio\n(m)'
-  ),
-  '高差中数': ('Mean ΔH', 'ΔH moyen', 'ΔH médio', 'ΔH medio'),
-  'K+黑-红\n(mm)': (
-    'K+black−red\n(mm)',
-    'K+noir−rouge\n(mm)',
-    'K+preto−vermelho\n(mm)',
-    'K+negro−rojo\n(mm)'
-  ),
-  '视距d(m)': (
-    'Sight diff. d (m)',
-    'Écart d (m)',
-    'Dif. de visadas d (m)',
-    'Dif. de visuales d (m)'
-  ),
-  '项目': ('Item', 'Rubrique', 'Item', 'Concepto'),
-  '值': ('Value', 'Valeur', 'Valor', 'Valor'),
-  '单位': ('Unit', 'Unité', 'Unidade', 'Unidad'),
-  '中央子午线': (
-    'Central meridian',
-    'Méridien central',
-    'Meridiano central',
-    'Meridiano central'
-  ),
-  '带号': ('Zone', 'Fuseau', 'Fuso', 'Huso'),
-  '纬度': ('Latitude', 'Latitude', 'Latitude', 'Latitud'),
-  '经度': ('Longitude', 'Longitude', 'Longitude', 'Longitud'),
-  '闭合差': (
-    'Misclosure',
-    'Écart de fermeture',
-    'Erro de fecho',
-    'Error de cierre'
-  ),
-  '高程': ('Elevation', 'Altitude', 'Cota', 'Cota'),
-  '等级': ('Order', 'Ordre', 'Ordem', 'Orden'),
-  '观测方法': (
-    'Observation method',
-    'Méthode de mesure',
-    'Método de observação',
-    'Método de observación'
-  ),
-  '校核': ('Verification', 'Contrôle', 'Verificação', 'Verificación'),
-  '检核': ('Check', 'Contrôle', 'Verificação', 'Comprobación'),
-  '注意事项': ('Notes', 'Précautions', 'Precauções', 'Precauciones'),
-  '方位角': ('Azimuth', 'Azimut', 'Azimute', 'Acimut'),
-  '路线总长': (
-    'Route length',
-    'Longueur du parcours',
-    'Comprimento do percurso',
-    'Longitud del itinerario'
-  ),
-  '限差': ('Tolerance', 'Tolérance', 'Tolerância', 'Tolerancia'),
-  '弧长': (
-    'Arc length',
-    'Longueur d’arc',
-    'Comprimento do arco',
-    'Longitud de arco'
-  ),
-  '半径': ('Radius', 'Rayon', 'Raio', 'Radio'),
-  '代入当前读数': (
-    'Substitute current readings',
-    'Substituer les mesures actuelles',
-    'Substituir as leituras atuais',
-    'Sustituir las lecturas actuales'
-  ),
-  '代入当前数据': (
-    'Substitute current values',
-    'Substituer les valeurs actuelles',
-    'Substituir os valores atuais',
-    'Sustituir los valores actuales'
-  ),
-  '完成录入后显示代入步骤': (
-    'Enter valid inputs to see the calculation.',
-    'Saisissez des valeurs valides pour afficher le calcul.',
-    'Introduza valores válidos para ver o cálculo.',
-    'Introduzca valores válidos para ver el cálculo.'
-  ),
+/// Compact English terms shared by tools, charts, and printable survey forms.
+const surveyTerms = <String, String>{
+  '日期': 'Date',
+  '制表': 'Prepared',
+  '观测': 'Observed',
+  '记录': 'Recorded',
+  '计算': 'Computed',
+  '复核': 'Checked',
+  '指导教师': 'Instructor',
+  '班级/工程': 'Class/Project',
+  '小组': 'Group',
+  '天气': 'Weather',
+  '当前': 'Current',
+  '距离交会检核': 'Distance intersection check',
+  '两组圆交点解已列出，请结合现场左右侧判别选用。': 'Two circle intersections are listed. Choose the solution on the observed side of the baseline.',
+  '闭合差判定': 'Misclosure check',
+  '路线类型': 'Route type',
+  '分配方式': 'Weighting',
+  '测站数': 'Station count',
+  '{title}成果计算表': '{title} results',
+  '制表日期：{date}': 'Prepared on {date}',
+  '说明：本成果由工程测量工具箱离线解算。': 'Calculated offline in Survey GT.',
+  '计算说明与检核附注：': 'Calculation and check notes:',
+  '平面示意略图：': 'Plan sketch:',
+  '制表：________    计算：________    复核：________    日期：{date}': 'Prepared by: ________    Calculated by: ________    Reviewed by: ________    Date: {date}',
+  '观测：________    记录：________    计算：________    校核：________    日期：{date}': 'Observed: ________    Recorded: ________    Calculated: ________    Checked: ________    Date: {date}',
+  '起终点选用固定标志，转点使用尺垫，核对两尺常数 K。': 'Use fixed benchmarks at the endpoints and turning plates at turning points. Verify both staff constants K.',
+  '测站限差：|d| ≤ {distance} m、|Σd| ≤ {cumulative} m、|K+黑−红| ≤ {constant} mm。': 'Station tolerances: |d| ≤ {distance} m, |Σd| ≤ {cumulative} m, |K+black−red| ≤ {constant} mm.',
+  '视线长度 ≤ {sight} m。经尺常数改正的红黑面高差之差 ≤ {faces} mm。': 'Sight distance ≤ {sight} m. Difference between face height differences after staff correction ≤ {faces} mm.',
+  '计算顺序（对照手簿编号）：(1)(2) 后尺上/下丝→(9) 后视距；(3)(4) 黑面读数→(15) 黑差；'
+      '(5)(6) 前尺上/下丝→(10) 前视距；(7)(8) 红面读数→(16) 红差；'
+      '(11) d = 后视距 − 前视距 → (12) Σd；'
+      '(13)(14) K + 黑 − 红 → (17) 检核差 → (18) 高差中数(m)。': 'Field-book sequence: (1)(2) BS stadia → (9) BS distance. (3)(4) black faces → (15) black ΔH. '
+      '(5)(6) FS stadia → (10) FS distance. (7)(8) red faces → (16) red ΔH. '
+      '(11) d = BS distance − FS distance → (12) Σd. (13)(14) K + black − red → (17) check → (18) mean ΔH (m).',
+  '高差中数(m) = [(黑后 − 黑前) + (红后 − 红前 − (K后 − K前))] ÷ 2 ÷ 1000。': 'Mean ΔH (m) = [black ΔH + red ΔH − (K backsight − K foresight)] ÷ 2000.',
+  '观测手簿（读数 mm，后尺 K={back}，前尺 K={front}）': 'Field book (readings in mm, BS K={back}, FS K={front})',
+  '路线限差：±{coefficient}√L mm（L 为路线长，km）。': 'Route tolerance: ±{coefficient}√L mm, with L in km.',
+  '路线限差：±{coefficient}√n mm（n 为测站数）。': 'Route tolerance: ±{coefficient}√n mm, where n is the station count.',
+  '闭合差按各站距离成比例分配，Σ改正数 = −fh。': 'Distribute misclosure in proportion to station distances. Σ corrections = −fh.',
+  '闭合差按站数平均分配，Σ改正数 = −fh。': 'Distribute misclosure equally between stations. Σ corrections = −fh.',
+  '后尺 {back}，前尺 {front}。|K+黑−红| ≤ 3 mm，|d| ≤ {limit} m，|Σd| ≤ 10 m（±7 m 预警），视线高 > 0.2 m。':
+      'BS {back}, FS {front}. |K+B−R| ≤ 3 mm, |d| ≤ {limit} m, |Σd| ≤ 10 m (warning at ±7 m), sight height > 0.2 m.',
+  '单站视距差限差': 'Station sight-distance difference limit',
+  '更多操作': 'More actions',
+  '页面工具栏': 'Page toolbar',
+  '前方交会 · 30°–150°': 'Forward intersection · 30°–150°',
+  '双面尺 · 逐站检核': 'Dual-face · station checks',
+  '打开离线教程': 'Open offline guide',
+  '长按公式可复制': 'Long-press a formula to copy it',
+  '公式已复制': 'Formula copied',
+  '四等水准教程': 'Fourth-order levelling guide',
+  '教程 · {tool}': 'Guide · {tool}',
+  '公式': 'Formulas',
+  '怎么用': 'Procedure',
+  '算例': 'Worked example',
+  '注意': 'Notes',
+  '观测手簿': 'Field book',
+  '三（四）等水准测量观测手簿': 'Order 3/4 levelling field book',
+  '成果计算表': 'Results',
+  '曲线计算表': 'Curve calculations',
+  '交会坐标计算表': 'Intersection coordinates',
+  '备注': 'Notes',
+  '点号': 'Point ID',
+  '测站\n编号': 'Station\nID',
+  '方向\n及\n尺号': 'Sight /\nstaff ID',
+  '后\n尺': 'Back\nstaff',
+  '前\n尺': 'Fore\nstaff',
+  '后视距': 'BS distance',
+  '前视距': 'FS distance',
+  '上丝': 'Upper',
+  '下丝': 'Lower',
+  '黑面': 'Black face',
+  '红面': 'Red face',
+  '高差\n中数\n(m)': 'Mean ΔH\n(m)',
+  '高差中数': 'Mean ΔH',
+  'K+黑-红\n(mm)': 'K+black−red\n(mm)',
+  '视距d(m)': 'Sight diff. d (m)',
+  '项目': 'Item',
+  '值': 'Value',
+  '单位': 'Unit',
+  '中央子午线': 'Central meridian',
+  '带号': 'Zone',
+  '纬度': 'Latitude',
+  '经度': 'Longitude',
+  '闭合差': 'Misclosure',
+  '高程': 'Elevation',
+  '等级': 'Order',
+  '观测方法': 'Observation method',
+  '校核': 'Verification',
+  '检核': 'Check',
+  '注意事项': 'Notes',
+  '方位角': 'Azimuth',
+  '路线总长': 'Route length',
+  '限差': 'Tolerance',
+  '弧长': 'Arc length',
+  '半径': 'Radius',
+  '代入当前读数': 'Substitute current readings',
+  '代入当前数据': 'Substitute current values',
+  '完成录入后显示代入步骤': 'Enter valid inputs to see the calculation.'
 };
-
-String? localizedSurveyTerm(String code, String source) {
-  final term = surveyTerms[source];
-  if (term == null) return null;
-  return switch (code) {
-    'fr' => term.$2,
-    'pt' => term.$3,
-    'es' => term.$4,
-    _ => term.$1,
-  };
-}

@@ -7,8 +7,60 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+namespace {
+
+// 提升 Windows 定时调度精度至 1ms 并解除 Win11 进程能效降频（EcoQoS），
+// 确保 120/144/165/240Hz 显示器上桌面动画与滚动稳定跑满原生刷新率。
+class ScopedHighRefreshRuntime {
+ public:
+  ScopedHighRefreshRuntime() {
+    winmm_ = ::LoadLibraryW(L"winmm.dll");
+    if (winmm_) {
+      auto begin_fn = reinterpret_cast<UINT(WINAPI*)(UINT)>(
+          ::GetProcAddress(winmm_, "timeBeginPeriod"));
+      end_fn_ = reinterpret_cast<UINT(WINAPI*)(UINT)>(
+          ::GetProcAddress(winmm_, "timeEndPeriod"));
+      if (begin_fn && begin_fn(1) == 0) {
+        timer_armed_ = true;
+      }
+    }
+    HMODULE kernel32 = ::GetModuleHandleW(L"kernel32.dll");
+    if (kernel32) {
+      using SetProcessInfoFn = BOOL(WINAPI*)(HANDLE, PROCESS_INFORMATION_CLASS,
+                                             LPVOID, DWORD);
+      auto set_info = reinterpret_cast<SetProcessInfoFn>(
+          ::GetProcAddress(kernel32, "SetProcessInformation"));
+      if (set_info) {
+        PROCESS_POWER_THROTTLING_STATE throttling{};
+        throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+        throttling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        throttling.StateMask = 0;
+        set_info(::GetCurrentProcess(), ProcessPowerThrottling, &throttling,
+                 sizeof(throttling));
+      }
+    }
+  }
+
+  ~ScopedHighRefreshRuntime() {
+    if (timer_armed_ && end_fn_) {
+      end_fn_(1);
+    }
+    if (winmm_) {
+      ::FreeLibrary(winmm_);
+    }
+  }
+
+ private:
+  HMODULE winmm_ = nullptr;
+  UINT(WINAPI* end_fn_)(UINT) = nullptr;
+  bool timer_armed_ = false;
+};
+
+}  // namespace
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  ScopedHighRefreshRuntime high_refresh_runtime;
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

@@ -2,26 +2,21 @@ import 'package:flutter/widgets.dart';
 
 import '../../export/export_service.dart';
 
-typedef WindowsOpenPage = void Function(
-    String name, Object? argument, WidgetBuilder builder);
+typedef WindowsOpenPage = void Function(String name, Object? argument, WidgetBuilder builder);
 
 class WindowsNavigationScope extends InheritedWidget {
-  const WindowsNavigationScope(
-      {required this.open, required super.child, super.key});
+  const WindowsNavigationScope({required this.open, required super.child, super.key});
 
   final WindowsOpenPage open;
 
-  static WindowsNavigationScope? read(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<WindowsNavigationScope>();
+  static WindowsNavigationScope? read(BuildContext context) => context.getInheritedWidgetOfExactType<WindowsNavigationScope>();
 
   @override
-  bool updateShouldNotify(WindowsNavigationScope oldWidget) =>
-      open != oldWidget.open;
+  bool updateShouldNotify(WindowsNavigationScope oldWidget) => open != oldWidget.open;
 }
 
 class WindowsPageCommands {
-  const WindowsPageCommands(
-      {this.draftId, this.exporters = const {}, this.supportsDxf});
+  const WindowsPageCommands({this.draftId, this.exporters = const {}, this.supportsDxf});
 
   final String? draftId;
   final Map<ExportFormat, VoidCallback> exporters;
@@ -29,15 +24,11 @@ class WindowsPageCommands {
 }
 
 class WindowsPageCommandScope extends InheritedWidget {
-  const WindowsPageCommandScope(
-      {required this.commands, required super.child, super.key});
+  const WindowsPageCommandScope({required this.commands, required super.child, super.key});
 
   final ValueNotifier<WindowsPageCommands> commands;
 
-  static ValueNotifier<WindowsPageCommands>? read(BuildContext context) =>
-      context
-          .getInheritedWidgetOfExactType<WindowsPageCommandScope>()
-          ?.commands;
+  static ValueNotifier<WindowsPageCommands>? read(BuildContext context) => context.getInheritedWidgetOfExactType<WindowsPageCommandScope>()?.commands;
 
   // Registration runs after layout so the menu can update without rebuilding
   // the work area during its own build. A page gets its own command notifier.
@@ -52,6 +43,5 @@ class WindowsPageCommandScope extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(WindowsPageCommandScope oldWidget) =>
-      commands != oldWidget.commands;
+  bool updateShouldNotify(WindowsPageCommandScope oldWidget) => commands != oldWidget.commands;
 }

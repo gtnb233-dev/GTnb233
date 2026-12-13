@@ -16,13 +16,8 @@ bool workspaceIsAndroidTablet(BuildContext context) {
 }
 
 /// 竖屏是否启用悬浮液态玻璃底部导航栏（同时覆盖安卓手机竖屏与安卓平板竖屏）。
-bool workspaceUsesPortraitBottomNav(
-  BuildContext context,
-  AppSettings settings,
-) =>
-    WorkspaceHost.isAndroid(context) &&
-    MediaQuery.orientationOf(context) == Orientation.portrait &&
-    settings.portraitGlassNav;
+bool workspaceUsesPortraitBottomNav(BuildContext context, AppSettings settings) =>
+    WorkspaceHost.isAndroid(context) && MediaQuery.orientationOf(context) == Orientation.portrait && settings.portraitGlassNav;
 
 /// 安卓竖屏紧凑导航形态（手机竖屏，或平板竖屏且显式开启了竖屏底部导航栏）。
 bool workspaceUsesCompactLayout(BuildContext context) {
@@ -39,11 +34,8 @@ class WorkspaceHost extends InheritedWidget {
 
   final bool android;
 
-  static bool isAndroid(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<WorkspaceHost>()?.android ??
-      (!kIsWeb && Platform.isAndroid);
+  static bool isAndroid(BuildContext context) => context.dependOnInheritedWidgetOfExactType<WorkspaceHost>()?.android ?? (!kIsWeb && Platform.isAndroid);
 
   @override
-  bool updateShouldNotify(WorkspaceHost oldWidget) =>
-      android != oldWidget.android;
+  bool updateShouldNotify(WorkspaceHost oldWidget) => android != oldWidget.android;
 }

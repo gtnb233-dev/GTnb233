@@ -418,6 +418,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_DPICHANGED:
       SyncDisplayRefreshRate(true);
       break;
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) != WA_INACTIVE) {
+        SyncDisplayRefreshRate(false);
+      }
+      break;
     case WM_MOVE: {
       HMONITOR current = ::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
       if (current != nullptr && current != last_monitor_) {

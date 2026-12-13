@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'apple_icons.dart';
+
 /// Line symbols shared by the sidebar, bottom bar and main actions.
+/// Android 液态玻璃开启时切换为官方 CupertinoIcons（Apple SF Symbols 风格）；
+/// 关闭时采用 Google Material 图标或桌面极简线条图标。
 class OutlineSymbol extends StatelessWidget {
   const OutlineSymbol(this.icon, {super.key, this.size, this.color});
 
@@ -13,6 +17,12 @@ class OutlineSymbol extends StatelessWidget {
     final theme = IconTheme.of(context);
     final side = size ?? theme.size ?? 24;
     final ink = color ?? theme.color ?? Theme.of(context).colorScheme.onSurface;
+    if (usesAppleLiquidGlass(context)) {
+      return Icon(appleIconFor(icon), size: side, color: ink.withValues(alpha: ink.a * (theme.opacity ?? 1)));
+    }
+    if (usesGoogleMaterial3(context)) {
+      return Icon(icon, size: side, color: ink.withValues(alpha: ink.a * (theme.opacity ?? 1)));
+    }
     final shape = switch (icon) {
       Icons.dashboard_outlined || Icons.dashboard => _Symbol.grid,
       Icons.place_outlined || Icons.place => _Symbol.pin,
@@ -21,39 +31,17 @@ class OutlineSymbol extends StatelessWidget {
       Icons.search || Icons.search_rounded => _Symbol.search,
       Icons.functions => _Symbol.formula,
       Icons.architecture => _Symbol.compass,
-      Icons.menu_open ||
-      Icons.menu_open_rounded ||
-      Icons.first_page =>
-        _Symbol.panel,
+      Icons.menu_open || Icons.menu_open_rounded || Icons.first_page => _Symbol.panel,
       Icons.menu || Icons.menu_rounded => _Symbol.menu,
-      _ => null,
+      _ => null
     };
     if (shape == null) return Icon(icon, size: size, color: color);
 
-    return SizedBox.square(
-      dimension: side,
-      child: CustomPaint(
-        painter: _OutlinePainter(
-            shape,
-            ink.withValues(
-              alpha: ink.a * (theme.opacity ?? 1),
-            )),
-      ),
-    );
+    return SizedBox.square(dimension: side, child: CustomPaint(painter: _OutlinePainter(shape, ink.withValues(alpha: ink.a * (theme.opacity ?? 1)))));
   }
 }
 
-enum _Symbol {
-  grid,
-  pin,
-  calculator,
-  library,
-  search,
-  formula,
-  compass,
-  panel,
-  menu
-}
+enum _Symbol { grid, pin, calculator, library, search, formula, compass, panel, menu }
 
 class _OutlinePainter extends CustomPainter {
   const _OutlinePainter(this.symbol, this.color);
@@ -72,17 +60,10 @@ class _OutlinePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    void line(double x1, double y1, double x2, double y2) =>
-        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), ink);
-    void circle(double x, double y, double radius) =>
-        canvas.drawCircle(Offset(x, y), radius, ink);
-    void box(double x, double y, double width, double height,
-            [double radius = 2]) =>
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              Rect.fromLTWH(x, y, width, height), Radius.circular(radius)),
-          ink,
-        );
+    void line(double x1, double y1, double x2, double y2) => canvas.drawLine(Offset(x1, y1), Offset(x2, y2), ink);
+    void circle(double x, double y, double radius) => canvas.drawCircle(Offset(x, y), radius, ink);
+    void box(double x, double y, double width, double height, [double radius = 2]) =>
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, width, height), Radius.circular(radius)), ink);
 
     switch (symbol) {
       case _Symbol.grid:
@@ -93,14 +74,13 @@ class _OutlinePainter extends CustomPainter {
         }
       case _Symbol.pin:
         canvas.drawPath(
-          Path()
-            ..moveTo(12, 22)
-            ..cubicTo(9, 18, 5, 14, 5, 10)
-            ..arcToPoint(const Offset(19, 10), radius: const Radius.circular(7))
-            ..cubicTo(19, 14, 15, 18, 12, 22)
-            ..close(),
-          ink,
-        );
+            Path()
+              ..moveTo(12, 22)
+              ..cubicTo(9, 18, 5, 14, 5, 10)
+              ..arcToPoint(const Offset(19, 10), radius: const Radius.circular(7))
+              ..cubicTo(19, 14, 15, 18, 12, 22)
+              ..close(),
+            ink);
         circle(12, 10, 2.5);
       case _Symbol.calculator:
         box(5, 2.5, 14, 19);
@@ -118,14 +98,13 @@ class _OutlinePainter extends CustomPainter {
         line(15, 15, 20.5, 20.5);
       case _Symbol.formula:
         canvas.drawPath(
-          Path()
-            ..moveTo(19, 4)
-            ..lineTo(6, 4)
-            ..lineTo(12, 12)
-            ..lineTo(6, 20)
-            ..lineTo(19, 20),
-          ink,
-        );
+            Path()
+              ..moveTo(19, 4)
+              ..lineTo(6, 4)
+              ..lineTo(12, 12)
+              ..lineTo(6, 20)
+              ..lineTo(19, 20),
+            ink);
       case _Symbol.compass:
         circle(12, 5.5, 2.5);
         line(10.8, 7.7, 4, 21);
@@ -135,12 +114,11 @@ class _OutlinePainter extends CustomPainter {
         box(3, 4, 18, 16);
         line(9, 4, 9, 20);
         canvas.drawPath(
-          Path()
-            ..moveTo(16, 9)
-            ..lineTo(13, 12)
-            ..lineTo(16, 15),
-          ink,
-        );
+            Path()
+              ..moveTo(16, 9)
+              ..lineTo(13, 12)
+              ..lineTo(16, 15),
+            ink);
       case _Symbol.menu:
         line(4, 7, 20, 7);
         line(4, 12, 20, 12);
@@ -149,6 +127,5 @@ class _OutlinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_OutlinePainter oldDelegate) =>
-      symbol != oldDelegate.symbol || color != oldDelegate.color;
+  bool shouldRepaint(_OutlinePainter oldDelegate) => symbol != oldDelegate.symbol || color != oldDelegate.color;
 }

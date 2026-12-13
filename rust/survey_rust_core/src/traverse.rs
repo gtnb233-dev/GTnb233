@@ -307,6 +307,110 @@ pub fn adjust_traverse(
     }
 }
 
+/// 导线超限粗差自动定位诊断结果。
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct FfiTraverseBlunder {
+    /// 0 = 无明显单一粗差；1 = 疑似测边粗差（方向与某边方位角平行）；2 = 疑似测角粗差（某测站转折角旋转闭合）。
+    pub kind: u32,
+    /// 最可疑边下标或测站下标（0-based）。
+    pub index: u32,
+    /// 估计粗差值（边长粗差为 m，角度粗差为角秒″）。
+    pub estimated_error: f64,
+    /// 扣除该粗差后的残余线性闭合差（m）。
+    pub residual_m: f64,
+    /// 置信度（0.0 ~ 1.0）。
+    pub confidence: f64,
+}
+
+/// 导线超限粗差定位（综合测边平行检核与测角旋转检核）。
+pub fn diagnose_traverse_blunder(
+    azimuths_deg: &[f64],
+    points_xy: &[f64],
+    fx: f64,
+    fy: f64,
+    angle_misclosure_sec: f64,
+    left_angles: bool,
+) -> FfiTraverseBlunder {
+    let m = azimuths_deg.len();
+    let linear = (fx * fx + fy * fy).sqrt();
+    if m == 0 || !linear.is_finite() || linear < 1e-6 {
+        return FfiTraverseBlunder {
+            kind: 0,
+            index: 0,
+            estimated_error: 0.0,
+            residual_m: linear,
+            confidence: 0.0,
+        };
+    }
+
+    // 1. 测边粗差假设：若第 k 条边测错 ΔD，则 (fx, fy) ≈ ΔD * (cos α_k, sin α_k)
+    let mut best_dist_idx = 0usize;
+    let mut best_dist_res = f64::INFINITY;
+    let mut best_dist_err = 0.0;
+    for (k, &az_deg) in azimuths_deg.iter().enumerate() {
+        let a = az_deg * DEG2RAD;
+        let ca = a.cos();
+        let sa = a.sin();
+        let parallel = fx * ca + fy * sa;
+        let perp = (fx * sa - fy * ca).abs();
+        if perp < best_dist_res {
+            best_dist_res = perp;
+            best_dist_idx = k;
+            best_dist_err = parallel;
+        }
+    }
+
+    // 2. 测角粗差假设：若第 k 个测站角度偏了 fβ，则自第 k 点至终点的矢量绕点 k 旋转后产生 (fx, fy)
+    let mut best_ang_idx = 0usize;
+    let mut best_ang_res = f64::INFINITY;
+    let mut best_ang_err = angle_misclosure_sec;
+    let pt_count = points_xy.len() / 2;
+    if pt_count >= 2 && angle_misclosure_sec.abs() > 1e-3 {
+        let end_x = points_xy[(pt_count - 1) * 2];
+        let end_y = points_xy[(pt_count - 1) * 2 + 1];
+        let sign = if left_angles { 1.0 } else { -1.0 };
+        let dtheta = sign * (angle_misclosure_sec / 3600.0) * DEG2RAD;
+        let ct = dtheta.cos();
+        let st = dtheta.sin();
+        for k in 1..pt_count.min(m + 1) {
+            let vx = end_x - points_xy[k * 2];
+            let vy = end_y - points_xy[k * 2 + 1];
+            // 测量坐标（X 北 Y 东，方位角顺时针为正）旋转 +dtheta：
+            // vx' = vx*cos - vy*sin? 注意 α 顺时针增大：x = r cos α, y = r sin α
+            // x' = x cos(dα) - y sin(dα), y' = x sin(dα) + y cos(dα)
+            let pred_fx = (vx * ct - vy * st) - vx;
+            let pred_fy = (vx * st + vy * ct) - vy;
+            let res = ((fx - pred_fx).powi(2) + (fy - pred_fy).powi(2)).sqrt();
+            if res < best_ang_res {
+                best_ang_res = res;
+                best_ang_idx = k - 1;
+                best_ang_err = angle_misclosure_sec;
+            }
+        }
+    }
+
+    if best_ang_res < best_dist_res && best_ang_res < linear * 0.45 {
+        let conf = (1.0 - best_ang_res / linear).clamp(0.45, 0.99);
+        return FfiTraverseBlunder {
+            kind: 2,
+            index: best_ang_idx as u32,
+            estimated_error: best_ang_err,
+            residual_m: best_ang_res,
+            confidence: conf,
+        };
+    }
+
+    let conf = (1.0 - best_dist_res / linear).clamp(0.35, 0.99);
+    FfiTraverseBlunder {
+        kind: 1,
+        index: best_dist_idx as u32,
+        estimated_error: best_dist_err,
+        residual_m: best_dist_res,
+        confidence: conf,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

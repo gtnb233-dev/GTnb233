@@ -273,22 +273,8 @@ void main() {
         drafts: drafts,
       );
 
-      // 1) 打开五类弹出层规范 Modal
-      final showcaseTile = find.text('弹出层与提示规范');
-      await tester.ensureVisible(showcaseTile);
-      await tester.tap(showcaseTile);
-      await tester.pumpAndSettle();
-
-      expect(find.text('弹出层与反馈组件规范'), findsOneWidget);
-      await tester.tap(find.text('成功 Toast'));
-      await tester.pumpAndSettle();
-      expect(find.text('成果表已复制到剪贴板'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('完成预览'));
-      await tester.pumpAndSettle();
-      expect(find.text('弹出层与反馈组件规范'), findsNothing);
+      // 1) 已移除仅供开发者的「弹出层与提示规范」入口
+      expect(find.text('弹出层与提示规范'), findsNothing);
 
       // 2) Popconfirm 恢复默认录入参数
       final resetTile = find.text('恢复默认录入参数');
