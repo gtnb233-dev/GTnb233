@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:survey_core/survey_core.dart' show decodeObservationText;
 
 /// 原生窗口与主题集成的冻结 MethodChannel 契约名称（Wave 1 M1）。
 const String kSurveyThemeChannel = 'survey/theme';
@@ -224,7 +224,7 @@ class PickedDocument {
   final Uint8List bytes;
   final String? path;
 
-  String get text => utf8.decode(bytes, allowMalformed: true);
+  String get text => decodeObservationText(bytes);
 }
 
 /// [kSurveyFilesChannel] 的类型化静态调用封装。

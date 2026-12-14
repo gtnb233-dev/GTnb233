@@ -289,7 +289,7 @@ $ldflags = @(
     '-static-libgcc', '-static-libstdc++',
     $liba,
     '-ldwmapi', '-lcomctl32', '-luser32', '-lgdi32', '-lshell32', '-lole32', '-luuid',
-    '-ladvapi32', '-lcomdlg32', '-loleaut32', '-limm32', '-lwinmm',
+    '-lcrypt32', '-ladvapi32', '-lcomdlg32', '-loleaut32', '-limm32', '-lwinmm',
     '-lws2_32', '-lshcore', '-lversion'
 )
 $exePath = Join-Path $Dist ($Bin + '.exe')

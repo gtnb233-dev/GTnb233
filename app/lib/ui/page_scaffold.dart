@@ -363,7 +363,11 @@ class _DetailScaffoldState extends State<DetailScaffold> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.concentric(21, 3)))),
             onPressed: () {
               SurveyHaptics.selection(context);
-              showSmartImportFlow(context, targetPageId: pageActions?.pageId);
+              if (pageActions?.onImport != null) {
+                pageActions!.onImport!();
+              } else {
+                showSmartImportFlow(context, targetPageId: pageActions?.pageId);
+              }
             },
             icon: Icon(surveyIcon(context, Icons.file_download_outlined), size: 19)));
   }
@@ -759,7 +763,11 @@ class _DetailScaffoldState extends State<DetailScaffold> {
       case 'customize_pinned':
         await _showPinnedActionsPicker(context);
       case 'import':
-        await showSmartImportFlow(context, targetPageId: currentActions?.pageId);
+        if (currentActions?.onImport != null) {
+          await currentActions!.onImport!();
+        } else {
+          await showSmartImportFlow(context, targetPageId: currentActions?.pageId);
+        }
       case 'save_snapshot':
         final pageId = currentActions?.pageId;
         if (pageId != null && pageId.isNotEmpty) {
@@ -966,6 +974,7 @@ class _DetailScaffoldState extends State<DetailScaffold> {
           context,
           WindowsPageCommands(
               draftId: actions?.pageId,
+              onImport: actions?.onImport,
               supportsDxf: dxf != null
                   ? () => dxf().any((point) => point != null)
                   : table == null

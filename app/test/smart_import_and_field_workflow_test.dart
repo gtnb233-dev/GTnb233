@@ -178,8 +178,8 @@ EOF
     });
   });
 
-  group('All 23 tools header import button', () {
-    testWidgets('all 23 kTools pages render ValueKey(header-import-btn)',
+  group('All 24 tools header import button', () {
+    testWidgets('all 24 kTools pages render ValueKey(header-import-btn)',
         (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -188,7 +188,7 @@ EOF
         tester.view.resetDevicePixelRatio();
       });
 
-      expect(kTools.length, 23);
+      expect(kTools.length, 24);
       final settings = AppSettings();
       await settings.load();
       final drafts = DraftStore();

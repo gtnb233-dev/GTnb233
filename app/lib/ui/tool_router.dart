@@ -18,6 +18,7 @@ import 'pages/tools/coord_tools.dart';
 import 'pages/tools/csms_pro_tools.dart';
 import 'pages/tools/four_order_leveling.dart';
 import 'pages/tools/curve_tools.dart';
+import 'pages/tools/data_intelligence_page.dart';
 import 'pages/tools/elevation_calc_page.dart';
 import 'pages/tools/projection_tools.dart';
 import 'pages/tools/quadrant_tools.dart';
@@ -141,6 +142,7 @@ Widget toolPage(ToolDef tool, {String? draftId}) {
     'projection' => const ProjectionPage(),
     'convert' => const ConvertPage(),
     'quadrant' => const QuadrantPage(),
+    'data_hub' => const DataIntelligencePage(),
     _ => _MissingToolPage(tool: tool),
   };
 }

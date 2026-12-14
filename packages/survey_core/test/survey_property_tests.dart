@@ -334,7 +334,6 @@ void main() {
           // Connecting traverse: m = n + 1 edges.
           final extraEnd = polarDeg(verts.last, rng.range(0, 360), rng.range(80, 300));
           final chainPts = [...verts, extraEnd];
-          final m = chainPts.length - 1; // n edges? wait verts has n points -> n+1 points = n edges.
           // We want m = n + 1 edges, so add one more point.
           final finalEnd =
               polarDeg(extraEnd, rng.range(0, 360), rng.range(80, 300));

@@ -497,9 +497,20 @@ void main() {
       expect(sl.angleDeg, closeTo(radToDeg(math.atan(0.035)), 1e-9));
     });
 
-    test('Coverage Gate: All 23 registered tools in kTools are verified by oracle', () {
+    test('24. data_hub: auto-detect, group, filter, validate & 3-sheet Excel export', () {
+      verifiedToolIds.add('data_hub');
+      final report = SurveyDataAnalyzer.analyze(SurveyDataAnalyzer.sampleDatasets['leveling4']!.data);
+      expect(report.kind, SurveyDatasetKind.levelingOptical);
+      expect(report.failCount, greaterThanOrEqualTo(1));
+      final xlsx = SurveyXlsxWorkbook.buildAnalysisXlsx(report);
+      expect(xlsx.length, greaterThan(1500));
+      expect(xlsx[0], 0x50);
+      expect(xlsx[1], 0x4B);
+    });
+
+    test('Coverage Gate: All 24 registered tools in kTools are verified by oracle', () {
       final registeredIds = kTools.map((t) => t.id).toSet();
-      expect(registeredIds.length, 23);
+      expect(registeredIds.length, 24);
       expect(verifiedToolIds, equals(registeredIds));
     });
   });

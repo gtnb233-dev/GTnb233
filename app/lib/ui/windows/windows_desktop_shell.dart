@@ -395,7 +395,7 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                           child: InkWell(
                               key: const ValueKey('windows-menu-导入'),
                               borderRadius: BorderRadius.circular(6),
-                              onTap: () => showSmartImportFlow(workspace, targetPageId: commands.draftId),
+                              onTap: commands.onImport ?? () => showSmartImportFlow(workspace, targetPageId: commands.draftId),
                               child: Container(
                                   height: 30,
                                   padding: EdgeInsets.symmetric(horizontal: compactActions ? 7 : 9),
@@ -722,6 +722,8 @@ class _WindowsDesktopShellState extends State<WindowsDesktopShell> {
                       selected: _active.name == 'library',
                       trailingText: '${kTools.length}',
                       onTap: _goTools),
+                  if(toolById('data_hub') case final hub?)
+                    navRow(key:const ValueKey('windows-nav-studio'),label:'数据工作台',iconData:Icons.table_chart_outlined,selected:_active.name=='tool/data_hub',onTap:()=>openTool(context,hub)),
                   if (toolById('control_points') case final cpTool?)
                     navRow(
                         key: const ValueKey('windows-nav-control-points'),

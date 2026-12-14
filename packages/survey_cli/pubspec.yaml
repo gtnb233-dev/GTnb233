@@ -1,0 +1,17 @@
+name: survey_cli
+description: Survey GT (工程测量工具箱) standalone CLI & Stdio MCP server for data recognition, filtering, GB/T validation, Excel export, Gemini AI computing, and Vision OCR.
+version: 1.5.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  survey_core:
+    path: ../survey_core
+
+dev_dependencies:
+  test: ^1.25.0
+
+executables:
+  sgt: sgt

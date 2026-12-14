@@ -99,6 +99,8 @@ class _HomePageState extends State<HomePage> {
               icon: const OutlineSymbol(Icons.more_horiz))
       ],
       contentSliver: (width) => SliverMainAxisGroup(slivers: [
+        if(toolById('data_hub') case final hub?)
+          SliverToBoxAdapter(child:Align(alignment:Alignment.centerLeft,child:TextButton.icon(key:const ValueKey('home-studio'),onPressed:()=>openTool(context,hub),icon:const Icon(Icons.table_chart_outlined,size:19),label:Text(context.tr('数据工作台'))))),
         if (_allToolsExpanded) buildHomeAllToolsSliver(context, width: width, selectedGroup: _selectedToolGroup, settings: settings),
         if (recentDraftIds.isNotEmpty)
           SliverToBoxAdapter(

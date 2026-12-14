@@ -16,9 +16,10 @@ class WindowsNavigationScope extends InheritedWidget {
 }
 
 class WindowsPageCommands {
-  const WindowsPageCommands({this.draftId, this.exporters = const {}, this.supportsDxf});
+  const WindowsPageCommands({this.draftId, this.onImport, this.exporters = const {}, this.supportsDxf});
 
   final String? draftId;
+  final VoidCallback? onImport;
   final Map<ExportFormat, VoidCallback> exporters;
   final bool Function()? supportsDxf;
 }

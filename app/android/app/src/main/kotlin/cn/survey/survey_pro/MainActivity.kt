@@ -450,6 +450,40 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, kSurveyFilesChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "studioHistory" -> {
+                        val scope = call.argument<String>("scope") ?: "data_hub"
+                        val payload = call.argument<ByteArray>("payload")
+                        val id = call.argument<Number>("id")?.toLong()
+                        Thread {
+                            try {
+                                val response = StudioNative.history(this, scope, payload, id)
+                                runOnUiThread { result.success(response) }
+                            } catch(_: Exception) {
+                                runOnUiThread { result.error("STUDIO_DB", "Snapshot failed", null) }
+                            }
+                        }.start()
+                    }
+                    "protectConfig", "unprotectConfig" -> {
+                        try {
+                            result.success(StudioNative.config(call.arguments as ByteArray, call.method == "protectConfig"))
+                        } catch (_: Exception) {
+                            result.error("KEYSTORE", "Unable to access local vault", null)
+                        }
+                    }
+                    "readPrintedTable" -> StudioNative.read(call.arguments as ByteArray, result)
+                    "saveStudio" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val ext = if (call.argument<String>("ext")=="xlsx") "xlsx" else "sgt"
+                        if (bytes == null) result.error("INPUT", "No content", null)
+                        else Thread {
+                            try {
+                                val name = StudioNative.save(this, bytes, ext)
+                                runOnUiThread { result.success(name) }
+                            } catch (_: Exception) {
+                                runOnUiThread { result.error("WRITE", "Cannot save file", null) }
+                            }
+                        }.start()
+                    }
                     "savePngToGallery" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val rawFilename = call.argument<String>("filename")

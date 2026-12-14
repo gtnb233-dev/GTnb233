@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 
 #include <commdlg.h>
+#include <wincrypt.h>
+#pragma comment(lib, "crypt32.lib")
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
@@ -323,6 +325,29 @@ bool FlutterWindow::OnCreate() {
                  result) {
         const auto& method = call.method_name();
         const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (method == "protectConfig" || method == "unprotectConfig") {
+          const auto* bytes = std::get_if<std::vector<uint8_t>>(call.arguments());
+          if (!bytes || bytes->empty()) {
+            result->Error("INVALID", "Empty input");
+            return;
+          }
+          DATA_BLOB input = {static_cast<DWORD>(bytes->size()), const_cast<BYTE*>(bytes->data())};
+          DATA_BLOB output = {};
+          const BOOL ok = method == "protectConfig"
+              ? CryptProtectData(&input, L"Survey GT", nullptr, nullptr, nullptr,
+                                 CRYPTPROTECT_UI_FORBIDDEN, &output)
+              : CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr,
+                                   CRYPTPROTECT_UI_FORBIDDEN, &output);
+          if (!ok) {
+            result->Error("DPAPI", "Unable to access local vault");
+            return;
+          }
+          std::vector<uint8_t> value(output.pbData, output.pbData + output.cbData);
+          SecureZeroMemory(output.pbData, output.cbData);
+          LocalFree(output.pbData);
+          result->Success(flutter::EncodableValue(value));
+          return;
+        }
         if (method == "pickSaveFile") {
           auto path = ShowNativeFileDialog(GetHandle(), true, args);
           if (path.has_value()) {

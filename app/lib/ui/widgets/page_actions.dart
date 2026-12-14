@@ -25,6 +25,7 @@ class PageActions extends StatefulWidget {
       required this.pageId,
       this.buildTable,
       this.windowsDxfPoints,
+      this.onImport,
       this.onClear,
       this.confirmClear = false,
       this.extra = const [],
@@ -83,6 +84,7 @@ class PageActions extends StatefulWidget {
   }
 
   final String pageId;
+  final Future<void> Function()? onImport;
   final SheetTable Function()? buildTable;
   final List<(double, double, double)?> Function()? windowsDxfPoints;
   final VoidCallback? onClear;

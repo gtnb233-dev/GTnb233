@@ -222,9 +222,9 @@ void main() {
   });
 
   group('Zero-CJK regression under Locale(en)', () {
-    testWidgets('all 23 tools in kTools render zero CJK under Locale(en)',
+    testWidgets('all 24 tools in kTools render zero CJK under Locale(en)',
         (tester) async {
-      expect(kTools.length, 23);
+      expect(kTools.length, 24);
       expect(toolById('formula')?.id, 'elevation_calc');
       expect(kTools.any((t) => t.id == 'control_points'), isTrue);
 
